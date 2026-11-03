@@ -47,3 +47,12 @@ npm run build && npm start
 7. AX 설정 — 테마 7종 / 글자 크기 3단계 / 역할·권한 매트릭스·AX Owner / 데이터 SSOT·CSV / AI Method Matrix / 기술자산 / Demo Reset
 
 Vercel에 바로 배포 가능(빌드 설정 기본값).
+
+## 테스트
+```bash
+npm run build && npm run start -- -p 3100   # 또는 QA_BASE=http://localhost:3000
+npm run qa                                   # 헤드리스 인수 테스트 (qa/qa.mjs, playwright-core)
+npm run qa:full                              # 빌드 → 서버 → QA → 종료
+```
+브라우저는 `PLAYWRIGHT_BROWSERS_PATH` 아래 chromium을 자동으로 찾고, `PW_CHROME=/path/to/chrome`으로 지정할 수도 있습니다.
+시드 데이터는 오늘 기준 상대 날짜이고, 테스트는 시계를 2026-09-15로 맞춰 돌립니다.

@@ -30,6 +30,27 @@ export const IMG = {
   whyAx03: "/images/why_ax_03_growth.jpg",
 } as const;
 
+/* ---------------------------------------------------------------------------
+   DEMO 날짜는 '오늘' 기준 상대값 (v18) — 시연이 몇 달 뒤에 열려도 납기가 전부
+   지나 있지 않다. 원본은 2026-09-15 기준으로 작성됐고 그날의 간격을 그대로 옮긴다.
+   (지난 납기·겹침 같은 시연 시나리오는 간격이 유지되므로 그대로 재현된다)
+--------------------------------------------------------------------------- */
+const DEMO_ANCHOR = "2026-09-15";
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const isoOf = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+/** 원본 날짜(앵커 기준) → 오늘 기준 같은 간격의 날짜 */
+export function rel(original: string): string {
+  const base = new Date(DEMO_ANCHOR + "T00:00:00");
+  const o = new Date(original + "T00:00:00");
+  const days = Math.round((o.getTime() - base.getTime()) / 86400000);
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  return isoOf(d);
+}
+/** MM-DD 표기 (설치 연결 같은 문구용) */
+export const md = (original: string) => rel(original).slice(5);
+
 const W = "/images/works";
 
 /* ------------------------------- Pipeline -------------------------------- */
@@ -86,7 +107,7 @@ export const seedProjects: Project[] = [
     name: "포항운전면허시험장 사인 개선",
     category: "교통",
     stage: "제작",
-    deadline: "2026-09-18",
+    deadline: rel("2026-09-18"),
     budget: 42000000,
     owner: "권유진",
     risk: "높음",
@@ -99,7 +120,7 @@ export const seedProjects: Project[] = [
     name: "병동 유도사인 교체 2차",
     category: "의료",
     stage: "제작",
-    deadline: "2026-09-10",
+    deadline: rel("2026-09-10"),
     budget: 28500000,
     owner: "박실장",
     risk: "높음",
@@ -112,7 +133,7 @@ export const seedProjects: Project[] = [
     name: "CI변경 사인물 현황조사 용역 (2권역)",
     category: "교통",
     stage: "디자인",
-    deadline: "2026-10-08",
+    deadline: rel("2026-10-08"),
     budget: 36000000,
     owner: "권유진",
     risk: "보통",
@@ -125,7 +146,7 @@ export const seedProjects: Project[] = [
     name: "리모델링 후속 실명사인 2차",
     category: "의료",
     stage: "견적",
-    deadline: "2026-10-22",
+    deadline: rel("2026-10-22"),
     budget: 22000000,
     owner: "박실장",
     risk: "보통",
@@ -138,7 +159,7 @@ export const seedProjects: Project[] = [
     name: "실내사인 증설 (별관)",
     category: "교육·연구",
     stage: "승인",
-    deadline: "2026-10-30",
+    deadline: rel("2026-10-30"),
     budget: 31000000,
     owner: "권유진",
     risk: "낮음",
@@ -150,7 +171,7 @@ export const seedProjects: Project[] = [
     name: "상상플랫폼 안내사인 보완",
     category: "문화·관광",
     stage: "현장·요구사항",
-    deadline: "2026-11-12",
+    deadline: rel("2026-11-12"),
     budget: 18000000,
     owner: "이팀장",
     risk: "낮음",
@@ -162,7 +183,7 @@ export const seedProjects: Project[] = [
     name: "사옥 로비 사인 패키지",
     category: "상업·민간",
     stage: "문의",
-    deadline: "2026-11-20",
+    deadline: rel("2026-11-20"),
     budget: 15000000,
     owner: "이팀장",
     risk: "낮음",
@@ -173,7 +194,7 @@ export const seedProjects: Project[] = [
     name: "청사 안내사인 보수",
     category: "공공·행정",
     stage: "설치",
-    deadline: "2026-09-05",
+    deadline: rel("2026-09-05"),
     budget: 26000000,
     owner: "박실장",
     risk: "보통",
@@ -186,7 +207,7 @@ export const seedProjects: Project[] = [
     name: "캠퍼스 유도사인 2차",
     category: "교육·연구",
     stage: "완료",
-    deadline: "2026-08-14",
+    deadline: rel("2026-08-14"),
     budget: 19500000,
     owner: "권유진",
     risk: "낮음",
@@ -220,12 +241,12 @@ export interface ProductionOrder {
 
 /* 파트너·발주 데이터는 시연용 DEMO (화성 자체 공장 + 외부 파트너 혼합 구조) */
 export const seedProduction: ProductionOrder[] = [
-  { id: "m1", projectId: "p1", item: "옥외 파일론 사인 (내후성 도장)", partner: "화성 공장 (가공 라인)", orderDate: "2026-08-18", due: "2026-09-08", cost: 8200000, status: "제작중", qc: "대기", installLink: "설치 1차(09-12)", risk: "납기 임박" },
-  { id: "m2", projectId: "p1", item: "층별 유도사인 32EA", partner: "디자인하우스", orderDate: "2026-08-20", due: "2026-09-10", cost: 4300000, status: "제작중", qc: "대기", installLink: "설치 1차(09-12)" },
-  { id: "m3", projectId: "p2", item: "병동 유도사인 48EA", partner: "빛나라사인", orderDate: "2026-08-12", due: "2026-09-04", cost: 5600000, status: "검수대기", qc: "대기", installLink: "설치(09-08)", risk: "검수 미완료" },
-  { id: "m4", projectId: "p2", item: "픽토그램 패널 세트", partner: "코리아광고", orderDate: "2026-08-15", due: "2026-09-05", cost: 2700000, status: "제작중", qc: "-", installLink: "설치(09-08)" },
-  { id: "m5", projectId: "p8", item: "청사 외부 게이트 사인 (LED)", partner: "새움특수금속", orderDate: "2026-08-01", due: "2026-08-28", cost: 6900000, status: "설치대기", qc: "완료", installLink: "설치(09-03)" },
-  { id: "m6", projectId: "p3", item: "종합안내판 시안 목업", partner: "화성 공장 (조립 라인)", orderDate: "-", due: "2026-09-25", cost: 5100000, status: "발주 전", qc: "-", installLink: "미정" },
+  { id: "m1", projectId: "p1", item: "옥외 파일론 사인 (내후성 도장)", partner: "화성 공장 (가공 라인)", orderDate: rel("2026-08-18"), due: rel("2026-09-08"), cost: 8200000, status: "제작중", qc: "대기", installLink: `설치 1차(${md("2026-09-12")})`, risk: "납기 임박" },
+  { id: "m2", projectId: "p1", item: "층별 유도사인 32EA", partner: "디자인하우스", orderDate: rel("2026-08-20"), due: rel("2026-09-10"), cost: 4300000, status: "제작중", qc: "대기", installLink: `설치 1차(${md("2026-09-12")})` },
+  { id: "m3", projectId: "p2", item: "병동 유도사인 48EA", partner: "빛나라사인", orderDate: rel("2026-08-12"), due: rel("2026-09-04"), cost: 5600000, status: "검수대기", qc: "대기", installLink: `설치(${md("2026-09-08")})`, risk: "검수 미완료" },
+  { id: "m4", projectId: "p2", item: "픽토그램 패널 세트", partner: "코리아광고", orderDate: rel("2026-08-15"), due: rel("2026-09-05"), cost: 2700000, status: "제작중", qc: "-", installLink: `설치(${md("2026-09-08")})` },
+  { id: "m5", projectId: "p8", item: "청사 외부 게이트 사인 (LED)", partner: "새움특수금속", orderDate: rel("2026-08-01"), due: rel("2026-08-28"), cost: 6900000, status: "설치대기", qc: "완료", installLink: `설치(${md("2026-09-03")})` },
+  { id: "m6", projectId: "p3", item: "종합안내판 시안 목업", partner: "화성 공장 (조립 라인)", orderDate: "-", due: rel("2026-09-25"), cost: 5100000, status: "발주 전", qc: "-", installLink: "미정" },
 ];
 
 export const partners = [
@@ -279,7 +300,7 @@ export const seedBids: Bid[] = [
     id: "b1",
     institution: "한국도로교통공단",
     project: "지부 안내사인 개선사업 (3권역)",
-    deadline: "2026-09-26",
+    deadline: rel("2026-09-26"),
     amount: 58000000,
     readiness: 78,
     status: "준비",
@@ -292,7 +313,7 @@ export const seedBids: Bid[] = [
     id: "b2",
     institution: "남양주시",
     project: "관내 공공시설 안내체계 정비",
-    deadline: "2026-10-05",
+    deadline: rel("2026-10-05"),
     amount: 41000000,
     readiness: 65,
     status: "검토",
@@ -305,7 +326,7 @@ export const seedBids: Bid[] = [
     id: "b3",
     institution: "보령시",
     project: "원도심 관광안내체계 확장",
-    deadline: "2026-10-18",
+    deadline: rel("2026-10-18"),
     amount: 73000000,
     readiness: 52,
     status: "발굴",
@@ -318,7 +339,7 @@ export const seedBids: Bid[] = [
     id: "b4",
     institution: "경기북부 의료기관",
     project: "병동 웨이파인딩 개선",
-    deadline: "2026-11-02",
+    deadline: rel("2026-11-02"),
     amount: 39000000,
     readiness: 44,
     status: "발굴",

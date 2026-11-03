@@ -227,14 +227,14 @@ export default function InquiryPage() {
           <div className="space-y-4">
             <p className="font-bold text-ink">프로젝트 개요를 알려주세요 <span className="text-xs font-normal text-muted">(선택)</span></p>
             <Field label="위치 / 지역">
-              <input value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="예: 성남시 분당구" className="input" />
+              <input value={form.location} onChange={(e) => set("location", e.target.value)} placeholder="예: 성남시 분당구" className="input" autoComplete="address-level2" enterKeyHint="next" />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="예상 일정">
-                <input value={form.schedule} onChange={(e) => set("schedule", e.target.value)} placeholder="예: 2026년 11월 설치 희망" className="input" />
+                <input value={form.schedule} onChange={(e) => set("schedule", e.target.value)} placeholder="예: 2026년 11월 설치 희망" className="input" enterKeyHint="next" />
               </Field>
               <Field label="현장 수">
-                <input value={form.sites} onChange={(e) => set("sites", e.target.value)} inputMode="numeric" className="input" />
+                <input value={form.sites} onChange={(e) => set("sites", e.target.value)} inputMode="numeric" pattern="[0-9]*" className="input" enterKeyHint="done" />
               </Field>
             </div>
             <Field label="예산 범위">
@@ -290,14 +290,14 @@ export default function InquiryPage() {
             <p className="font-bold text-ink">연락받으실 정보를 입력해 주세요</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="담당자 성함 *">
-                <input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="홍길동" className="input" />
+                <input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="홍길동" className="input" autoComplete="name" enterKeyHint="next" />
               </Field>
               <Field label="기관 / 회사명">
-                <input value={form.org} onChange={(e) => set("org", e.target.value)} placeholder="○○기관 / ○○주식회사" className="input" />
+                <input value={form.org} onChange={(e) => set("org", e.target.value)} placeholder="○○기관 / ○○주식회사" className="input" autoComplete="organization" enterKeyHint="next" />
               </Field>
             </div>
             <Field label="연락처 *">
-              <input value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="010-0000-0000" inputMode="tel" className="input" />
+              <input value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="010-0000-0000" type="tel" inputMode="tel" autoComplete="tel" className="input" enterKeyHint="done" />
             </Field>
             <p className="text-xs leading-relaxed text-muted">
               입력하신 정보는 프로젝트 상담 목적에만 사용됩니다. (데모 환경 — 실제 발송되지 않습니다)
@@ -368,7 +368,7 @@ export default function InquiryPage() {
             양식이 번거로우시거나 급한 건이라면 전화·이메일로 바로 연락 주셔도 됩니다.
           </p>
           <div className="mt-5 grid gap-2.5 sm:grid-cols-2">
-            <a href={`tel:${COMPANY.tel.replace(/-/g, "")}`} className="tap hover-lift flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3.5">
+            <a href={`tel:${COMPANY.tel.replace(/-/g, "")}`} className="tap hover-lift flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-line bg-surface px-4 py-3.5">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                 <path d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5L16 12l4 1.5v3a2 2 0 0 1-2.2 2A16.5 16.5 0 0 1 3.5 5.2 2 2 0 0 1 5.5 3Z" strokeLinejoin="round" />
               </svg>
@@ -377,7 +377,7 @@ export default function InquiryPage() {
                 <span className="block text-sm font-bold tabular-nums text-ink">{COMPANY.tel}</span>
               </span>
             </a>
-            <a href={`mailto:${COMPANY.email}`} className="tap hover-lift flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3.5">
+            <a href={`mailto:${COMPANY.email}`} className="tap hover-lift flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border border-line bg-surface px-4 py-3.5">
               <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0 text-accent" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <path d="m3.5 6.5 8.5 6 8.5-6" strokeLinecap="round" />

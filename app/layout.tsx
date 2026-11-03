@@ -38,12 +38,17 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true },
+  /* PWA (v18) — 홈 화면에 추가하면 AX가 독립 창으로 열린다. 오프라인 캐시는 넣지 않았다(정직: 설치만) */
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "샤인 AX", statusBarStyle: "black-translucent" },
+  icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#16181d",
 };
 
 const themeInit = `try{var s=JSON.parse(localStorage.getItem("shine-ax-state-v1")||"{}");var m={navy:"navy-gold",teal:"deep-teal",forest:"forest-sage",copper:"steel-platinum",burgundy:"shine","burgundy-slate":"shine",indigo:"navy-blue","plum-indigo":"navy-blue"};if(s.theme)document.documentElement.dataset.theme=m[s.theme]||s.theme;var f={md:1.22,lg:1.45,xl:1.7}[s.fontScale];document.documentElement.style.setProperty("--font-scale",String(f||1.22));document.documentElement.dataset.font=s.fontScale||"md";if(s.reducedMotion)document.documentElement.dataset.motion="reduced";}catch(e){}`;

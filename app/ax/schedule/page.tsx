@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES } from "@/lib/data";
@@ -34,6 +34,20 @@ export default function SchedulePage() {
   const today = new Date();
   const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
   const [cur, setCur] = useState({ y: today.getFullYear(), m: today.getMonth() });
+  /* v18 — 폰은 주간 아젠다가 기본(점만 보이던 달력 대신 그날 무엇이 있는지 바로), PC는 월 달력.
+     날짜를 누르면 그날 일정 패널이 열리고, 화살표 키로 날짜를 옮길 수 있다. */
+  const [view, setView] = useState<"month" | "week">(() =>
+    typeof window !== "undefined" && window.matchMedia("(max-width: 640px)").matches ? "week" : "month",
+  );
+  const [selected, setSelected] = useState<string | null>(null);
+  const [weekStart, setWeekStart] = useState<string | null>(null);
+  /* 화살표로 달을 넘어가면 새 달의 셀이 그려진 뒤에 포커스를 옮긴다 */
+  const focusAfterRender = useRef(false);
+  useEffect(() => {
+    if (!focusAfterRender.current || !selected) return;
+    focusAfterRender.current = false;
+    (document.querySelector(`[data-date="${selected}"]`) as HTMLElement | null)?.focus();
+  }, [selected, cur]);
 
   const events = useMemo<Ev[]>(() => {
     const out: Ev[] = [];
@@ -67,6 +81,38 @@ export default function SchedulePage() {
   const overdue = events.filter((e) => e.overdue);
   const in30 = events.filter((e) => e.date >= todayIso && e.date <= iso(today.getFullYear(), today.getMonth(), today.getDate() + 30));
   const move = (d: number) => setCur(({ y, m }) => ({ y: new Date(y, m + d, 1).getFullYear(), m: new Date(y, m + d, 1).getMonth() }));
+  const addDays = (isoDate: string, n: number) => { const d = new Date(isoDate + "T00:00:00"); d.setDate(d.getDate() + n); return iso(d.getFullYear(), d.getMonth(), d.getDate()); };
+  const startOfWeek = (isoDate: string) => { const d = new Date(isoDate + "T00:00:00"); return addDays(isoDate, -d.getDay()); };
+  const ws = weekStart ?? startOfWeek(selected ?? todayIso);
+  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  const selectedEvents = selected ? byDate.get(selected) ?? [] : [];
+  const fmtK = (isoDate: string) => { const d = new Date(isoDate + "T00:00:00"); return `${d.getMonth() + 1}.${d.getDate()} (${DAYS[d.getDay()]})`; };
+  /* 달력 키보드 — 화살표로 날짜 이동, Enter/Space로 선택(버튼 기본), Home/End로 주 처음/끝 */
+  const onGridKey = (e: React.KeyboardEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-date]");
+    if (!el) return;
+    const from = el.dataset.date!;
+    const delta: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+    let to: string | null = null;
+    if (e.key in delta) to = addDays(from, delta[e.key]);
+    else if (e.key === "Home") to = startOfWeek(from);
+    else if (e.key === "End") to = addDays(startOfWeek(from), 6);
+    if (!to) return;
+    e.preventDefault();
+    focusAfterRender.current = true;
+    setSelected(to);
+    if (!to.startsWith(monthPrefix)) { const d = new Date(to + "T00:00:00"); setCur({ y: d.getFullYear(), m: d.getMonth() }); }
+  };
+  const EventRow = ({ e }: { e: Ev }) => (
+    <li className="flex items-center gap-3 py-2 text-sm">
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: e.overdue ? "var(--ic-risk)" : TONE[e.kind] }} aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold text-ink">{e.title}</span>
+        <span className="block truncate text-xs text-muted">{e.kind} · {e.sub}{e.overdue ? " · 지남" : ""}</span>
+      </span>
+      <Link href={e.href} className="tap tap-pad shrink-0 text-xs text-muted hover:text-ink">열기 →</Link>
+    </li>
+  );
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -88,12 +134,33 @@ export default function SchedulePage() {
       <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold text-ink" aria-live="polite">
-            {cur.y}년 {cur.m + 1}월 <span className="text-xs font-normal text-muted">· {monthEvents.length}건</span>
+            {view === "month" ? (
+              <>{cur.y}년 {cur.m + 1}월 <span className="text-xs font-normal text-muted">· {monthEvents.length}건</span></>
+            ) : (
+              <>{fmtK(ws)} ~ {fmtK(weekDays[6])} <span className="text-xs font-normal text-muted">· {weekDays.reduce((n, d) => n + (byDate.get(d)?.length ?? 0), 0)}건</span></>
+            )}
           </h3>
-          <div className="flex items-center gap-1">
-            <button onClick={() => move(-1)} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="이전 달">‹</button>
-            <button onClick={() => setCur({ y: today.getFullYear(), m: today.getMonth() })} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft">오늘</button>
-            <button onClick={() => move(1)} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="다음 달">›</button>
+          <div className="flex flex-wrap items-center gap-1">
+            <div className="mr-1 flex rounded-lg border border-line p-0.5" role="group" aria-label="보기 방식">
+              {(["week", "month"] as const).map((v) => (
+                <button key={v} onClick={() => setView(v)} aria-pressed={view === v} className={`tap rounded-md px-2.5 py-1 text-xs font-semibold ${view === v ? "bg-shell text-white" : "text-ink-2 hover:bg-soft"}`}>
+                  {v === "week" ? "주" : "월"}
+                </button>
+              ))}
+            </div>
+            {view === "month" ? (
+              <>
+                <button onClick={() => move(-1)} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="이전 달">‹</button>
+                <button onClick={() => { setCur({ y: today.getFullYear(), m: today.getMonth() }); setSelected(todayIso); }} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft">오늘</button>
+                <button onClick={() => move(1)} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="다음 달">›</button>
+              </>
+            ) : (
+              <>
+                <button onClick={() => setWeekStart(addDays(ws, -7))} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="이전 주">‹</button>
+                <button onClick={() => { setWeekStart(null); setSelected(todayIso); }} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft">오늘</button>
+                <button onClick={() => setWeekStart(addDays(ws, 7))} className="tap rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="다음 주">›</button>
+              </>
+            )}
           </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted">
@@ -103,22 +170,56 @@ export default function SchedulePage() {
           <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--ic-sales)]" aria-hidden />겹침</span>
           <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--ic-risk)]" aria-hidden />지난 납기</span>
         </div>
-        <div className="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-line bg-line" role="grid" aria-label={`${cur.y}년 ${cur.m + 1}월 일정`}>
-          {DAYS.map((d, i) => (
-            <div key={d} role="columnheader" className={`bg-canvas py-1.5 text-center text-[0.625rem] font-bold ${i === 0 ? "text-[var(--ic-risk)]" : i === 6 ? "text-[var(--ic-overview)]" : "text-muted"}`}>{d}</div>
-          ))}
-          {cells.map((d, i) => {
-            const key = d ? iso(cur.y, cur.m, d) : "";
-            const es = d ? byDate.get(key) ?? [] : [];
-            const clash = es.filter((e) => e.kind === "설치·납기").length >= 2;
-            const isToday = key === todayIso;
-            return (
-              <div key={i} role="gridcell" aria-label={d ? `${cur.m + 1}월 ${d}일 ${es.length}건` : undefined} className={`min-h-[3.25rem] min-w-0 bg-surface p-1 sm:min-h-[5.5rem] sm:p-1.5 ${d ? "" : "bg-canvas/60"}`}>
-                {d && (
-                  <>
+        {view === "week" && (
+          <ol className="mt-3 divide-y divide-line" aria-label="주간 일정">
+            {weekDays.map((d) => {
+              const es = byDate.get(d) ?? [];
+              const isToday = d === todayIso;
+              const clash = es.filter((e) => e.kind === "설치·납기").length >= 2;
+              return (
+                <li key={d} className="py-2" data-week-day={d}>
+                  <div className="flex items-center gap-2">
+                    <span className={`inline-flex min-w-[4.5rem] items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${isToday ? "bg-accent" : "text-ink-2"}`} style={isToday ? { color: "var(--on-accent)" } : undefined}>
+                      {fmtK(d)}
+                    </span>
+                    {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1.5 text-[0.625rem] font-black text-[var(--ic-sales)]">겹침</span>}
+                    {es.length === 0 && <span className="text-xs text-muted">일정 없음</span>}
+                  </div>
+                  {es.length > 0 && <ul className="ml-1 mt-1 divide-y divide-line/60">{es.map((e, i) => <EventRow key={i} e={e} />)}</ul>}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+
+        {view === "month" && (
+          <>
+            <div className="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-line bg-line" role="grid" aria-label={`${cur.y}년 ${cur.m + 1}월 일정`} onKeyDown={onGridKey}>
+              {DAYS.map((d, i) => (
+                <div key={d} role="columnheader" className={`bg-canvas py-1.5 text-center text-[0.625rem] font-bold ${i === 0 ? "text-[var(--ic-risk)]" : i === 6 ? "text-[var(--ic-overview)]" : "text-muted"}`}>{d}</div>
+              ))}
+              {cells.map((d, i) => {
+                const key = d ? iso(cur.y, cur.m, d) : "";
+                const es = d ? byDate.get(key) ?? [] : [];
+                const clash = es.filter((e) => e.kind === "설치·납기").length >= 2;
+                const isToday = key === todayIso;
+                const isSel = key === selected;
+                if (!d) return <div key={i} role="gridcell" className="min-h-[3.25rem] bg-canvas/60 sm:min-h-[5.5rem]" aria-hidden />;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    role="gridcell"
+                    data-date={key}
+                    aria-label={`${cur.m + 1}월 ${d}일 ${es.length}건`}
+                    aria-selected={isSel}
+                    tabIndex={isSel || (!selected && isToday) || (!selected && !monthEvents.length && d === 1) ? 0 : -1}
+                    onClick={() => setSelected(isSel ? null : key)}
+                    className={`min-h-[3.25rem] min-w-0 bg-surface p-1 text-left align-top transition-colors hover:bg-canvas focus-visible:relative focus-visible:z-10 sm:min-h-[5.5rem] sm:p-1.5 ${isSel ? "bg-accent/10 shadow-[inset_0_0_0_2px_var(--accent)]" : ""}`}
+                  >
                     <div className="flex items-center justify-between">
                       <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[0.6875rem] tabular-nums ${isToday ? "bg-accent font-black" : "text-ink-2"}`} style={isToday ? { color: "var(--on-accent)" } : undefined}>{d}</span>
-                      {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1 text-[0.5rem] font-black text-[var(--ic-sales)]" title="같은 날 설치·납기 2건 이상">겹침</span>}
+                      {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1 text-[0.625rem] font-black text-[var(--ic-sales)]" title="같은 날 설치·납기 2건 이상">겹침</span>}
                     </div>
                     {/* 모바일: 점 · 데스크톱: 칩 */}
                     <div className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
@@ -128,20 +229,32 @@ export default function SchedulePage() {
                     </div>
                     <ul className="mt-1 hidden space-y-0.5 sm:block">
                       {es.slice(0, 3).map((e, j) => (
-                        <li key={j}>
-                          <Link href={e.href} className="block truncate rounded px-1 py-0.5 text-[0.625rem] font-semibold leading-tight hover:opacity-80" style={{ color: e.overdue ? "var(--ic-risk)" : TONE[e.kind], background: `color-mix(in srgb, ${e.overdue ? "var(--ic-risk)" : TONE[e.kind]} 12%, transparent)` }} title={`${e.title} — ${e.sub}`}>
-                            {e.title}
-                          </Link>
+                        <li key={j} className="truncate rounded px-1 py-0.5 text-[0.625rem] font-semibold leading-tight" style={{ color: e.overdue ? "var(--ic-risk)" : TONE[e.kind], background: `color-mix(in srgb, ${e.overdue ? "var(--ic-risk)" : TONE[e.kind]} 12%, transparent)` }} title={`${e.title} — ${e.sub}`}>
+                          {e.title}
                         </li>
                       ))}
                       {es.length > 3 && <li className="px-1 text-[0.625rem] text-muted">+{es.length - 3}</li>}
                     </ul>
-                  </>
+                  </button>
+                );
+              })}
+            </div>
+            {/* 선택한 날 — 폰에서 점만 보이던 한계를 여기서 푼다 */}
+            {selected && (
+              <div className="mt-3 rounded-xl border border-accent/40 bg-canvas p-3" data-testid="day-panel" aria-live="polite">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-ink">{fmtK(selected)} <span className="text-xs font-normal text-muted">· {selectedEvents.length}건</span></p>
+                  <button onClick={() => setSelected(null)} className="tap rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-soft" aria-label="선택 해제">닫기</button>
+                </div>
+                {selectedEvents.length === 0 ? (
+                  <p className="mt-1 text-xs text-muted">이 날에는 납기·제작 납기가 없습니다. ← → 키로 다른 날을 볼 수 있습니다.</p>
+                ) : (
+                  <ul className="mt-1 divide-y divide-line">{selectedEvents.map((e, i) => <EventRow key={i} e={e} />)}</ul>
                 )}
               </div>
-            );
-          })}
-        </div>
+            )}
+          </>
+        )}
       </section>
 
       {/* 목록 — 겹침 · 지난 납기 · 다가오는 30일 */}

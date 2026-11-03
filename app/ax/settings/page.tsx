@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useApp, THEMES, ROLE_LABELS, Role, FontScale, fmtTime, STAGE_LABELS, type DeliveryStage, SCHEMA_VERSION } from "@/lib/store";
 import { RECORD_TOTAL } from "@/lib/records";
 import { toast } from "@/components/Toast";
+import { InstallCard } from "@/components/ax/InstallCard";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
@@ -140,6 +141,11 @@ export default function SettingsPage() {
             </span>
           </button>
         </label>
+      </Card>
+
+      {/* ------------------------------ 앱 설치 ----------------------------- */}
+      <Card title="앱으로 설치" desc="폰 홈 화면에 올려 현장에서 아이콘으로 바로 엽니다.">
+        <InstallCard />
       </Card>
 
       {/* --------------------------- 사용자 / 권한 -------------------------- */}

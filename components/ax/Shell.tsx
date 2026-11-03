@@ -10,6 +10,8 @@ import { AX_MENU_GROUPS, AX_MENU_FLAT } from "./menu";
 import { AX_FUTURE } from "./future";
 import { FutureRow, FutureSheet, type FutureMenu } from "../FutureSheet";
 import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
+import { resolveBids } from "@/lib/bids";
+import { resolveOrders } from "@/lib/production";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -140,7 +142,7 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function AxShell({ children }: { children: React.ReactNode }) {
-  const { role, hydrated, projects, inquiries, deliveryStage, readAlerts: readKeys, markAlertsRead } = useApp();
+  const { role, hydrated, projects, inquiries, deliveryStage, readAlerts: readKeys, markAlertsRead, customBids, bidChecks, bidStates, customOrders, orderStates } = useApp();
   const clock = useClock();
   const [drawer, setDrawer] = useState(false);
   const [notif, setNotif] = useState(false);
@@ -162,16 +164,38 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     return () => ro.disconnect();
   }, []);
 
+  /* 알림 규칙 (v18 확장) — 리스크 · 지난 납기 · 검수 대기 · 입찰 마감 D-3 · 제작 납기 지남 · 신규 문의.
+     전부 규칙이고 키가 고정이라 읽음 처리가 유지된다. */
   const alerts = useMemo(() => {
-    const a: { key: string; title: string; desc: string; href: string }[] = [];
+    const a: { key: string; title: string; desc: string; href: string; tone: string }[] = [];
+    const d = new Date(); d.setHours(0, 0, 0, 0);
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const daysTo = (iso: string) => Math.round((new Date(iso + "T00:00:00").getTime() - d.getTime()) / 86400000);
+    const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
     projects
       .filter((p) => p.risk === "높음")
-      .forEach((p) => a.push({ key: "r" + p.id, title: `${p.client} · 리스크 높음`, desc: p.riskNote || p.name, href: "/ax/pipeline" }));
+      .forEach((p) => a.push({ key: "r" + p.id, title: `${p.client} · 리스크 높음`, desc: p.riskNote || p.name, href: "/ax/pipeline", tone: "var(--ic-risk)" }));
+    projects
+      .filter((p) => p.stage !== "완료" && isDate(p.deadline) && p.deadline < today)
+      .forEach((p) => a.push({ key: "late" + p.id, title: `${p.client} · 납기 지남`, desc: `${p.deadline} · 현재 ${p.stage} — 납기 조정 또는 완료 처리`, href: "/ax/schedule", tone: "var(--ic-risk)" }));
+    const orders = resolveOrders(customOrders, orderStates);
+    orders
+      .filter((o) => o.status === "검수대기")
+      .forEach((o) => a.push({ key: "qc" + o.id, title: `${o.partner} · 검수 대기`, desc: `${o.item} · 납기 ${o.due}`, href: "/ax/production", tone: "var(--ic-sales)" }));
+    orders
+      .filter((o) => o.status !== "완료" && o.status !== "설치대기" && isDate(o.due) && o.due < today)
+      .forEach((o) => a.push({ key: "od" + o.id, title: `${o.partner} · 제작 납기 지남`, desc: `${o.item} · ${o.due}`, href: "/ax/production", tone: "var(--ic-partner)" }));
+    resolveBids(customBids, bidChecks, bidStates)
+      .filter((b) => !b.record?.result && isDate(b.deadline) && daysTo(b.deadline) <= 3)
+      .forEach((b) => {
+        const n = daysTo(b.deadline);
+        a.push({ key: "bid" + b.id, title: `${b.institution} · 입찰 마감 ${n < 0 ? "지남" : n === 0 ? "오늘" : `D-${n}`}`, desc: `${b.project} · 준비도 ${b.readiness}%`, href: "/ax/bids", tone: "var(--ic-crm)" });
+      });
     inquiries
       .filter((q) => q.axStatus === "접수")
-      .forEach((q) => a.push({ key: "q" + q.id, title: "신규 고객 문의", desc: `${q.clientType} · ${q.projectType}`, href: "/ax/pipeline" }));
+      .forEach((q) => a.push({ key: "q" + q.id, title: "신규 고객 문의", desc: `${q.clientType} · ${q.projectType}`, href: "/ax/pipeline", tone: "var(--ic-overview)" }));
     return a;
-  }, [projects, inquiries]);
+  }, [projects, inquiries, customBids, bidChecks, bidStates, customOrders, orderStates]);
 
   const unread = alerts.filter((a) => !readKeys.includes(a.key));
 
@@ -227,7 +251,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
                 <span className="hidden text-[0.8125rem] font-medium tabular-nums text-ink-2 md:block">{clock.full}</span>
                 <span className="block text-[0.6875rem] font-medium text-muted md:hidden">
                   {clock.compact}
-                  <span className="ml-1 tabular-nums text-ink-2">{clock.time}</span>
+                  <span className="ml-1 tabular-nums text-ink-2">{clock.time.slice(0, 5)}</span>
                 </span>
               </div>
               <button
@@ -332,7 +356,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
               {alerts.length === 0 && (
                 <div className="p-6 text-center">
                   <p className="text-sm font-semibold text-ink">확인할 알림이 없습니다</p>
-                  <p className="mt-1.5 t-meta">리스크 높은 프로젝트나 신규 문의가 생기면 여기에 표시됩니다.</p>
+                  <p className="mt-1.5 t-meta">리스크·지난 납기·검수 대기·입찰 마감·신규 문의가 생기면 여기에 표시됩니다.</p>
                 </div>
               )}
               {alerts.map((a) => {
@@ -350,7 +374,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
                     }`}
                   >
                     <p className="flex items-center gap-2 text-sm font-semibold text-ink">
-                      {!isRead && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--ic-risk)]" aria-hidden />}
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${isRead ? "opacity-30" : ""}`} style={{ background: a.tone }} aria-hidden />
                       {a.title}
                     </p>
                     <p className="mt-0.5 text-xs text-muted">{a.desc}</p>
