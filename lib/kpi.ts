@@ -68,7 +68,7 @@ export const MONEY_KPIS: MoneyKpi[] = [
     kind: "SCALE",
     name: "담당자 1인당 동시 관리 프로젝트 수",
     definition: "같은 인원으로 동시에 굴리는 진행 프로젝트 건수",
-    measurement: "진행 프로젝트(완료 제외) ÷ 담당자 수 — 대시보드에서 자동",
+    measurement: "진행 프로젝트(완료 제외) ÷ 설정 > 팀 인원 — 대시보드에서 자동",
     screen: "대시보드",
     baseline: "UNKNOWN",
     constraint: "SCALE — 인원을 늘리지 않고 처리량 확대",
@@ -105,6 +105,7 @@ export function kpiNow(
   inquiries: { id: string }[],
   marginOf: (p: never) => number | null,
   bidStates: Record<string, { result?: string }> = {},
+  teamSize = 3,
 ) {
   // 입찰 낙찰률: 결과가 입력된 건만. 미참여는 제출이 아니므로 제외
   const results = Object.values(bidStates).map((b) => b.result).filter(Boolean);
@@ -132,7 +133,7 @@ export function kpiNow(
   return {
     "margin-miss": quoted.length ? `${Math.round((low / quoted.length) * 100)}%` : "—",
     "inquiry-conv": inquiries.length ? `${Math.round((converted / Math.max(inquiries.length, 1)) * 100)}%` : "—",
-    "per-head": `${(active / 3).toFixed(1)}건`,
+    "per-head": `${(active / Math.max(1, teamSize)).toFixed(1)}건`,
     "quote-lead": quoteLead,
     "bid-win": bidWin,
   } as Record<string, string>;

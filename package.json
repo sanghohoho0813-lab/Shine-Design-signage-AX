@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "qa": "node qa/qa.mjs",
-    "qa:full": "next build && (next start -p 3100 & SERVER=$!; sleep 4; node qa/qa.mjs; CODE=$?; kill $SERVER; exit $CODE)"
+    "qa:full": "next build && (next start -p 3100 & SERVER=$!; sleep 4; node qa/qa.mjs; CODE=$?; kill $SERVER; exit $CODE)",
+    "qa:unit": "node qa/csv.unit.mjs"
   },
   "dependencies": {
     "next": "^15.4.6",

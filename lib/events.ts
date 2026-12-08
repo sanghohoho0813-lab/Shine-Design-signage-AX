@@ -23,6 +23,9 @@ export type EventName =
   | "ax_bid_create"
   | "ax_order_update"
   | "ax_deadline_change"
+  | "ax_project_create"
+  | "ax_data_mode"
+  | "ax_pilot_start"
   | "export_evidence"
   | "theme_change"
   | "demo_reset";
@@ -85,6 +88,9 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_bid_create: "AX · 입찰 신규 등록",
   ax_order_update: "AX · 제작 발주 등록·상태 변경",
   ax_deadline_change: "AX · 납기 변경(사유)",
+  ax_project_create: "AX · 프로젝트 직접 등록 / CSV 가져오기",
+  ax_data_mode: "AX · 데이터 모드 전환(시연 ↔ 실데이터)",
+  ax_pilot_start: "AX · PILOT 시작",
   export_evidence: "AX · Evidence Log 내보내기",
   theme_change: "테마 변경",
   demo_reset: "Demo Reset",

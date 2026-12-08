@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES } from "@/lib/data";
-import { resolveOrders } from "@/lib/production";
+import { useOrders } from "@/lib/hooks";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 
@@ -29,8 +29,8 @@ const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 export default function SchedulePage() {
-  const { projects, hydrated, customOrders, orderStates } = useApp();
-  const seedProduction = useMemo(() => resolveOrders(customOrders, orderStates), [customOrders, orderStates]);
+  const { projects, hydrated } = useApp();
+  const seedProduction = useOrders();
   const today = new Date();
   const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
   const [cur, setCur] = useState({ y: today.getFullYear(), m: today.getMonth() });

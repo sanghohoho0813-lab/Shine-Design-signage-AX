@@ -10,8 +10,7 @@ import { AX_MENU_GROUPS, AX_MENU_FLAT } from "./menu";
 import { AX_FUTURE } from "./future";
 import { FutureRow, FutureSheet, type FutureMenu } from "../FutureSheet";
 import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
-import { resolveBids } from "@/lib/bids";
-import { resolveOrders } from "@/lib/production";
+import { useBids, useOrders } from "@/lib/hooks";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -142,7 +141,9 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function AxShell({ children }: { children: React.ReactNode }) {
-  const { role, hydrated, projects, inquiries, deliveryStage, readAlerts: readKeys, markAlertsRead, customBids, bidChecks, bidStates, customOrders, orderStates } = useApp();
+  const { role, hydrated, projects, inquiries, deliveryStage, readAlerts: readKeys, markAlertsRead, dataMode } = useApp();
+  const bidsAll = useBids();
+  const ordersAll = useOrders();
   const clock = useClock();
   const [drawer, setDrawer] = useState(false);
   const [notif, setNotif] = useState(false);
@@ -178,14 +179,14 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     projects
       .filter((p) => p.stage !== "완료" && isDate(p.deadline) && p.deadline < today)
       .forEach((p) => a.push({ key: "late" + p.id, title: `${p.client} · 납기 지남`, desc: `${p.deadline} · 현재 ${p.stage} — 납기 조정 또는 완료 처리`, href: "/ax/schedule", tone: "var(--ic-risk)" }));
-    const orders = resolveOrders(customOrders, orderStates);
+    const orders = ordersAll;
     orders
       .filter((o) => o.status === "검수대기")
       .forEach((o) => a.push({ key: "qc" + o.id, title: `${o.partner} · 검수 대기`, desc: `${o.item} · 납기 ${o.due}`, href: "/ax/production", tone: "var(--ic-sales)" }));
     orders
       .filter((o) => o.status !== "완료" && o.status !== "설치대기" && isDate(o.due) && o.due < today)
       .forEach((o) => a.push({ key: "od" + o.id, title: `${o.partner} · 제작 납기 지남`, desc: `${o.item} · ${o.due}`, href: "/ax/production", tone: "var(--ic-partner)" }));
-    resolveBids(customBids, bidChecks, bidStates)
+    bidsAll
       .filter((b) => !b.record?.result && isDate(b.deadline) && daysTo(b.deadline) <= 3)
       .forEach((b) => {
         const n = daysTo(b.deadline);
@@ -195,7 +196,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
       .filter((q) => q.axStatus === "접수")
       .forEach((q) => a.push({ key: "q" + q.id, title: "신규 고객 문의", desc: `${q.clientType} · ${q.projectType}`, href: "/ax/pipeline", tone: "var(--ic-overview)" }));
     return a;
-  }, [projects, inquiries, customBids, bidChecks, bidStates, customOrders, orderStates]);
+  }, [projects, inquiries, bidsAll, ordersAll]);
 
   const unread = alerts.filter((a) => !readKeys.includes(a.key));
 
@@ -243,7 +244,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
               <h1 className="truncate text-[0.9375rem] font-bold text-ink">{current?.label ?? "Business AX"}</h1>
-              <span className="ml-1 hidden rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent sm:block" title="현재 단계 — 설정 > 데모에서 변경">{deliveryStage}</span>
+              <span className="ml-1 hidden rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent sm:block" title="현재 단계 — 설정 > 데모에서 변경">{deliveryStage}{dataMode === "real" ? " · 실데이터" : ""}</span>
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">

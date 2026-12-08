@@ -4,7 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { type Bid } from "@/lib/data";
 import { useApp, BID_STATUSES, type BidResult, type BidStatus, fmtTime } from "@/lib/store";
-import { resolveBids, similarRecords, matchLevel, type ResolvedBid } from "@/lib/bids";
+import { similarRecords, matchLevel, type ResolvedBid } from "@/lib/bids";
+import { useBids } from "@/lib/hooks";
+import { EmptyState } from "@/components/ax/EmptyState";
 import { Overlay } from "@/components/Overlay";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -69,12 +71,12 @@ function NewBidForm({ onDone }: { onDone: () => void }) {
 }
 
 export default function BidsPage() {
-  const { hydrated, bidStates, setBidStatus, setBidResult, customBids, bidChecks, setBidCheck } = useApp();
+  const { hydrated, bidStates, setBidStatus, setBidResult, setBidCheck } = useApp();
+  const bids = useBids();
   const [selId, setSelId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   if (!hydrated) return <AxSkeleton variant="cards" />;
 
-  const bids = resolveBids(customBids, bidChecks, bidStates);
   const sel = selId ? bids.find((b) => b.id === selId) ?? null : null;
   const setSel = (b: ResolvedBid | null) => setSelId(b ? b.id : null);
   const statusOf = (b: Bid): BidStatus => bidStates[b.id]?.status ?? b.status;
@@ -120,6 +122,15 @@ export default function BidsPage() {
         <Stat label="미참여" value={`${skipped}건`} sub="분모 제외" bar="var(--ic-system)" />
       </div>
 
+      {bids.length === 0 && !adding && (
+        <EmptyState
+          icon="📑"
+          testId="bids-empty"
+          title="추적 중인 입찰이 없습니다"
+          desc="나라장터에서 본 공고를 등록하면 발주기관 이름으로 지명원 실적 337건에서 유사실적을 찾아 주고, 서류 체크와 낙찰률이 이어집니다."
+          actions={[{ label: "＋ 새 입찰 등록", onClick: () => setAdding(true), primary: true }]}
+        />
+      )}
       <div data-tutorial="bid-list" className="grid gap-4 lg:grid-cols-2">
         {bids.map((b) => {
           const st = statusOf(b);

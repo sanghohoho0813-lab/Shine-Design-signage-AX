@@ -56,12 +56,12 @@ export interface ResolvedBid extends Bid {
   record?: BidRecord;
 }
 
-export function resolveBids(customBids: CustomBid[], bidChecks: Record<string, Record<string, boolean>>, bidStates: Record<string, BidRecord>): ResolvedBid[] {
+export function resolveBids(customBids: CustomBid[], bidChecks: Record<string, Record<string, boolean>>, bidStates: Record<string, BidRecord>, includeSeed = true): ResolvedBid[] {
   const applyChecks = (id: string, base: BidChecklistItem[]) => {
     const m = bidChecks[id];
     return m ? base.map((c) => ({ ...c, done: m[c.label] ?? c.done })) : base;
   };
-  const seed: ResolvedBid[] = seedBids.map((b) => {
+  const seed: ResolvedBid[] = (includeSeed ? seedBids : []).map((b) => {
     const checklist = applyChecks(b.id, b.checklist);
     const checked = !!bidChecks[b.id];
     const readiness = checked ? Math.round((checklist.filter((c) => c.done).length / checklist.length) * 100) : b.readiness;

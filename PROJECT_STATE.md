@@ -1,16 +1,16 @@
 # PROJECT_STATE
 
-기준: Unified v3.0 (2026-09-02). 현재 Stage **DEMO** (설정에서 PILOT/PRODUCTION 선언). Score A **100** / Score B **100** / P0 **0** (QA_REPORT.md). 100점은 설계·구조 품질이며 실제 ROI는 PILOT 이후.
+기준: Unified v3.0 (2026-09-02). 현재 Stage **DEMO** (설정 > PILOT 시작하기로 전환. v19부터 실데이터 입력·시드 숨김·준비도 계산이 앱 안에 있음). Score A **100** / Score B **100** / P0 **0** (QA_REPORT.md). 100점은 설계·구조 품질이며 실제 ROI는 PILOT 이후.
 
 ## STRATEGIC GATES (v3.0 §22)
 | Gate | 상태 | 근거 |
 |---|---|---|
 | PRIMARY CONSTRAINT STATUS | **LOCKED** | PROJECT_SPEC — 견적·승인 대기 / 원가 누락 / 문의 누락. 핵심기능 6/9 직결 |
 | MONEY KPI / BASELINE STATUS | **DEFINED · BASELINE UNKNOWN · 5/5 측정 가능** | `lib/kpi.ts` 5개 — v14부터 낙찰률(입찰 결과)·Margin 미달(원가 실입력)까지 입력 지점 있음. Baseline 스냅샷, DEMO에서는 변화량 숨김 |
-| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 7곳** | `lib/dictionary.ts` 8 Entity · schemaVersion 4 · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 · 내보내기/가져오기 |
+| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 8 Entity · schemaVersion 5 · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
 | AI / LOGIC STATUS | **RULE ×5 · LLM 0** | `lib/ai.ts` Method Matrix(+Schedule Guard) · L2 · 오류비용 · 승인 · AI Ready 모달 |
-| PROOF STATUS | **PREPARE NOW (메커니즘 완료)** | Evidence Log 7 type(+BID·SCHEDULE) · CSV/복사 · Action Lifecycle · Baseline 스냅샷 · 인쇄 Evidence Pack(입찰 결과 표) · Event 18종 + sink |
-| ADOPTION READINESS | **준비됨** | AX Owner 필드 · 직원 이익 3 · Adoption KPI 정의 |
+| PROOF STATUS | **PREPARE NOW → PILOT 착수 가능** | Evidence Log 7 type(+BID·SCHEDULE) · CSV/복사 · Action Lifecycle · Baseline 스냅샷 · 인쇄 Evidence Pack · Event 21종 + sink · **PILOT 준비도 7관문 · PILOT 시작 이후만 집계(v19)** |
+| ADOPTION READINESS | **준비됨 · 온보딩 경로 있음** | AX Owner 필드 · 팀 목록(1인당 KPI 분모) · 담당자 빠른 배정 · PILOT 시작 마법사(백업 → 시드 처리 → 팀 → 시작) |
 | RISK / GOVERNANCE | **정리됨** | Inquiry 민감도 높음/1년 · HIGH 오류비용 사람 승인 · Provenance 전 화면 |
 | PLATFORM READINESS | **LOW (2/5)** | Industry SaaS 권고 안 함 · 고객 Portal = 내 문의 현황 수준 |
 | EVIDENCE STATUS | **구조 완료 · 값 없음** | 12주 Pack 재료 준비. Demo 값 미사용 |
@@ -20,7 +20,19 @@
 - 「(주)샤인디자인 지명원_2026」 — `lib/company.ts` / `lib/records.ts` (337건)
 - 사업자등록증 · 실제 현장 사진 47장
 
-## v18 — 현장 모바일 + 테스트 자산 리포 편입 (최신)
+## v19 — PILOT 착수 키트: 실데이터 온보딩 (최신)
+- **프로젝트 직접 등록·정보 수정·빠른 담당자 배정**: 필수 2칸(발주처·사업명), 폰 바텀시트, `/ax/pipeline?new=1` ✅
+- **CSV 가져오기**: 미리보기 후 적용 · 중복 건너뜀 · 한글 엑셀 EUC-KR / 셀 복사(탭) 자동 감지 · 4,500만·1.2억·2026. 11. 20.·'제작 중' 읽기 ✅
+- **팀 목록**: 담당자 선택지 = 1인당 KPI 분모 ✅
+- **데이터 모드 '실데이터만'**: 시드 숨김(삭제 아님) · 빈 상태 7곳 · 지어낸 추이·파트너 통계 제거 ✅
+- **PILOT 시작 마법사 + 준비도 7관문**: 대시보드·설정에 표시, 관문마다 '하러 가기' ✅
+- **정직성**: Margin은 원가 입력 건만으로 계산("원가 입력 n/m건 기준", 없으면 —) · 증빙은 PILOT 시작 이후만 · 출처 칩 '실데이터' ✅
+- schemaVersion 5 (team · dataMode · pilotStartedAt 추가, 기존 값 유지) ✅
+- QA 290/290 · CSV 단위 48/48 · 회귀 0 ✅
+
+**다음 한 걸음 (사람이 할 일)**: 설정 > PILOT 시작하기 → 지금 진행 중인 실제 프로젝트 5건을 등록(또는 엑셀 CSV) → 담당자·원가 채우기 → 증빙에서 Baseline 스냅샷 → 4주 운영.
+
+## v18 — 현장 모바일 + 테스트 자산 리포 편입
 - **QA 스위트 리포 편입** `qa/qa.mjs` · `npm run qa` / `qa:full` · 시계 고정(2026-09-15) · 브라우저 자동 탐색 — 스크래치패드 유실 사고 재발 방지 ✅
 - **시드 날짜 상대화** `lib/data.ts rel()` — 오늘 기준 간격 유지, 반년 뒤 시계로도 같은 시나리오 검증 ✅
 - **설치 일정** 날짜 탭 → 그날 패널 · 주간 아젠다(폰 기본) · 화살표/Home/End 키보드 이동 ✅

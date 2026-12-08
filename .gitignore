@@ -10,3 +10,6 @@ npm-debug.log*
 *.tsbuildinfo
 next-env.d.ts
 qa/shots/
+
+# QA scratch (probe scripts, transpiled unit-test modules)
+qa/.tmp/

@@ -39,8 +39,8 @@ PRIMARY CONSTRAINT (TIME + MONEY LEAK):
 | COST | 문의 → 견적 제출 소요일 | Inquiry.statusLog[접수] ↔ Project.stage=견적 진입 | **UNKNOWN** |
 | COST | 목표 Margin(30%) 미달 견적 비율 | 견적·원가 관리 (costs 입력 건) | **UNKNOWN** |
 | REVENUE | 문의 → 수주 전환율 | fromInquiry 프로젝트 중 stage ≥ 승인 | **UNKNOWN** |
-| REVENUE | 입찰 참여 대비 낙찰률 | 입찰·제안 관리 (결과 필드는 NEXT) | **UNKNOWN** |
-| SCALE | 담당자 1인당 동시 관리 프로젝트 수 | 진행 프로젝트 ÷ 담당자 수 | **UNKNOWN** |
+| REVENUE | 입찰 참여 대비 낙찰률 | 입찰·제안 관리 결과 입력(낙찰/유찰, 미참여 제외) | **UNKNOWN** |
+| SCALE | 담당자 1인당 동시 관리 프로젝트 수 | 진행 프로젝트(완료 제외) ÷ 설정 > 팀 인원 | **UNKNOWN** |
 
 `BASELINE STATUS: REQUIRED / UNKNOWN · TARGET: DO NOT INVENT`. 증빙 화면의 **Baseline 스냅샷** 버튼이 현재값을 시각과 함께 고정한다. DEMO 단계 스냅샷은 "실증 아님"으로 남고, Baseline 대비 변화는 PILOT 이상에서만 표시한다. 문의→견적 소요일은 `Project.stageLog`(단계 진입 시각)로 실측한다.
 
@@ -103,6 +103,8 @@ AI Fit 통과 4개 · LLM 연결 0개 · 억지 AI 포장 없음. LLM은 "사유
 - **Efficiency / Scale Proof (PREPARE NOW)**: KPI 5개 측정 지점 코드화, Evidence Log·Action Lifecycle 구조 완료. 실값은 PILOT 12주 후.
 - **Adoption Proof (PREPARE NOW)**: AX Owner 필드, Action 확인·실행률(ADOPTION evidence), 행동 이벤트 레이어.
 - PILOT 전환 조건: 실제 진행 프로젝트 5건 이상을 파이프라인에 입력하고 4주 운영.
+- PILOT 착수 경로(v19): 설정 > **PILOT 시작하기** 마법사(백업 다운로드 → 시드 숨김/시연 기록 지우기 → 팀 → 시작). 실데이터 모드는 시드를 숨기기만 하고 지우지 않는다. 입력은 프로젝트 직접 등록 · CSV 가져오기(엑셀 CSV·셀 복사) · 정보 수정/담당자 배정.
+- PILOT 준비도 7관문(대시보드·설정): 실데이터 모드 · 실제 프로젝트 5건 · 전원 담당자 배정 · 견적 이후 건 원가 입력 · PILOT 단계 선언 · PILOT Baseline 스냅샷 1회 · 28일 운영. 전부 데이터에서 계산하고 지어내지 않는다.
 
 ### PORTAL / PLATFORM READINESS — **LOW (Industry Platform 권고 안 함)**
 5 TEST: 업계 공통문제 ○ / 표준화 가능 ○ / 고객이 돈 낼 문제 △ / 플랫폼 사업자 신뢰·중립성 × / 네트워크 효과 × → 2/5. 고객 Portal은 '내 문의 현황' 수준이 적정. Industry SaaS는 NOT BUILDING.

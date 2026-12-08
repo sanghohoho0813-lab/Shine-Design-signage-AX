@@ -12,29 +12,33 @@ import { marginOf } from "@/lib/data";
 import { fmtTime, STAGE_LABELS } from "@/lib/store";
 import { toast } from "@/components/Toast";
 import { buildEvidence, evidenceCsv, EVIDENCE_TYPES } from "@/lib/evidence";
-import { resolveBids } from "@/lib/bids";
-import { resolveOrders } from "@/lib/production";
+import { useBids, useOrders, useVisibleBidStates } from "@/lib/hooks";
 import { track } from "@/lib/events";
 
 export default function EvidencePage() {
-  const { projects, hydrated, inquiries, actionStates, deliveryStage, baselines, captureBaseline, bidStates, customBids, bidChecks, customOrders, orderStates } = useApp();
+  const { projects, hydrated, inquiries, actionStates, deliveryStage, baselines, captureBaseline, bidStates, orderStates, team, dataMode, pilotStartedAt } = useApp();
+  const allBids = useBids();
+  const allOrders = useOrders();
+  const visibleBidStates = useVisibleBidStates();
   if (!hydrated) return <AxSkeleton variant="cards" />;
-  const allBids = resolveBids(customBids, bidChecks, bidStates);
-  const allOrders = resolveOrders(customOrders, orderStates);
   const seedBids = allBids;
-  const now = kpiNow(projects, inquiries, marginOf as never, bidStates);
+  const now = kpiNow(projects, inquiries, marginOf as never, visibleBidStates, team.length);
   const baseline = baselines.length ? baselines[baselines.length - 1] : null;
   /* DEMO 단계에서는 Baseline 대비 변화를 계산하지 않는다 — 시연 값으로 개선율을 만들지 않기 위해 */
   const showDelta = deliveryStage !== "DEMO" && !!baseline && baseline.stage !== "DEMO";
 
   /* Evidence Log — 사람이 무엇을 했는지가 남는다 (v3.0 §9 Evidence Type). 화면과 CSV가 같은 목록 */
-  const evidence = buildEvidence({
+  const evidenceAll = buildEvidence({
     actionStates, inquiries, baselines, bidStates,
     bidName: (id) => seedBids.find((b) => b.id === id)?.institution ?? id,
     projects, orderStates,
     orderName: (id) => { const o = allOrders.find((x) => x.id === id); return o ? `${o.partner} · ${o.item}` : id; },
   });
   const decidedBids = allBids.filter((b) => b.record?.result);
+  /* v19 — 실데이터 모드에서는 PILOT 시작 이후 기록만 증빙으로 센다(시연 기록이 실증에 섞이지 않게) */
+  const pilotCut = dataMode === "real" && pilotStartedAt ? pilotStartedAt : null;
+  const hiddenBefore = pilotCut ? evidenceAll.filter((e) => e.at < pilotCut).length : 0;
+  const evidence = pilotCut ? evidenceAll.filter((e) => e.at >= pilotCut) : evidenceAll;
   const csv = () => evidenceCsv(evidence, MONEY_KPIS.map((k) => ({ name: k.name, value: now[k.id] ?? "—", stage: deliveryStage })));
   const downloadCsv = () => {
     const blob = new Blob([csv()], { type: "text/csv;charset=utf-8" });
@@ -278,6 +282,11 @@ export default function EvidencePage() {
           </div>
         </div>
         <p className="mt-1 text-xs text-muted">추천 → 사람의 결정 → 결과가 시간순으로 남습니다. 12주 실증 종료 시 Evidence Pack의 재료가 됩니다.</p>
+        {pilotCut && (
+          <p className="mt-1 text-xs font-semibold text-[var(--ic-system)]" data-testid="pilot-cut">
+            PILOT 시작({fmtTime(pilotCut)}) 이후 기록만 셉니다{hiddenBefore ? ` — 그 전 시연 기록 ${hiddenBefore}건은 숨김` : ""}.
+          </p>
+        )}
         <div className="mt-2 flex flex-wrap gap-2">
           <button onClick={downloadCsv} disabled={evidence.length === 0} className="tap btn btn-ghost btn-sm disabled:opacity-50">⬇ CSV 내보내기</button>
           <button onClick={copyCsv} disabled={evidence.length === 0} className="tap btn btn-ghost btn-sm disabled:opacity-50">⎘ 복사 (KPI 현재값 포함)</button>

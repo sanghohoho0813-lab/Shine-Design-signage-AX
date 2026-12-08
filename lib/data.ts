@@ -215,6 +215,19 @@ export const seedProjects: Project[] = [
   },
 ];
 
+/* v19 — 시드 식별. '실데이터만' 모드에서 시연 시드를 숨길 때 쓴다(지우지 않는다). */
+export const SEED_PROJECT_IDS: ReadonlySet<string> = new Set(seedProjects.map((p) => p.id));
+/** 시드 프로젝트 또는 시드 입찰에서 낙찰로 생긴 프로젝트(pb-b1 등) */
+export function isSeedProjectId(id: string): boolean {
+  if (SEED_PROJECT_IDS.has(id)) return true;
+  const m = /^pb-(b\d+)$/.exec(id);
+  return !!m;
+}
+/** 프로젝트 분야 — 시드·고객 문의 유형에서 쓰는 이름. 입력은 자유이고 이건 제안 목록이다 */
+export const PROJECT_CATEGORIES = ["공공·행정", "교통", "의료", "교육·연구", "문화·관광", "상업·민간", "입찰 수주"] as const;
+/** 처음 쓰는 팀 — 설정에서 바꾼다. 1인당 동시 관리 KPI의 분모 */
+export const DEFAULT_TEAM = ["권유진", "박실장", "이팀장"];
+
 export function costTotal(c?: CostBreakdown): number {
   if (!c) return 0;
   return c.design + c.material + c.oem + c.direct + c.transport + c.install + c.etc;

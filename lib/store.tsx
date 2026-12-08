@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { Project, seedProjects, Stage, ProductionOrder, ProductionStatus } from "./data";
+import { Project, seedProjects, Stage, ProductionOrder, ProductionStatus, isSeedProjectId, DEFAULT_TEAM, type Risk, type CostBreakdown } from "./data";
 import { track } from "./events";
 
 /* ---------------------------------------------------------------------------
@@ -140,9 +140,25 @@ export interface OrderRecord {
   log: { status: string; at: string }[];
 }
 
+/* v19 — 데이터 모드. demo: 시연 시드 포함 / real: 시드를 숨기고 사람이 넣은 기록만 (지우지 않는다) */
+export type DataMode = "demo" | "real";
+export interface NewProject {
+  client: string;
+  name: string;
+  category: string;
+  stage: Stage;
+  deadline: string;
+  budget: number;
+  owner: string;
+  risk: Risk;
+  riskNote?: string;
+  costs?: CostBreakdown;
+}
+
 /** 저장 형식 버전 — 앞으로의 마이그레이션 기준점. 키는 바꾸지 않는다.
-    v3: bidStates · readAlerts / v4: customBids · bidChecks · customOrders · orderStates (없으면 빈 값) */
-export const SCHEMA_VERSION = 4;
+    v3: bidStates · readAlerts / v4: customBids · bidChecks · customOrders · orderStates
+    v5: team · dataMode · pilotStartedAt (없으면 기본값) */
+export const SCHEMA_VERSION = 5;
 
 interface AppState {
   theme: ThemeId;
@@ -153,8 +169,21 @@ interface AppState {
   setRole: (r: Role) => void;
   reducedMotion: boolean;
   setReducedMotion: (v: boolean) => void;
+  /** 화면에 보이는 프로젝트 — 실데이터 모드면 시연 시드를 뺀 목록 */
   projects: Project[];
   advanceProject: (id: string) => void;
+  /** v19 — 직접 등록 · CSV 가져오기 */
+  addProject: (p: NewProject) => Project;
+  importProjects: (rows: NewProject[]) => number;
+  /** v19 — 팀(담당자) 목록. 1인당 KPI의 분모, 담당자 선택지 */
+  team: string[];
+  setTeam: (names: string[]) => void;
+  dataMode: DataMode;
+  setDataMode: (m: DataMode) => void;
+  /** PILOT 시작 시각 — 운영 일수와 Evidence 구간의 기준 */
+  pilotStartedAt: string | null;
+  /** 실데이터 모드 + PILOT 선언 + 시작 시각. clear면 시연 중 입력한 기록도 지운다(되돌릴 수 없음) */
+  startPilot: (opts: { clearDemoRecords: boolean }) => void;
   /** 원가·견적금액 등 필드 수정 — 견적·원가 관리에서 실입력 */
   updateProject: (id: string, patch: Partial<Project>) => void;
   inquiries: Inquiry[];
@@ -228,6 +257,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bidChecks, setBidChecks] = useState<Record<string, Record<string, boolean>>>({});
   const [customOrders, setCustomOrders] = useState<ProductionOrder[]>([]);
   const [orderStates, setOrderStates] = useState<Record<string, OrderRecord>>({});
+  const [team, setTeamRaw] = useState<string[]>(DEFAULT_TEAM);
+  const [dataMode, setDataModeRaw] = useState<DataMode>("demo");
+  const [pilotStartedAt, setPilotStartedAt] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [isEmbedded, setIsEmbedded] = useState(false);
 
@@ -252,6 +284,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (s.bidChecks && typeof s.bidChecks === "object") setBidChecks(s.bidChecks);
         if (Array.isArray(s.customOrders)) setCustomOrders(s.customOrders);
         if (s.orderStates && typeof s.orderStates === "object") setOrderStates(s.orderStates);
+        if (Array.isArray(s.team)) { const t = s.team.filter((x: unknown) => typeof x === "string" && x.trim()); if (t.length) setTeamRaw(t); }
+        if (s.dataMode === "demo" || s.dataMode === "real") setDataModeRaw(s.dataMode);
+        if (typeof s.pilotStartedAt === "string") setPilotStartedAt(s.pilotStartedAt);
         // actionStates가 있으면 그대로, 없고 옛 doneActions만 있으면 완료 상태로 변환
         if (s.actionStates && typeof s.actionStates === "object") {
           setActionStates(s.actionStates);
@@ -300,11 +335,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           bidChecks,
           customOrders,
           orderStates,
+          team,
+          dataMode,
+          pilotStartedAt,
           schemaVersion: SCHEMA_VERSION,
         }),
       );
     } catch {}
-  }, [theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, hydrated]);
+  }, [theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, team, dataMode, pilotStartedAt, hydrated]);
+
+  /* 화면에 내보내는 프로젝트 — 실데이터 모드면 시드를 숨긴다(원본 배열은 그대로 저장) */
+  const visibleProjects = useMemo(
+    () => (dataMode === "real" ? projects.filter((p) => !isSeedProjectId(p.id)) : projects),
+    [projects, dataMode],
+  );
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -328,7 +372,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setRole,
       reducedMotion,
       setReducedMotion,
-      projects,
+      projects: visibleProjects,
       advanceProject: (id) => {
         setProjects((ps) =>
           ps.map((p) => {
@@ -343,6 +387,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         touch();
         track("ax_project_advance", { id });
+      },
+      addProject: (np) => {
+        const at = new Date().toISOString();
+        const proj: Project = { ...np, id: "pc-" + Date.now().toString(36), stageLog: [{ stage: np.stage, at }] };
+        setProjects((ps) => [proj, ...ps]);
+        touch();
+        track("ax_project_create", { id: proj.id, stage: np.stage, how: "form" });
+        return proj;
+      },
+      importProjects: (rows) => {
+        const at = new Date().toISOString();
+        const base = Date.now().toString(36);
+        const created: Project[] = rows.map((np, i) => ({ ...np, id: `pc-${base}-${i}`, stageLog: [{ stage: np.stage, at }] }));
+        setProjects((ps) => [...created, ...ps]);
+        touch();
+        track("ax_project_create", { count: created.length, how: "csv" });
+        return created.length;
+      },
+      team,
+      setTeam: (names) => {
+        const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+        if (!clean.length) return;
+        setTeamRaw(clean);
+        touch();
+      },
+      dataMode,
+      setDataMode: (m) => {
+        setDataModeRaw(m);
+        touch();
+        track("ax_data_mode", { mode: m });
+      },
+      pilotStartedAt,
+      startPilot: ({ clearDemoRecords }) => {
+        const at = new Date().toISOString();
+        if (clearDemoRecords) {
+          // 시드는 원본 배열에 남긴다(시연 모드로 돌아가면 다시 보인다). 사람이 넣은 시연 기록만 지운다
+          setProjects((ps) => ps.filter((p) => isSeedProjectId(p.id) && !p.id.startsWith("pb-")));
+          setInquiries([]);
+          setActionStates({});
+          setBaselines([]);
+          setBidStates({});
+          setReadAlerts([]);
+          setCustomBids([]);
+          setBidChecks({});
+          setCustomOrders([]);
+          setOrderStates({});
+        }
+        setDataModeRaw("real");
+        setDeliveryStage("PILOT");
+        setPilotStartedAt(at);
+        touch();
+        track("ax_pilot_start", { cleared: clearDemoRecords });
       },
       updateProject: (id, patch) => {
         setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
@@ -517,6 +613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             exportedAt: new Date().toISOString(),
             theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts,
             customBids, bidChecks, customOrders, orderStates,
+            team, dataMode, pilotStartedAt,
           },
           null,
           2,
@@ -548,6 +645,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setBidChecks(s.bidChecks && typeof s.bidChecks === "object" ? s.bidChecks : {});
           setCustomOrders(Array.isArray(s.customOrders) ? s.customOrders : []);
           setOrderStates(s.orderStates && typeof s.orderStates === "object" ? s.orderStates : {});
+          if (Array.isArray(s.team) && s.team.some((x: unknown) => typeof x === "string" && x.trim())) setTeamRaw(s.team.filter((x: unknown) => typeof x === "string" && x.trim()));
+          setDataModeRaw(s.dataMode === "real" ? "real" : "demo");
+          setPilotStartedAt(typeof s.pilotStartedAt === "string" ? s.pilotStartedAt : null);
           touch();
           return true;
         } catch {
@@ -572,6 +672,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setBidChecks({});
         setCustomOrders([]);
         setOrderStates({});
+        setTeamRaw(DEFAULT_TEAM);
+        setDataModeRaw("demo");
+        setPilotStartedAt(null);
         try {
           localStorage.removeItem(LS_KEY);
         } catch {}
@@ -580,7 +683,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       hydrated,
       isEmbedded,
     }),
-    [theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, hydrated, isEmbedded],
+    [theme, fontScale, role, reducedMotion, projects, visibleProjects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, team, dataMode, pilotStartedAt, hydrated, isEmbedded],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

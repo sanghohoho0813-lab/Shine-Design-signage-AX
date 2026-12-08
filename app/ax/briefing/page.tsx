@@ -3,8 +3,7 @@
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { marginOf } from "@/lib/data";
-import { resolveBids } from "@/lib/bids";
-import { resolveOrders } from "@/lib/production";
+import { useBids, useOrders } from "@/lib/hooks";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { ActionStateControl } from "@/components/ax/ActionState";
 import { AiReadyBadge } from "@/components/ax/AiReady";
@@ -21,10 +20,12 @@ interface Engine {
 }
 
 export default function BriefingPage() {
-  const { projects, hydrated, inquiries, customBids, bidChecks, bidStates, customOrders, orderStates } = useApp();
+  const { projects, hydrated, inquiries, team } = useApp();
+  const bidsAll = useBids();
+  const ordersAll = useOrders();
   if (!hydrated) return <AxSkeleton variant="cards" />;
-  const seedBids = resolveBids(customBids, bidChecks, bidStates).filter((b) => !b.record?.result);
-  const seedProduction = resolveOrders(customOrders, orderStates);
+  const seedBids = bidsAll.filter((b) => !b.record?.result);
+  const seedProduction = ordersAll;
   const todayIso = new Date().toISOString().slice(0, 10);
   const late = projects.filter((p) => p.stage !== "완료" && /^\d{4}-\d{2}-\d{2}$/.test(p.deadline) && p.deadline < todayIso);
   const byDate = new Map<string, string[]>();
@@ -108,9 +109,10 @@ export default function BriefingPage() {
       color: "var(--ic-ai)",
       what: "오늘 처리하면 좋은 일 3가지",
       why: [
-        inquiries.length ? `신규 고객 문의 ${inquiries.length}건 — 파이프라인 '문의' 단계에서 대기 중` : "한국도로교통공단 CI 개정판 승인 요청 — 지연 D+2",
+        /* v19 — 시드 이름이 박힌 문장을 없애고 전부 데이터에서 만든다 */
+        (() => { const n = inquiries.filter((q) => q.axStatus === "접수").length; return n ? `신규 고객 문의 ${n}건 — 파이프라인 '문의' 단계에서 대기 중` : "새로 접수된 고객 문의 없음"; })(),
         qcPending.length ? `검수대기 ${qcPending.length}건(${qcPending.map((o) => o.partner).join(", ")}) — 설치 전 검수 필요` : "검수 대기 없음",
-        "완료 프로젝트 1건 — 증빙·포트폴리오 자산 전환 확인",
+        (() => { const n = projects.filter((p) => p.stage !== "완료" && (p.owner === "미배정" || !team.includes(p.owner))).length; return n ? `담당자 없는 진행 프로젝트 ${n}건 — 배정부터` : `완료 프로젝트 ${projects.filter((p) => p.stage === "완료").length}건 — 증빙·포트폴리오 자산 전환 확인`; })(),
       ],
       actions: [
         { label: "파이프라인 열기", href: "/ax/pipeline" },

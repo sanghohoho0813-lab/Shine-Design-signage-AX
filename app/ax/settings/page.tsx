@@ -5,6 +5,8 @@ import { useApp, THEMES, ROLE_LABELS, Role, FontScale, fmtTime, STAGE_LABELS, ty
 import { RECORD_TOTAL } from "@/lib/records";
 import { toast } from "@/components/Toast";
 import { InstallCard } from "@/components/ax/InstallCard";
+import { TeamEditor, PilotReadiness, PilotWizard } from "@/components/ax/Pilot";
+import { CsvImport } from "@/components/ax/CsvImport";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
@@ -36,6 +38,7 @@ const PERMISSIONS: { area: string; ceo: string; staff: string; customer: string 
 export default function SettingsPage() {
   const app = useApp();
   const [resetDone, setResetDone] = useState(false);
+  const [wizard, setWizard] = useState(false);
   const [owner, setOwner] = useState(app.axOwner);
   const [events, setEvents] = useState<TrackedEvent[]>([]);
   const [entity, setEntity] = useState(ENTITIES[0].entity);
@@ -205,6 +208,12 @@ export default function SettingsPage() {
         </div>
         <p className="mt-2 text-[0.6875rem] text-muted">실서비스에서는 이 표가 Supabase RLS 정책으로 그대로 옮겨집니다.</p>
 
+        {/* 팀 (v19) — 담당자 선택지 · 1인당 KPI 분모 */}
+        <p className="mt-5 text-xs font-semibold text-ink-2">
+          팀 <span className="font-normal text-muted">— 프로젝트 담당자로 고를 수 있는 사람</span>
+        </p>
+        <div className="mt-2"><TeamEditor /></div>
+
         {/* AX Owner */}
         <p className="mt-5 text-xs font-semibold text-ink-2">
           AX Owner <span className="font-normal text-muted">— KPI · 데이터 품질 · 사용 교육을 책임지는 사람</span>
@@ -291,12 +300,45 @@ export default function SettingsPage() {
         </div>
       </Card>
 
+      {/* ------------------------------ PILOT (v19) ----------------------------- */}
+      <section id="pilot" className="scroll-mt-24">
+        <Card title="PILOT — 실데이터로 시작" desc="시연 시드를 숨기고 실제 프로젝트로 4주 운영해 Baseline을 잡습니다.">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-ink-2">데이터 모드</span>
+            <div className="flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="데이터 모드">
+              {([["demo", "시연 데이터 포함"], ["real", "실데이터만"]] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={app.dataMode === m}
+                  onClick={() => { app.setDataMode(m); toast(m === "real" ? "시연 시드를 숨겼습니다 — 지우지 않았습니다" : "시연 시드를 다시 보입니다"); }}
+                  className={`tap rounded-md px-3 py-1.5 text-xs font-semibold ${app.dataMode === m ? "bg-shell text-white" : "text-ink-2 hover:bg-soft"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-1.5 text-[0.6875rem] text-muted">
+            &lsquo;실데이터만&rsquo;은 시드(프로젝트 9·발주 6·입찰 4)를 숨기기만 합니다. 지우지 않으므로 언제든 다시 켤 수 있습니다.
+            {app.pilotStartedAt && <> PILOT 시작: <b className="text-ink-2">{fmtTime(app.pilotStartedAt)}</b></>}
+          </p>
+          {!app.pilotStartedAt && (
+            <button type="button" onClick={() => setWizard(true)} className="tap btn btn-primary btn-sm mt-3">PILOT 시작하기 →</button>
+          )}
+          <div className="mt-4"><PilotReadiness /></div>
+        </Card>
+      </section>
+      {wizard && <PilotWizard onClose={() => setWizard(false)} />}
+
       {/* ------------------------------- 데이터 ----------------------------- */}
       <Card title="데이터" desc="이 화면의 숫자가 어디서 오는지, 어떤 형식으로 들어오는지입니다.">
         <ul className="space-y-2 text-sm">
           <Row k="데이터 소스" v={`${app.deliveryStage === "DEMO" ? "Demo Repository" : app.deliveryStage + " Repository"} — 브라우저 localStorage (shine-ax-state-v1 · schema v${SCHEMA_VERSION})`} />
           <Row k="마지막 업데이트" v={fmtTime(app.updatedAt) ?? "시드 상태 (변경 없음)"} />
-          <Row k="교체 지점" v="CSV 가져오기 → Supabase → 외부 API — 같은 필드 구조" />
+          <Row k="데이터 모드" v={app.dataMode === "real" ? "실데이터만 (시연 시드 숨김)" : "시연 데이터 포함"} />
+          <Row k="교체 지점" v="CSV 가져오기(프로젝트, v19) → Supabase → 외부 API — 같은 필드 구조" />
         </ul>
 
         {/* 쌓이는 데이터 — 12개월 뒤 자산이 되는 것들의 현재 양 */}
@@ -360,6 +402,11 @@ export default function SettingsPage() {
           </label>
         </div>
         <p className="mt-1.5 text-[0.6875rem] text-muted">가져오기는 형식을 검증한 뒤 적용합니다. 실패하면 아무것도 바뀌지 않습니다.</p>
+
+        <p className="mt-5 text-xs font-semibold text-ink-2">
+          프로젝트 CSV 가져오기 <span className="font-normal text-muted">— 쓰던 엑셀 목록을 한 번에. 적용 전 미리보기</span>
+        </p>
+        <div className="mt-2 rounded-xl border border-line p-3.5"><CsvImport /></div>
 
         <p className="mt-5 text-xs font-semibold text-ink-2">
           CSV 샘플 <span className="font-normal text-muted">— 실제 필드명과 같은 헤더. 이 형식으로 채우면 바로 붙습니다.</span>

@@ -38,9 +38,12 @@ function findChrome() {
   if (process.env.PW_CHROME) return process.env.PW_CHROME;
   const root = process.env.PLAYWRIGHT_BROWSERS_PATH ?? "/opt/pw-browsers";
   try {
-    const dir = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort().pop();
-    const exe = dir && `${root}/${dir}/chrome-linux/chrome`;
-    if (exe && existsSync(exe)) return exe;
+    // 버전 디렉터리마다 레이아웃이 다르다(chrome-linux / chrome-linux64) — 둘 다 본다
+    const dirs = readdirSync(root).filter((d) => /^chromium-\d+$/.test(d)).sort((a, b) => +b.split("-")[1] - +a.split("-")[1]);
+    for (const dir of dirs) for (const sub of ["chrome-linux64", "chrome-linux"]) {
+      const exe = `${root}/${dir}/${sub}/chrome`;
+      if (existsSync(exe)) return exe;
+    }
   } catch {}
   return undefined; // Playwright 기본 경로
 }
@@ -234,7 +237,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.waitForTimeout(400);
   ok("backup import: invalid file rejected, data unchanged", (await body(p)).includes("가져오기 실패") && (await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")).axOwner === "권유진 대표")));
   const exported = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("state schemaVersion 4 with v14+ keys", exported.schemaVersion === 4 && "bidStates" in exported && "customOrders" in exported);
+  ok("state schemaVersion 5 with v14+ keys", exported.schemaVersion === 5 && "bidStates" in exported && "customOrders" in exported);
   const valid = { ...exported, axOwner: "가져온 대표", baselines: [] };
   await p.setInputFiles('input[aria-label="백업 JSON 가져오기"]', { name: "ok.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(valid)) });
   await p.waitForTimeout(400);
@@ -497,7 +500,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   });
   await p.goto(BASE + "/ax/bids", { waitUntil: "networkidle" }); await p.waitForTimeout(700);
   const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("v14 migration: v2 state → schema 4 with empty bidStates/readAlerts, doneActions kept", mig.schemaVersion === 4 && typeof mig.bidStates === "object" && Array.isArray(mig.readAlerts) && mig.actionStates["risk-p1"]?.state === "done" && mig.theme === "navy-gold");
+  ok("v14 migration: v2 state → schema 5 with empty bidStates/readAlerts, doneActions kept", mig.schemaVersion === 5 && typeof mig.bidStates === "object" && Array.isArray(mig.readAlerts) && mig.actionStates["risk-p1"]?.state === "done" && mig.theme === "navy-gold");
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); });
 
   // 1) 입찰: 상태 진행 → 결과 입력 → 낙찰률 · 파이프라인 프로젝트
@@ -600,7 +603,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.setViewportSize({ width: 1440, height: 1000 });
   await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(600);
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("state: bidStates·readAlerts 저장 (schema 4)", st.schemaVersion === 4 && st.bidStates.b1?.result === "낙찰" && st.readAlerts.length > 0);
+  ok("state: bidStates·readAlerts 저장 (schema 5)", st.schemaVersion === 5 && st.bidStates.b1?.result === "낙찰" && st.readAlerts.length > 0);
   await p.evaluate(() => { localStorage.clear(); });
   ok("v14: no console page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
@@ -622,7 +625,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   });
   await p.goto(BASE + "/ax/bids", { waitUntil: "networkidle" }); await p.waitForTimeout(700);
   const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("v15 migration: v3 → schema 4, bidStates/readAlerts 유지, 새 필드 빈 값", mig.schemaVersion === 4 && mig.bidStates.b1?.status === "제출" && mig.readAlerts.includes("x") && Array.isArray(mig.customBids) && Array.isArray(mig.customOrders));
+  ok("v15 migration: v3 → schema 5, bidStates/readAlerts 유지, 새 필드 빈 값", mig.schemaVersion === 5 && mig.bidStates.b1?.status === "제출" && mig.readAlerts.includes("x") && Array.isArray(mig.customBids) && Array.isArray(mig.customOrders));
   ok("v15 migration: 시드 프로젝트 복원(빈 projects 배열은 그대로 = 데이터 존중)", Array.isArray(mig.projects));
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); });
 
@@ -891,7 +894,11 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
     const hits = [...document.querySelectorAll("main button")].filter((b) => { const r = b.getBoundingClientRect(); return r.height > 0 && r.bottom > bar.top && r.top < bar.bottom && r.right > bar.left && r.left < bar.right; });
     return `${Math.round(bar.width)}x${Math.round(bar.height)}:${hits.length}`;
   });
-  ok("mobile inquiry: DemoBar 축소 알약(≤120px)이 선택 버튼을 가리지 않음", /^(\d+)x\d+:0$/.test(overlap) && parseInt(overlap) <= 120, overlap);
+  ok("mobile inquiry: DemoBar hidden on the inquiry wizard (v19)", (await p.locator('[data-testid="demo-bar"]').isHidden()) && /^0x0:0$|^no-bar$/.test(overlap), overlap);
+  await p.goto(BASE + "/", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  const pill = await p.evaluate(() => { const r = document.querySelector('[data-tutorial="ax-entry"]')?.getBoundingClientRect(); return r ? Math.round(r.width) : 0; });
+  await p.goto(BASE + "/inquiry", { waitUntil: "networkidle" }); await p.waitForTimeout(300);
+  ok("mobile home: DemoBar stays a small pill (≤120px)", pill > 0 && pill <= 120, `${pill}px`);
   // 5단계 터치 완주
   await p.tap('button:has-text("병원")'); await p.tap('button:has-text("다음")');
   await p.tap('button:has-text("종합 사인시스템")'); await p.tap('button:has-text("다음")');
@@ -990,6 +997,259 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await mp.tap('button[aria-label^="알림"]'); await mp.waitForTimeout(400);
   ok("mobile notifications: opens as sheet with content", (await mp.locator('[role="dialog"]').count()) === 1 && (await body(mp)).includes("납기 지남"));
   await mp.keyboard.press("Escape");
+  await m.close();
+}
+
+/* ==================== B10. v19 — PILOT 착수 키트: 팀 · 등록 · 수정 · 배정 · CSV · 데이터 모드 · 마법사 · 준비도 ==================== */
+{
+  const { ctx, p } = await page({ width: 1440, height: 1000 });
+  const errs = [];
+  p.on("pageerror", (e) => errs.push(String(e)));
+  p.on("dialog", (d) => d.accept());
+  await fresh(p);
+
+  // 0) v4 → v5 마이그레이션: 기존 저장값 유지 + 새 필드 기본값
+  await p.evaluate(() => localStorage.setItem("shine-ax-state-v1", JSON.stringify({ theme: "navy-gold", role: "ceo", axOwner: "기존 대표", customBids: [{ id: "bc-old", institution: "보령시", project: "기존 입찰", deadline: "2026-10-01", amount: 1, status: "발굴", createdAt: "2026-09-01T00:00:00Z" }], schemaVersion: 4 })));
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(600);
+  const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
+  ok("v19 migration: v4 → v5 keeps data, adds team/dataMode/pilotStartedAt", mig.schemaVersion === 5 && mig.axOwner === "기존 대표" && mig.customBids.length === 1 && mig.team.length === 3 && mig.dataMode === "demo" && mig.pilotStartedAt === null);
+  await fresh(p);
+
+  // 1) 팀 — 추가·삭제 · 1인당 KPI 분모
+  await p.goto(BASE + "/ax/evidence", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+  const perHead = async () => (await p.locator('li:has-text("담당자 1인당 동시 관리 프로젝트 수")').first().innerText()).match(/(\d+\.\d)건/)?.[1];
+  ok("KPI per-head uses team size 3 (8 active ÷ 3 = 2.7)", (await perHead()) === "2.7");
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+  await p.fill('[data-testid="team-editor"] input[aria-label="팀원 이름"]', "김디자이너");
+  await p.click('[data-testid="team-editor"] button:has-text("추가")'); await p.waitForTimeout(200);
+  ok("team: member added", (await p.locator('[aria-label="팀 목록"] li').count()) === 4 && (await body(p)).includes("김디자이너"));
+  await p.goto(BASE + "/ax/evidence", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("KPI per-head follows team (8 ÷ 4 = 2.0)", (await perHead()) === "2.0");
+
+  // 2) 프로젝트 직접 등록 — 필수 검증 · 등록 후 상세 · stageLog
+  await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+  await p.locator('button:has-text("＋ 새 프로젝트")').first().click(); await p.waitForTimeout(300);
+  await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForTimeout(200);
+  ok("create: empty submit blocked with aria-invalid", (await p.getAttribute('input[aria-label="발주처"]', "aria-invalid")) === "true");
+  await p.fill('input[aria-label="발주처"]', "남양주시청");
+  await p.fill('input[aria-label="사업명"]', "청사 안내사인 정비");
+  await p.fill('input[aria-label="분야"]', "공공·행정");
+  await p.selectOption('select[aria-label="담당자"]', "박실장");
+  await p.selectOption('select[aria-label="지금 단계"]', "견적");
+  await p.fill('input[aria-label="납기"]', "2026-10-30");
+  await p.fill('input[aria-label="견적금액"]', "38,000,000");
+  await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForTimeout(500);
+  ok("create: detail drawer opens on the new project", ((await p.textContent("#proj-title")) ?? "").includes("남양주시청"));
+  const created = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")).projects.find((x) => x.client === "남양주시청"));
+  ok("create: saved with owner, budget, start stage in stageLog", !!created && created.id.startsWith("pc-") && created.owner === "박실장" && created.budget === 38000000 && created.stageLog?.[0]?.stage === "견적" && created.deadline === "2026-10-30");
+
+  // 3) 정보 수정 — 리스크 높음 + 메모 → 오늘 할 일
+  await p.click('button[aria-label="프로젝트 정보 수정"]'); await p.waitForTimeout(200);
+  await p.click('[aria-label="리스크"] button:has-text("높음")');
+  await p.fill('input[aria-label="리스크 메모"]', "QA 리스크 — 발주처 회신 지연");
+  await p.click('form[aria-label="프로젝트 정보 수정"] button[type="submit"]'); await p.waitForTimeout(300);
+  ok("edit: risk note shows in drawer", (await body(p)).includes("QA 리스크 — 발주처 회신 지연"));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+
+  // 4) 담당자 배정 — 미배정으로 등록 → 오늘 할 일 → 빠른 배정 → 사라짐
+  await p.locator('button:has-text("＋ 새 프로젝트")').first().click(); await p.waitForTimeout(300);
+  await p.fill('input[aria-label="발주처"]', "구리시보건소");
+  await p.fill('input[aria-label="사업명"]', "실명사인 교체");
+  await p.selectOption('select[aria-label="담당자"]', "미배정");
+  await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForTimeout(400);
+  ok("assign: unassigned project shows quick-assign panel", await p.isVisible('[data-testid="assign-owner"]'));
+  await p.keyboard.press("Escape");
+  await p.goto(BASE + "/ax", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+  let td = await p.textContent('[data-tutorial="todo"]');
+  ok("todo: '담당자 배정' + risk rule for new projects", td.includes("구리시보건소 담당자 배정") && td.includes("남양주시청 일정 확인"));
+  await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  await p.click("text=구리시보건소"); await p.waitForTimeout(300);
+  await p.click('[aria-label="담당자 빠른 배정"] button:has-text("이팀장")'); await p.waitForTimeout(300);
+  ok("assign: quick assign hides the panel", !(await p.isVisible('[data-testid="assign-owner"]')));
+  await p.keyboard.press("Escape");
+  await p.goto(BASE + "/ax", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("todo: assignment item gone after assigning", !(await p.textContent('[data-tutorial="todo"]')).includes("구리시보건소 담당자 배정"));
+
+  // 5) CSV 가져오기 — 한글 머리글 · 경고 · 오류 · 중복 · 날짜 정규화 · 원가
+  const csv = "﻿발주처,사업명,분야,단계,납기,견적금액,담당자,리스크,디자인비,자재비\n" +
+    "의정부시청,청사 종합안내 개선,공공·행정,견적,2026-11-20,\"45,000,000\",박실장,보통,5000000,9000000\n" +
+    "포천시보건소,외부 사인 교체,의료,보류,2026.12.01,22000000,권유진,낮음,,\n" +
+    "가평군청,,공공·행정,문의,,,,,,\n" +
+    "남양주시청,청사 안내사인 정비,공공·행정,견적,,,,,,\n" +
+    "양평군,관광안내판,문화·관광,디자인,2026/12/15,12000000,모르는사람,높음,,\n" +
+    "연천군,오류행,공공·행정,문의,,abc,,,,\n";
+  await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  await p.click('button[aria-label="CSV로 프로젝트 가져오기"]'); await p.waitForTimeout(300);
+  await p.setInputFiles('input[aria-label="프로젝트 CSV 파일"]', { name: "projects.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await p.waitForTimeout(400);
+  const prev = await p.textContent('[data-testid="csv-import"]');
+  ok("csv: preview 3 importable / 3 skipped", /가져올 수 있음\s*3건/.test(prev) && /건너뜀\s*3건/.test(prev), prev.match(/가져올 수 있음[^·]*·?[^가]*/)?.[0] ?? "");
+  ok("csv: unknown stage warns and falls back to 문의", prev.includes("단계 '보류'를 몰라 '문의'로"));
+  ok("csv: duplicate client+name skipped", prev.includes("이미 있는 프로젝트"));
+  ok("csv: non-numeric budget rejected", prev.includes("견적금액 'abc'가 숫자가 아닙니다"));
+  ok("csv: unknown owner warns", prev.includes("팀 목록에 없는 담당자 '모르는사람'"));
+  await p.click('[data-testid="csv-import"] button:has-text("3건 가져오기")'); await p.waitForTimeout(400);
+  const st5 = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")).projects);
+  const ui = st5.find((x) => x.client === "의정부시청"), po = st5.find((x) => x.client === "포천시보건소"), yp = st5.find((x) => x.client === "양평군");
+  ok("csv: imported with quoted budget, costs, normalized dates", ui?.budget === 45000000 && ui?.costs?.material === 9000000 && po?.deadline === "2026-12-01" && po?.stage === "문의" && yp?.deadline === "2026-12-15" && yp?.risk === "높음");
+  await p.click('button[aria-label="CSV로 프로젝트 가져오기"]'); await p.waitForTimeout(300);
+  await p.fill('textarea[aria-label="CSV 붙여넣기"]', csv);
+  await p.waitForTimeout(300);
+  ok("csv: re-import is idempotent (nothing to import)", (await p.isDisabled('[data-testid="csv-import"] button:has-text("가져올 행 없음")')));
+  // 엑셀 셀 복사(탭 구분) 붙여넣기 — 한국식 금액·날짜·단계·리스크 표기
+  await p.fill('textarea[aria-label="CSV 붙여넣기"]', "발주처\t사업명\t단계\t납기\t견적금액\t리스크\n동두천시\t터미널 안내사인\t제작 중\t2026. 12. 3.\t4,500만\t상");
+  await p.waitForTimeout(300);
+  const tsv = await p.textContent('[data-testid="csv-import"]');
+  ok("csv: Excel copy (tab-separated) previews with Korean amount/date/stage", /가져올 수 있음\s*1건/.test(tsv) && tsv.includes("제작 · 납기 2026-12-03") && tsv.includes("45,000,000원"), tsv.slice(0, 160));
+  await p.click('[data-testid="csv-import"] button:has-text("1건 가져오기")'); await p.waitForTimeout(400);
+  const dd = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")).projects.find((x) => x.client === "동두천시"));
+  ok("csv: TSV row saved (stage 제작, risk 높음, 45,000,000)", dd?.stage === "제작" && dd?.risk === "높음" && dd?.budget === 45000000);
+  // 한글 엑셀 'CSV (쉼표로 분리)' = EUC-KR 바이트: "발주처,사업명\n연천군청,청사 실명사인"
+  await p.click('button[aria-label="CSV로 프로젝트 가져오기"]'); await p.waitForTimeout(300);
+  const euc = Buffer.from("b9dfc1d6c3b32cbbe7bef7b8ed0abfacc3b5b1bac3bb2cc3bbbbe720bdc7b8edbbe7c0ce", "hex");
+  await p.setInputFiles('input[aria-label="프로젝트 CSV 파일"]', { name: "excel-kr.csv", mimeType: "text/csv", buffer: euc });
+  await p.waitForTimeout(400);
+  const ek = await p.textContent('[data-testid="csv-import"]');
+  ok("csv: EUC-KR file from Korean Excel decodes (no mojibake)", ek.includes("연천군청 · 청사 실명사인") && (await p.textContent('[data-testid="csv-file-note"]')).includes("EUC-KR"), ek.slice(0, 120));
+  await p.keyboard.press("Escape");
+
+  // 6) 데이터 모드 — 실데이터만: 시드 숨김 · 사람이 넣은 것만 · 되돌리면 다 돌아옴
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  await p.click('[aria-label="데이터 모드"] button:has-text("실데이터만")'); await p.waitForTimeout(300);
+  await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  let pb = await body(p);
+  ok("real mode: seed projects hidden, created ones shown", !pb.includes("하남시의회") && pb.includes("남양주시청") && pb.includes("의정부시청") && pb.includes("진행 6건 / 총 6건"));
+  await p.goto(BASE + "/ax/production", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("real mode: production empty state, no fabricated partner stats", (await p.isVisible('[data-testid="production-empty"]')) && !(await body(p)).includes("납기 준수율"));
+  await p.goto(BASE + "/ax/bids", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("real mode: bids empty state", await p.isVisible('[data-testid="bids-empty"]'));
+  await p.goto(BASE + "/ax/schedule", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("real mode: schedule has no seed events", !(await body(p)).includes("하남시의회") && !(await body(p)).includes("부천성모병원"));
+  await p.goto(BASE + "/ax", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+  const dash = await body(p);
+  ok("real mode: dashboard has no fabricated sparklines", (await p.locator('[data-tutorial="kpi-row"] svg').count()) === 0);
+  ok("real mode: no -Infinity / NaN anywhere on dashboard", !/Infinity|NaN/.test(dash) && dash.includes("등록된 입찰 없음"));
+  ok("real mode: readiness card on dashboard", await p.isVisible('[data-testid="pilot-readiness"]'));
+  ok("real mode: Margin uses only projects with costs (no fake 100%)", !dash.includes("100.0%") && dash.includes("원가 입력 1/6건 기준") && (await p.textContent('[data-testid="margin-summary"]')).includes("1 / 6건"));
+  ok("real mode: provenance chip says 실데이터, not Demo Data", dash.includes("실데이터 · 브라우저 저장") && !dash.includes("Demo Data · 브라우저 저장"));
+  ok("real mode: topbar badge says 실데이터", dash.includes("DEMO · 실데이터"));
+  await p.click('button[aria-label^="알림"]'); await p.waitForTimeout(300);
+  ok("real mode: alerts exclude seed", !(await body(p)).includes("하남시의회 · 납기 지남") && (await body(p)).includes("남양주시청 · 리스크 높음"));
+  await p.keyboard.press("Escape");
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  await p.click('[aria-label="데이터 모드"] button:has-text("시연 데이터 포함")'); await p.waitForTimeout(300);
+  await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  pb = await body(p);
+  ok("demo mode again: seed back, nothing lost", pb.includes("하남시의회") && pb.includes("남양주시청") && pb.includes("총 15건"));
+
+  // 7) PILOT 마법사 (시드만 숨기기) — 백업 다운로드 · 팀 · 시작 → 등록 폼
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  await p.click('button:has-text("PILOT 시작하기")'); await p.waitForTimeout(400);
+  const dl = p.waitForEvent("download", { timeout: 8000 }).catch(() => null);
+  await p.click('[data-testid="pilot-wizard"] button:has-text("지금 상태 백업")');
+  const d = await dl;
+  ok("wizard: backup downloads JSON", !!d && d.suggestedFilename().startsWith("shine-ax-before-pilot-"));
+  await p.click('[data-testid="pilot-wizard"] button:has-text("다음 →")'); await p.waitForTimeout(200);
+  ok("wizard: default keeps demo records", (await p.getAttribute('[data-testid="pilot-wizard"] [role="radio"]:has-text("시드만 숨기기")', "aria-checked")) === "true");
+  await p.click('[data-testid="pilot-wizard"] button:has-text("다음 →")'); await p.waitForTimeout(200);
+  ok("wizard: team step shows editor", await p.isVisible('[data-testid="pilot-wizard"] [data-testid="team-editor"]'));
+  await p.click('[data-testid="pilot-wizard"] button:has-text("다음 →")'); await p.waitForTimeout(200);
+  await p.click('[data-testid="pilot-wizard"] button:has-text("PILOT 시작")');
+  await p.waitForURL("**/ax/pipeline**").catch(() => {}); await p.waitForTimeout(700);
+  ok("wizard: lands on pipeline with create form open", await p.isVisible('form[aria-label="새 프로젝트 등록"]'));
+  const sp = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
+  ok("wizard: real mode + PILOT + start time, records kept", sp.dataMode === "real" && sp.deliveryStage === "PILOT" && !!sp.pilotStartedAt && sp.projects.some((x) => x.client === "남양주시청"));
+  await p.keyboard.press("Escape");
+
+  // 8) 준비도 — 5건 · 담당자 · 원가 · 단계 · 스냅샷 · 4주
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  let rd = await p.textContent('#pilot [data-testid="pilot-readiness"]');
+  ok("readiness: 6 projects entered, PILOT declared, 4주 0/28", rd.includes("6건 입력") && rd.includes("PILOT") && rd.includes("0 / 28일"));
+  ok("readiness: owner gate counts the unknown owner (양평군) and 미배정 (동두천시)", rd.includes("4 / 6건 배정"));
+  ok("readiness: cost gate counts 견적+ projects without costs", /1 \/ 3건/.test(rd));
+  await p.goto(BASE + "/ax/evidence", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  ok("evidence: PILOT cut note hides pre-pilot demo records", await p.isVisible('[data-testid="pilot-cut"]'));
+  await p.click('button:has-text("지금 값을 Baseline 스냅샷으로 저장")'); await p.waitForTimeout(400);
+  await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(400);
+  rd = await p.textContent('#pilot [data-testid="pilot-readiness"]');
+  ok("readiness: PILOT snapshot gate turns done", rd.includes("PILOT Baseline 스냅샷 1회") && rd.includes("1회"));
+
+  // 9) 백업에 새 필드 · Demo Reset이 시연 상태로
+  const ex = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
+  ok("export/state includes team, dataMode, pilotStartedAt", Array.isArray(ex.team) && ex.dataMode === "real" && typeof ex.pilotStartedAt === "string");
+  await p.click('button:has-text("Demo Reset")'); await p.waitForTimeout(500);
+  const rs = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1") || "{}"));
+  ok("Demo Reset returns to demo mode with default team", (rs.dataMode ?? "demo") === "demo" && (rs.team ?? ["권유진", "박실장", "이팀장"]).length === 3 && (rs.pilotStartedAt ?? null) === null);
+  ok("v19 desktop: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+
+  // 10) 마법사 '기록 지우기' 경로 — 확인 대화 후 비움, 시드는 남아 시연 모드로 돌아가면 보임
+  const { ctx: c2, p: p2 } = await page({ width: 1280, height: 900 });
+  p2.on("dialog", (dd) => dd.accept());
+  await fresh(p2);
+  await p2.goto(BASE + "/inquiry", { waitUntil: "networkidle" });
+  await p2.click('button:has-text("병원")'); await p2.click('button:has-text("다음")');
+  await p2.click('button:has-text("종합 사인시스템")'); await p2.click('button:has-text("다음")');
+  await p2.click('button:has-text("발주 예정")'); await p2.click('button:has-text("다음")');
+  await p2.fill('input[placeholder*="성남시"]', "부천시"); await p2.click('button:has-text("다음")');
+  await p2.fill('input[placeholder="홍길동"]', "시연문의"); await p2.fill('input[placeholder="010-0000-0000"]', "010-0000-1111");
+  await p2.click('button:has-text("문의 접수하기")'); await p2.waitForTimeout(400);
+  await p2.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p2.waitForTimeout(400);
+  await p2.click('button:has-text("PILOT 시작하기")'); await p2.waitForTimeout(300);
+  await p2.click('[data-testid="pilot-wizard"] button:has-text("다음 →")');
+  await p2.click('[data-testid="pilot-wizard"] [role="radio"]:has-text("시연 기록 지우기")');
+  await p2.click('[data-testid="pilot-wizard"] button:has-text("다음 →")');
+  await p2.click('[data-testid="pilot-wizard"] button:has-text("다음 →")');
+  await p2.click('[data-testid="pilot-wizard"] button:has-text("PILOT 시작")');
+  await p2.waitForURL("**/ax/pipeline**").catch(() => {}); await p2.waitForTimeout(600);
+  const cl = await p2.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
+  ok("wizard clear: inquiries and demo-made projects removed, seed kept for demo mode", cl.inquiries.length === 0 && !cl.projects.some((x) => x.id.startsWith("pi-")) && cl.projects.some((x) => x.id === "p8"));
+  await p2.keyboard.press("Escape");
+  ok("wizard clear: pipeline shows the empty state", await p2.isVisible('[data-testid="pipeline-empty"]'));
+  await p2.goto(BASE + "/ax/quotes", { waitUntil: "networkidle" }); await p2.waitForTimeout(300);
+  ok("wizard clear: quotes empty state", await p2.isVisible('[data-testid="quotes-empty"]'));
+  await p2.goto(BASE + "/ax/briefing", { waitUntil: "networkidle" }); await p2.waitForTimeout(300);
+  const brf = await body(p2);
+  ok("briefing: no seed names leak into Next Action in a clean PILOT", !brf.includes("한국도로교통공단 CI 개정판") && brf.includes("새로 접수된 고객 문의 없음"));
+  await c2.close();
+
+  // 11) 폰 — 실데이터 빈 상태 · 바텀시트 등록 · CSV 시트 · 넘침 0 · 오류 0
+  const m = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const mp = await m.newPage();
+  const merrs = [];
+  mp.on("pageerror", (e) => merrs.push(String(e)));
+  await fresh(mp);
+  await mp.evaluate(() => { const s = JSON.parse(localStorage.getItem("shine-ax-state-v1") || "{}"); s.dataMode = "real"; s.schemaVersion = 5; localStorage.setItem("shine-ax-state-v1", JSON.stringify(s)); });
+  const over = [];
+  for (const r of ["/ax", "/ax/briefing", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/settings"]) {
+    await mp.goto(BASE + r, { waitUntil: "networkidle" }); await mp.waitForTimeout(300);
+    const sw = await mp.evaluate(() => document.documentElement.scrollWidth);
+    if (sw > 390) over.push(`${r}=${sw}`);
+    if (/Infinity|NaN/.test(await body(mp))) over.push(`${r}:NaN`);
+  }
+  ok("mobile real-empty: 9 AX routes no overflow, no NaN/Infinity", over.length === 0, over.join(" "));
+  await mp.goto(BASE + "/ax", { waitUntil: "networkidle" }); await mp.waitForTimeout(300);
+  const mk = await mp.locator('[data-tutorial="kpi-row"] a:has-text("예상 Margin")').first().innerText();
+  ok("mobile real-empty: Margin KPI shows — instead of 0.0%", mk.includes("—") && mk.includes("진행 프로젝트 없음") && !mk.includes("0.0%"), mk.replace(/\n/g, " "));
+  await mp.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await mp.waitForTimeout(400);
+  ok("mobile real-empty: pipeline empty state with CTA", await mp.isVisible('[data-testid="pipeline-empty"]'));
+  ok("mobile real-empty: no zero-filled stage chips / sort on empty pipeline", (await mp.locator('[aria-label="단계 필터"]').count()) === 0 && (await mp.locator('select[aria-label="정렬 기준"]').count()) === 0);
+  await mp.locator('[data-testid="pipeline-empty"] button:has-text("새 프로젝트")').tap(); await mp.waitForTimeout(500);
+  const sheet = await mp.evaluate(() => { const el = document.querySelector('[role="dialog"] .ov-panel'); const r = el?.getBoundingClientRect(); return r ? { w: Math.round(r.width), bottom: Math.round(r.bottom), vh: innerHeight } : null; });
+  ok("mobile: create form opens as bottom sheet", !!sheet && sheet.w >= 380 && Math.abs(sheet.bottom - sheet.vh) <= 2, JSON.stringify(sheet));
+  await mp.fill('input[aria-label="발주처"]', "모바일시청");
+  await mp.fill('input[aria-label="사업명"]', "현장 등록 테스트");
+  ok("mobile create form: no horizontal overflow", (await mp.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await mp.locator('form[aria-label="새 프로젝트 등록"] button[type="submit"]').tap(); await mp.waitForTimeout(500);
+  await mp.keyboard.press("Escape"); await mp.waitForTimeout(300);
+  ok("mobile create: new project listed", (await body(mp)).includes("모바일시청"));
+  await mp.locator('button[aria-label="CSV로 프로젝트 가져오기"]').tap(); await mp.waitForTimeout(400);
+  ok("mobile CSV sheet: opens without overflow", (await mp.isVisible('[data-testid="csv-import"]')) && (await mp.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+  await mp.keyboard.press("Escape");
+  await mp.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await mp.waitForTimeout(400);
+  const tgt = await mp.evaluate(() => [...document.querySelectorAll('#pilot button, [data-testid="team-editor"] button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect()).filter((r) => r.height < 36 || r.width < 36).length);
+  ok("mobile settings: PILOT + team controls ≥ 36px", tgt === 0, `small=${tgt}`);
+  ok("v19 mobile: no page errors", merrs.length === 0, merrs.join("; "));
   await m.close();
 }
 

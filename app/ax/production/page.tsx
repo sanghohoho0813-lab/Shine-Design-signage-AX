@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { partners, PRODUCTION_STATUSES, ProductionStatus } from "@/lib/data";
+import { useOrders, todayIso as todayLocal } from "@/lib/hooks";
+import { partnerSummary } from "@/lib/production";
+import { EmptyState } from "@/components/ax/EmptyState";
 import { IMG } from "@/lib/data";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { useApp, fmtTime } from "@/lib/store";
-import { resolveOrders, nextOrderStatus, type ResolvedOrder } from "@/lib/production";
+import { nextOrderStatus, type ResolvedOrder } from "@/lib/production";
 import { toast } from "@/components/Toast";
 
 const STATUS_COLORS: Record<ProductionStatus, string> = {
@@ -19,16 +22,30 @@ const STATUS_COLORS: Record<ProductionStatus, string> = {
 
 /* 신규 발주 등록 — v15. 프로젝트·파트너를 고르고 품목·납기·제작비를 적는다 */
 function NewOrderForm({ onDone }: { onDone: () => void }) {
-  const { projects, addOrder } = useApp();
+  const { projects, addOrder, dataMode } = useApp();
+  const orders = useOrders();
   const open = projects.filter((p) => p.stage !== "완료");
-  const [f, setF] = useState({ projectId: open[0]?.id ?? "", item: "", partner: partners[0].name, due: "", cost: "", installLink: "" });
+  /* 파트너는 자유 입력 + 제안 — 실데이터 모드에서는 시연 파트너 이름을 제안하지 않는다 */
+  const suggestions = Array.from(new Set([...orders.map((o) => o.partner), ...(dataMode === "demo" ? partners.map((p) => p.name) : [])]));
+  const [f, setF] = useState({ projectId: open[0]?.id ?? "", item: "", partner: dataMode === "demo" ? partners[0].name : "", due: "", cost: "", installLink: "" });
+  if (!open.length) {
+    return (
+      <EmptyState
+        icon="🏭"
+        testId="order-needs-project"
+        title="발주를 붙일 진행 프로젝트가 없습니다"
+        desc="발주는 프로젝트에 붙습니다. 먼저 프로젝트를 등록하세요."
+        actions={[{ label: "＋ 새 프로젝트", href: "/ax/pipeline?new=1", primary: true }, { label: "닫기", onClick: onDone }]}
+      />
+    );
+  }
   return (
     <form
       aria-label="새 발주 등록"
       className="rounded-2xl border border-accent/40 bg-surface p-5 shadow-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        if (!f.projectId || !f.item.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.due)) { toast("프로젝트·품목·납기(YYYY-MM-DD)를 입력하세요", "info"); return; }
+        if (!f.projectId || !f.item.trim() || !f.partner.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.due)) { toast("프로젝트·파트너·품목·납기를 입력하세요", "info"); return; }
         addOrder({ projectId: f.projectId, item: f.item.trim(), partner: f.partner, due: f.due, cost: Math.max(0, Number(f.cost.replace(/[^\d]/g, "")) || 0), installLink: f.installLink.trim() || "미정" });
         toast("발주를 등록했습니다 — 설치 일정 '제작 납기'에 올라갑니다");
         onDone();
@@ -45,9 +62,10 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
           </select>
         </label>
         <label className="text-xs text-ink-2">파트너
-          <select value={f.partner} onChange={(e) => setF({ ...f, partner: e.target.value })} className="input mt-1" aria-label="파트너">
-            {partners.map((pt) => <option key={pt.name} value={pt.name}>{pt.name} — {pt.field}</option>)}
-          </select>
+          <input value={f.partner} onChange={(e) => setF({ ...f, partner: e.target.value })} className="input mt-1" aria-label="파트너" list="partner-suggestions" placeholder="예: 화성 자체 공장" />
+          <datalist id="partner-suggestions">
+            {suggestions.map((n) => <option key={n} value={n} />)}
+          </datalist>
         </label>
         <label className="text-xs text-ink-2">제작 품목
           <input value={f.item} onChange={(e) => setF({ ...f, item: e.target.value })} className="input mt-1" aria-label="제작 품목" placeholder="예: 층별 유도사인 24EA" />
@@ -71,11 +89,11 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
 }
 
 export default function ProductionPage() {
-  const { hydrated, projects, customOrders, orderStates, setOrderState } = useApp();
+  const { hydrated, projects, setOrderState } = useApp();
+  const all = useOrders();
   const [filter, setFilter] = useState<ProductionStatus | "전체">("전체");
   const [adding, setAdding] = useState(false);
   if (!hydrated) return <AxSkeleton variant="list" />;
-  const all = resolveOrders(customOrders, orderStates);
   const orders = all.filter((o) => filter === "전체" || o.status === filter);
   const projectName = (id: string) => projects.find((p) => p.id === id)?.client ?? "-";
   const advance = (o: ResolvedOrder) => {
@@ -89,7 +107,9 @@ export default function ProductionPage() {
     setOrderState(o.id, { qc }, { status: o.status, qc: o.qc });
     toast(qc === "완료" ? "검수 완료로 기록했습니다" : "검수 대기로 되돌렸습니다");
   };
-  const lateOrders = all.filter((o) => o.status !== "완료" && o.status !== "설치대기" && o.due < new Date().toISOString().slice(0, 10));
+  const today = todayLocal();
+  const lateOrders = all.filter((o) => o.status !== "완료" && o.status !== "설치대기" && o.due < today);
+  const summary = partnerSummary(all, today);
   const qcPending = all.filter((o) => o.status === "검수대기");
 
   return (
@@ -115,24 +135,34 @@ export default function ProductionPage() {
         </div>
       </div>
 
-      {/* Partner summary */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {partners.map((pt) => (
-          <div key={pt.name} className="hover-lift rounded-xl border border-line bg-surface p-4 shadow-sm">
-            <p className="font-bold text-ink">{pt.name}</p>
-            <p className="text-[0.6875rem] text-muted">{pt.field}</p>
-            <div className="mt-3 flex items-end justify-between">
-              <div>
-                <p className="text-[0.625rem] text-muted">납기 준수율</p>
-                <p className={`text-lg font-black tabular-nums ${pt.onTime >= 90 ? "text-[var(--ic-evidence)]" : pt.onTime >= 80 ? "text-[var(--ic-sales)]" : "text-[var(--ic-risk)]"}`}>
-                  {pt.onTime}%
-                </p>
+      {/* Partner summary — 발주 데이터에서 계산 (v19: 지어낸 준수율·부하 제거) */}
+      {all.length === 0 ? (
+        <EmptyState
+          icon="🏭"
+          testId="production-empty"
+          title="아직 발주가 없습니다"
+          desc="자체 공장이나 외부 파트너에 넘긴 제작 건을 등록하면 납기·검수·설치 연결이 한 화면에 모이고, 설치 일정·오늘 할 일에도 올라갑니다."
+          actions={[{ label: "＋ 새 발주 등록", onClick: () => setAdding(true), primary: true }]}
+        />
+      ) : (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-5" data-testid="partner-cards">
+          {summary.slice(0, 10).map((pt) => (
+            <div key={pt.name} className="hover-lift min-w-0 rounded-xl border border-line bg-surface p-4 shadow-sm">
+              <p className="truncate font-bold text-ink" title={pt.name}>{pt.name}</p>
+              <p className="text-[0.6875rem] text-muted">전체 {pt.total}건</p>
+              <div className="mt-3 flex items-end justify-between gap-2">
+                <div>
+                  <p className="text-[0.625rem] text-muted">진행</p>
+                  <p className="text-lg font-black tabular-nums text-ink">{pt.active}건</p>
+                </div>
+                <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ${pt.overdue ? "bg-[var(--ic-risk)]/12 text-[var(--ic-risk)]" : "bg-soft text-ink-2"}`}>
+                  납기 지남 {pt.overdue}
+                </span>
               </div>
-              <span className="rounded-full bg-soft px-2 py-0.5 text-[0.625rem] font-semibold text-ink-2">부하 {pt.load}</span>
             </div>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
 
       {/* Filter */}
       <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin" role="tablist" aria-label="제작 상태 필터">

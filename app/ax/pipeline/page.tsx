@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { fmtTime } from "@/lib/store";
 import { useApp, Inquiry } from "@/lib/store";
 import { STAGES, Stage, Project, fmtKRWshort, costTotal, marginOf } from "@/lib/data";
@@ -8,6 +8,9 @@ import { Overlay } from "@/components/Overlay";
 import { toast } from "@/components/Toast";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
+import { ProjectForm } from "@/components/ax/ProjectForm";
+import { CsvImport } from "@/components/ax/CsvImport";
+import { EmptyState } from "@/components/ax/EmptyState";
 
 const STAGE_COLORS: Record<Stage, string> = {
   문의: "var(--ic-overview)",
@@ -28,8 +31,20 @@ function dday(deadline: string): { label: string; urgent: boolean } | null {
 }
 
 export default function PipelinePage() {
-  const { projects, hydrated, advanceProject, inquiries, markInquiry, changeDeadline } = useApp();
+  const { projects, hydrated, advanceProject, inquiries, markInquiry, changeDeadline, team, updateProject, dataMode } = useApp();
   const [sel, setSel] = useState<Project | null>(null);
+  /* v19 — 등록·CSV·정보 수정 */
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [editing, setEditing] = useState(false);
+  // PILOT 마법사가 ?new=1로 보내면 등록 폼을 바로 연다 (useSearchParams 대신 — 정적 빌드에서 Suspense 불필요)
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "1") {
+      setCreating(true);
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+  useEffect(() => setEditing(false), [sel?.id]);
   const [editDl, setEditDl] = useState<{ to: string; reason: string } | null>(null);
   const [view, setView] = useState<"list" | "board">("list");
   const [stageFilter, setStageFilter] = useState<Stage | "전체">("전체");
@@ -67,6 +82,7 @@ export default function PipelinePage() {
         stat={`진행 ${projects.filter((p) => p.stage !== "완료").length}건 / 총 ${projects.length}건`}
       >
         <div className="flex flex-wrap items-center gap-2">
+          {projects.length > 0 && (
           <label className="flex items-center gap-1.5 text-xs text-muted">
             정렬
             <select
@@ -80,6 +96,10 @@ export default function PipelinePage() {
               <option value="risk">리스크 높은순</option>
             </select>
           </label>
+          )}
+          <button onClick={() => setImporting(true)} className="tap btn btn-ghost btn-sm" aria-label="CSV로 프로젝트 가져오기">⬆ CSV</button>
+          <button onClick={() => setCreating(true)} className="tap btn btn-primary btn-sm">＋ 새 프로젝트</button>
+          {projects.length > 0 && (
           <div className="flex rounded-lg border border-line p-0.5" role="tablist" aria-label="보기 방식">
             {(["list", "board"] as const).map((v) => (
               <button
@@ -95,10 +115,12 @@ export default function PipelinePage() {
               </button>
             ))}
           </div>
+          )}
         </div>
       </PageHeader>
 
-      {/* Stage strip — 클릭하면 해당 단계만 필터 */}
+      {/* Stage strip — 클릭하면 해당 단계만 필터 (프로젝트가 없으면 0만 늘어선 칩은 숨긴다) */}
+      {projects.length > 0 && (
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="단계 필터">
         <button
           role="tab"
@@ -128,9 +150,23 @@ export default function PipelinePage() {
           );
         })}
       </div>
+      )}
+
+      {projects.length === 0 && (
+        <EmptyState
+          icon="📋"
+          testId="pipeline-empty"
+          title="아직 등록된 프로젝트가 없습니다"
+          desc={dataMode === "real" ? "PILOT은 실제 진행 프로젝트 5건부터 시작합니다. 한 건씩 등록하거나, 쓰던 엑셀 목록을 CSV로 한 번에 가져오세요." : "새 프로젝트를 등록하거나 CSV로 가져오세요."}
+          actions={[
+            { label: "＋ 새 프로젝트", onClick: () => setCreating(true), primary: true },
+            { label: "⬆ CSV 가져오기", onClick: () => setImporting(true) },
+          ]}
+        />
+      )}
 
       {/* ------------------------------ LIST VIEW ------------------------------ */}
-      {view === "list" && (
+      {view === "list" && projects.length > 0 && (
         <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           <table className="w-full text-sm">
             <thead className="hidden border-b border-line text-left text-[0.6875rem] text-muted md:table-header-group">
@@ -163,7 +199,7 @@ export default function PipelinePage() {
                       <p className="mt-0.5 text-[0.8125rem] text-ink-2">{p.name}</p>
                       {/* mobile 보조 정보 */}
                       <p className="mt-1 text-[0.6875rem] text-muted md:hidden">
-                        {p.stage} · {p.deadline}
+                        {p.stage} · {p.deadline}{p.owner === "미배정" && <span className="ml-1 font-semibold text-[var(--ic-sales)]">· 담당 미배정</span>}
                         {d && <b className={`ml-1 ${d.urgent ? "text-[var(--ic-risk)]" : ""}`}>{d.label}</b>}
                       </p>
                     </td>
@@ -181,7 +217,7 @@ export default function PipelinePage() {
                         <span className={`ml-1.5 text-[0.6875rem] font-bold ${d.urgent ? "text-[var(--ic-risk)]" : "text-muted"}`}>{d.label}</span>
                       )}
                     </td>
-                    <td className="hidden px-3 py-3.5 text-ink-2 lg:table-cell">{p.owner}</td>
+                    <td className="hidden px-3 py-3.5 text-ink-2 lg:table-cell">{p.owner === "미배정" ? <span className="font-semibold text-[var(--ic-sales)]">미배정</span> : p.owner}</td>
                     <td className="hidden whitespace-nowrap px-3 py-3.5 text-right tabular-nums font-medium text-ink md:table-cell">
                       {p.budget ? fmtKRWshort(p.budget) : <span className="text-muted">견적 전</span>}
                     </td>
@@ -206,7 +242,7 @@ export default function PipelinePage() {
       )}
 
       {/* ------------------------------ BOARD VIEW ----------------------------- */}
-      {view === "board" && (
+      {view === "board" && projects.length > 0 && (
         <div className="grid min-w-0 gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(8.5rem, 1fr))" }}>
           {STAGES.map((s) => {
             const list = filtered.filter((p) => p.stage === s);
@@ -244,6 +280,39 @@ export default function PipelinePage() {
         ※ 공공입찰 트랙(발굴→검토→준비→제출→결과)은 <b>입찰·제안 관리</b>에서 별도로 관리합니다.
       </p>
 
+      {creating && (
+        <Overlay onClose={() => setCreating(false)} align="right" labelledBy="new-proj-title">
+          <div className="anim-drawer-r flex h-dvh w-[min(94vw,520px)] flex-col overflow-y-auto bg-surface shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-line p-5">
+              <div>
+                <h3 id="new-proj-title" className="text-lg font-black text-ink">새 프로젝트 등록</h3>
+                <p className="mt-0.5 text-xs text-muted">필수는 발주처·사업명뿐입니다. 나머지는 나중에 채워도 됩니다.</p>
+              </div>
+              <button onClick={() => setCreating(false)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
+            </div>
+            <div className="p-5">
+              <ProjectForm onDone={() => setCreating(false)} onCreated={(p) => { setStageFilter("전체"); setTimeout(() => setSel(p), 50); }} />
+            </div>
+          </div>
+        </Overlay>
+      )}
+      {importing && (
+        <Overlay onClose={() => setImporting(false)} align="right" labelledBy="csv-title">
+          <div className="anim-drawer-r flex h-dvh w-[min(94vw,560px)] flex-col overflow-y-auto bg-surface shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-line p-5">
+              <div>
+                <h3 id="csv-title" className="text-lg font-black text-ink">CSV로 프로젝트 가져오기</h3>
+                <p className="mt-0.5 text-xs text-muted">엑셀에서 &lsquo;CSV UTF-8&rsquo;로 저장한 파일이나 복사한 표를 그대로 넣으세요.</p>
+              </div>
+              <button onClick={() => setImporting(false)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
+            </div>
+            <div className="p-5">
+              <CsvImport onDone={() => setImporting(false)} />
+            </div>
+          </div>
+        </Overlay>
+      )}
+
       {/* ---------------------------- DETAIL DRAWER ---------------------------- */}
       {current && (
         <Overlay onClose={() => setSel(null)} align="right" labelledBy="proj-title">
@@ -257,10 +326,34 @@ export default function PipelinePage() {
                 <h3 id="proj-title" className="mt-1 text-lg font-black text-ink">{current.client}</h3>
                 <p className="text-sm text-ink-2">{current.name}</p>
               </div>
-              <button onClick={() => setSel(null)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
+              <div className="flex shrink-0 items-center gap-1">
+                {!editing && (
+                  <button onClick={() => setEditing(true)} className="tap rounded-lg px-2.5 py-2 text-xs font-semibold text-ink-2 hover:bg-soft" aria-label="프로젝트 정보 수정">✎ 수정</button>
+                )}
+                <button onClick={() => setSel(null)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
+              </div>
             </div>
 
-            <div className="flex-1 space-y-4 p-5">
+            {editing && (
+              <div className="flex-1 p-5">
+                <ProjectForm project={current} onDone={() => setEditing(false)} />
+              </div>
+            )}
+
+            <div className={`flex-1 space-y-4 p-5 ${editing ? "hidden" : ""}`}>
+              {/* 담당자 빠른 배정 — 문의·CSV로 들어온 '미배정' 건을 한 번에 */}
+              {(current.owner === "미배정" || !team.includes(current.owner)) && current.stage !== "완료" && (
+                <div className="rounded-xl border border-[var(--ic-sales)]/35 bg-[var(--ic-sales)]/8 p-3.5" data-testid="assign-owner">
+                  <p className="text-xs font-bold text-[var(--ic-sales)]">{current.owner === "미배정" ? "담당자가 없습니다" : `'${current.owner}'은(는) 팀 목록에 없습니다`} — 배정하세요</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="담당자 빠른 배정">
+                    {team.map((n) => (
+                      <button key={n} onClick={() => { updateProject(current.id, { owner: n }); toast(`담당자: ${n}`); }} className="tap rounded-lg border border-line bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-soft">
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="flex items-center gap-1" aria-label={`진행 단계: ${current.stage}`}>
                 {STAGES.map((s, i) => (
                   <div key={s} className="flex-1">
@@ -387,7 +480,7 @@ export default function PipelinePage() {
               )}
             </div>
 
-            <div className="border-t border-line p-5">
+            <div className={`border-t border-line p-5 ${editing ? "hidden" : ""}`}>
               {current.stage !== "완료" ? (
                 <button
                   onClick={() => {

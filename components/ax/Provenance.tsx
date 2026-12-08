@@ -10,10 +10,12 @@ import { useApp, fmtTime } from "@/lib/store";
 --------------------------------------------------------------------------- */
 
 export function Provenance({ dark = false }: { dark?: boolean }) {
-  const { updatedAt, hydrated, deliveryStage } = useApp();
+  const { updatedAt, hydrated, deliveryStage, dataMode } = useApp();
   const t = fmtTime(updatedAt);
-  const src = deliveryStage === "DEMO" ? "Demo Data" : deliveryStage === "PILOT" ? "Pilot Data" : "Live Data";
-  const dot = deliveryStage === "DEMO" ? "var(--ic-sales)" : deliveryStage === "PILOT" ? "var(--ic-overview)" : "var(--ic-evidence)";
+  // v19 — DEMO 단계라도 '실데이터만' 모드면 시드가 안 보이므로 Demo Data라고 쓰지 않는다
+  const realOnly = dataMode === "real";
+  const src = deliveryStage === "DEMO" ? (realOnly ? "실데이터" : "Demo Data") : deliveryStage === "PILOT" ? "Pilot Data" : "Live Data";
+  const dot = deliveryStage === "DEMO" && !realOnly ? "var(--ic-sales)" : deliveryStage === "PRODUCTION" ? "var(--ic-evidence)" : "var(--ic-overview)";
   return (
     <span
       className={`inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.625rem] font-semibold leading-tight ${
@@ -24,7 +26,7 @@ export function Provenance({ dark = false }: { dark?: boolean }) {
       <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: dot }} aria-hidden />
       <span className="hidden sm:inline">{src} · 브라우저 저장</span>
       <span className="sm:hidden">{src.split(" ")[0]}</span>
-      {hydrated && t ? <span className="whitespace-nowrap"> · 변경 {t}</span> : <span className="whitespace-nowrap"> · 시드 상태</span>}
+      {hydrated && t ? <span className="whitespace-nowrap"> · 변경 {t}</span> : <span className="whitespace-nowrap"> · {realOnly ? "입력 전" : "시드 상태"}</span>}
     </span>
   );
 }
