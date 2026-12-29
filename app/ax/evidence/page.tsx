@@ -20,7 +20,7 @@ import { CLOSEOUT_DOCS, isSeedProjectId } from "@/lib/data";
 import { ink } from "@/components/ax/stage";
 
 export default function EvidencePage() {
-  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout } = useApp();
+  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout } = useApp();
   const allBids = useBids();
   const allOrders = useOrders();
   const visibleBidStates = useVisibleBidStates();
@@ -36,7 +36,7 @@ export default function EvidencePage() {
     // 보관한 건의 이력도 증빙에는 남긴다 — 목록에서 치웠을 뿐 있었던 일이다
     projects: [...projects, ...archivedProjects],
     orders: allOrders,
-    inquiries, actionLog, actionStates, baselines,
+    inquiries, actionLog, actionStates, baselines, weeklyReviews,
     bidStates: visibleBidStates,
     bidName: (id) => seedBids.find((b) => b.id === id)?.institution ?? id,
   });
@@ -56,7 +56,7 @@ export default function EvidencePage() {
     toast(ok ? "Evidence Log를 복사했습니다 — 엑셀·시트에 붙여넣으세요" : "복사할 수 없습니다 — CSV 다운로드를 이용하세요", ok ? "ok" : "info");
     track("export_evidence", { rows: evidence.length, how: "copy" });
   };
-  const EV_TONE: Record<string, string> = { RESULT: "var(--ic-evidence)", ACTION: "var(--ic-overview)", RISK: "var(--ic-risk)", CUSTOMER: "var(--ic-crm)", BASELINE: "var(--ic-system)", BID: "var(--ic-sales)", SCHEDULE: "var(--ic-partner)" };
+  const EV_TONE: Record<string, string> = { RESULT: "var(--ic-evidence)", ACTION: "var(--ic-overview)", RISK: "var(--ic-risk)", CUSTOMER: "var(--ic-crm)", BASELINE: "var(--ic-system)", BID: "var(--ic-sales)", SCHEDULE: "var(--ic-partner)", ADOPTION: "var(--ic-ai)" };
 
   const completed = projects.filter((p) => p.stage === "완료");
   /* 제출용 인쇄물에는 시연 프로젝트를 넣지 않는다 — 실제 기관 이름이 붙은 가상 건이 실적으로 나가면 안 된다 (v20) */

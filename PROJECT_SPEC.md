@@ -104,7 +104,7 @@ AI Fit 통과 4개 · LLM 연결 0개 · 억지 AI 포장 없음. LLM은 "사유
 - **Adoption Proof (PREPARE NOW)**: AX Owner 필드, Action 확인·실행률(ADOPTION evidence), 행동 이벤트 레이어.
 - PILOT 전환 조건: 실제 진행 프로젝트 5건 이상을 파이프라인에 입력하고 4주 운영.
 - PILOT 착수 경로(v19): 설정 > **PILOT 시작하기** 마법사(백업 다운로드 → 시드 숨김/시연 기록 지우기 → 팀 → 시작). 실데이터 모드는 시드를 숨기기만 하고 지우지 않는다. 입력은 프로젝트 직접 등록 · CSV 가져오기(엑셀 CSV·셀 복사) · 정보 수정/담당자 배정.
-- PILOT 준비도 7관문(대시보드·설정): 실데이터 모드 · 실제 프로젝트 5건 · 전원 담당자 배정 · 견적 이후 건 원가 입력 · PILOT 단계 선언 · PILOT Baseline 스냅샷 1회 · 28일 운영. 전부 데이터에서 계산하고 지어내지 않는다.
+- PILOT 준비도 7관문(대시보드·설정): 실데이터 모드 · 실제 프로젝트 5건 · 전원 담당자 배정 · 견적 이후 건 원가 입력 · PILOT 단계 선언 · PILOT Baseline 스냅샷 1회 · 4주 운영(28일 + 기록이 있는 주 4주, v21). 전부 데이터에서 계산하고 지어내지 않는다.
 
 ### PORTAL / PLATFORM READINESS — **LOW (Industry Platform 권고 안 함)**
 5 TEST: 업계 공통문제 ○ / 표준화 가능 ○ / 고객이 돈 낼 문제 △ / 플랫폼 사업자 신뢰·중립성 × / 네트워크 효과 × → 2/5. 고객 Portal은 '내 문의 현황' 수준이 적정. Industry SaaS는 NOT BUILDING.
@@ -154,7 +154,7 @@ Strategic P0 13항목 점검 → **0건** (QA_REPORT.md). Score A 목표 95+.
 - Future Expansion 10: 근거 필수, 티어 3단계, 클릭 시 Preview Sheet (404 없음)
 
 ### Business AX (`/ax`) — 메뉴 4그룹 + 향후 확장(접힘)
-1. 대시보드 — KPI 8(클릭 → 상세) · 오늘 할 일(Action Lifecycle) · AI 브리핑 · Provenance
+1. 대시보드 — KPI 8(클릭 → 상세) · 오늘 할 일(Action Lifecycle) · AI 브리핑 · Provenance / 주간 점검 `/ax/weekly`(v21) — 의제 · 7일 납기 · 담당자별 · 결정 · 카톡 공유
 2. 프로젝트 관리 — 리스트/보드 · 상세 · 문의 응대 상태
 3. 견적·원가 관리(대표) — 7항목 · Margin · 규칙 인사이트
 4. 제작·파트너 관리 5. 입찰·제안 관리(서류 12항목) 6. AI 브리핑(엔진 5 · Method/Level 표시 · 처리 상태)
@@ -165,7 +165,7 @@ Strategic P0 13항목 점검 → **0건** (QA_REPORT.md). Score A 목표 95+.
 ## System Core
 - Theme **Canonical 9** × 6 토큰(shell/primary/secondary/accent/highlight/soft) + neutral/semantic 고정 · 구버전 id 자동 마이그레이션
 - Role 3 · Surface Switch · Device Preview · Tutorial 4 · Presentation 10 · 날짜시각 · Demo Reset · ⌘K
-- 상태: localStorage `shine-ax-state-v1`(additive, 형식은 `lib/state.ts`, schemaVersion 6 — v14: bidStates·readAlerts / v15: customBids·bidChecks·customOrders·orderStates, Project.deadlineLog) · 이벤트 `shine-ax-events-v1`(+ `NEXT_PUBLIC_ANALYTICS_ENDPOINT` sink) · 최근 본 `shine-recent-works` · **백업**: 설정>데이터 전체 내보내기/가져오기(검증)
+- 상태: localStorage `shine-ax-state-v1`(additive, 형식은 `lib/state.ts`, schemaVersion 7 — v14: bidStates·readAlerts / v15: customBids·bidChecks·customOrders·orderStates, Project.deadlineLog) · 이벤트 `shine-ax-events-v1`(+ `NEXT_PUBLIC_ANALYTICS_ENDPOINT` sink) · 최근 본 `shine-recent-works` · **백업**: 설정>데이터 전체 내보내기/가져오기(검증)
 
 ## Non-Goals
 NOT BUILDING 목록과 동일. 향후 확장 메뉴는 Preview Sheet로만 존재한다.

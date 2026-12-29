@@ -10,7 +10,7 @@
 | SCHEDULE | 납기 변경(사유 필수) | 동일 → 납기 지연 원인 분포 |
 | ACTION | Action Lifecycle 확인·실행중 | 동일 |
 | RESULT | Action 완료 · 프로젝트 완료 | 동일 + 결과 필드 |
-| ADOPTION | Action 확인·실행률 | WAU · 핵심 업무 AX 처리비율 |
+| ADOPTION | **주간 점검 저장(v21)** — 사용일 · 처리 건수 · 할 일 확인률 | WAU · 핵심 업무 AX 처리비율 |
 | CUSTOMER | 문의 접수 · 상태 변경 | 동일 |
 | EFFICIENCY | — | 문의→견적 소요일, Margin 미달률 |
 | REVENUE | — (KPI 현재값으로 계산: 전환율·낙찰률) | 전환율, 낙찰률 |
@@ -34,12 +34,12 @@ Before / Baseline (4주 측정값)
 ## Adoption KPI
 - Weekly Active User (AX Owner 포함 3인 기준)
 - 오늘 할 일 Action 확인률 / 완료률
-- 문의 응대 상태 변경까지 소요시간
+- 문의 응대 상태 변경까지 소요시간 (주간 점검 "문의 첫 응대")
 - 고객 '내 문의 현황' 재방문 비율 (Portal Self-Service)
 
 ## PILOT 진입 조건 · Kill / Redesign 기준
-- 진입: 실제 진행 프로젝트 5건 이상 입력, 4주 연속 사용.
-- Redesign 검토: 4주 동안 Action 확인률 30% 미만, 또는 직원 입력 시간이 기존보다 증가.
+- 진입: 실제 진행 프로젝트 5건 이상 입력, 4주 연속 사용. → 준비도 관문이 **28일 + 기록이 있는 주 4주**로 계산(v21).
+- Redesign 검토: 4주 동안 Action 확인률 30% 미만(주간 점검 화면에 매주 표시), 또는 직원 입력 시간이 기존보다 증가.
 - 기준값은 회사와 합의해 정하며 Demo에서 단정하지 않는다.
 
 ## AX Owner

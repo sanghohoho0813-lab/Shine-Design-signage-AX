@@ -8,6 +8,8 @@ import { Overlay } from "@/components/Overlay";
 import { toast } from "@/components/Toast";
 import { useRouter } from "next/navigation";
 import { useBackup } from "./SaveGuard";
+import { useActivity } from "@/lib/hooks";
+import { activeWeeks } from "@/lib/weekly";
 import { dayOf, daysBetween, localDate } from "@/lib/date";
 
 /* ---------------------------------------------------------------------------
@@ -82,6 +84,9 @@ export function usePilotGates() {
   const costed = pastQuote.filter((p) => p.costs).length;
   const pilotSnap = baselines.filter((b) => b.stage !== "DEMO").length;
   const days = pilotStartedAt ? dayDiff(pilotStartedAt) : 0;
+  /* 날짜만 지나면 채워지던 조건을 '쓴 주'로 바꿨다 — EVIDENCE_PLAN의 "4주 연속 사용" (v21) */
+  const activity = useActivity();
+  const used = Math.min(4, activeWeeks(activity, pilotStartedAt));
   const gates = [
     { id: "mode", label: "시연 데이터 숨기기 (실데이터만)", done: dataMode === "real", detail: dataMode === "real" ? "실데이터 모드" : "지금은 시연 시드가 섞여 보입니다", href: "/ax/settings#pilot" },
     { id: "five", label: "실제 프로젝트 5건 이상 입력", done: real.length >= 5, detail: real.length >= 5 ? `${real.length}건 입력` : `${real.length} / 5건`, progress: Math.min(1, real.length / 5), href: "/ax/pipeline" },
@@ -89,7 +94,7 @@ export function usePilotGates() {
     { id: "cost", label: "견적 단계 이후 프로젝트에 원가 입력", done: pastQuote.length > 0 && costed === pastQuote.length, detail: pastQuote.length ? `${costed} / ${pastQuote.length}건` : "견적 단계에 들어간 프로젝트가 아직 없습니다", href: "/ax/quotes" },
     { id: "stage", label: "PILOT 단계 선언", done: deliveryStage !== "DEMO", detail: deliveryStage, href: "/ax/settings#pilot" },
     { id: "snap", label: "PILOT Baseline 스냅샷 1회", done: pilotSnap > 0, detail: `${pilotSnap}회`, href: "/ax/evidence" },
-    { id: "weeks", label: "4주 운영", done: days >= 28, detail: pilotStartedAt ? `${days} / 28일` : "PILOT 시작 전", progress: Math.min(1, days / 28), href: "/ax" },
+    { id: "weeks", label: "4주 운영", done: days >= 28 && used >= 4, detail: pilotStartedAt ? `${Math.min(days, 28)} / 28일 · 기록이 있는 주 ${used} / 4` : "PILOT 시작 전", progress: Math.min(1, Math.min(days / 28, used / 4)), href: "/ax/weekly" },
   ];
   return { gates, done: gates.filter((g) => g.done).length, total: gates.length, realCount: real.length };
 }

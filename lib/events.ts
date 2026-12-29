@@ -32,6 +32,7 @@ export type EventName =
   | "ax_project_note"
   | "ax_closeout"
   | "ax_merge"
+  | "ax_weekly_review"
   | "export_evidence"
   | "theme_change"
   | "demo_reset";
@@ -103,6 +104,7 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_project_note: "AX · 프로젝트 기록 남기기",
   ax_closeout: "AX · 완료 증빙 확인",
   ax_merge: "AX · 팀 데이터 합치기",
+  ax_weekly_review: "AX · 주간 점검 저장",
   export_evidence: "AX · Evidence Log 내보내기",
   theme_change: "테마 변경",
   demo_reset: "Demo Reset",

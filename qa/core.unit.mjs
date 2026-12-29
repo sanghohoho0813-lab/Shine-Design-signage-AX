@@ -2,7 +2,7 @@
    실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul"; // 하루가 밀리는 버그는 UTC보다 빠른 시간대에서만 보인다
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data");
+const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data", "weekly");
 const { ok, finish } = suite();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -101,5 +101,46 @@ ok("evidence: weekly repeats of the same task are both kept", ev.filter((e) => e
 ok("evidence: pre-v20 action records still appear", ev.some((e) => e.note.startsWith("검수 m1")));
 const csv = L.evidenceCsv([{ type: "ACTION", at: "x", note: '=HYPERLINK("http://evil")' }], []);
 ok("evidence CSV: spreadsheet formulas neutralised, quotes escaped", csv.includes(`"'=HYPERLINK(""http://evil"")"`), csv.split("\n")[1]);
+
+/* ----------------------------- 주간 점검 ----------------------------- */
+const W = "2026-09-14"; // 월요일
+const acts = [
+  { at: at("2026-09-14", "00:10:00"), kind: "create", title: "a", by: "박실장" },
+  { at: at("2026-09-15"), kind: "stage", title: "b", by: "박실장" },
+  { at: at("2026-09-20", "23:50:00"), kind: "note", title: "c", by: "이팀장" },
+  { at: at("2026-09-21", "00:05:00"), kind: "note", title: "next week" },
+  { at: at("2026-09-13", "23:59:00"), kind: "note", title: "prev week" },
+  { at: at("2026-09-16"), kind: "inquiry", title: "고객이 넣은 문의" },
+  { at: at("2026-09-15"), kind: "action", title: "x → 확인", taskId: "x" },
+  { at: at("2026-09-15"), kind: "action", title: "x → 완료", taskId: "x" },
+];
+const ws = L.weekStats(acts, W);
+ok("weekly: week runs Mon 00:00 – Sun 24:00 local time", ws.created === 1 && ws.moved === 1 && ws.notes === 1);
+ok("weekly: one task handled in three clicks counts once", ws.handled === 1);
+ok("weekly: a customer inquiry alone isn't 'we used it that day'", ws.days === 3, String(ws.days));
+ok("weekly: people counted", eq(ws.people, [{ name: "박실장", count: 2 }, { name: "이팀장", count: 1 }]));
+ok("weekly: active weeks since pilot start, not elapsed days", L.activeWeeks(acts, at("2026-09-14")) === 2 && L.activeWeeks(acts, at("2026-09-01")) === 3 && L.activeWeeks(acts, null) === 0 && L.activeWeeks([], at("2026-01-01")) === 0);
+const ag = L.agenda([
+  P("late", { deadline: "2026-09-10", updatedAt: at(T) }), P("risk", { risk: "높음", riskNote: "도장 지연", updatedAt: at(T) }), P("ok", { updatedAt: at(T) }),
+  P("soon", { deadline: "2026-09-18", stage: "견적", updatedAt: at(T) }), P("soon2", { deadline: "2026-09-18", stage: "설치", updatedAt: at(T) }), P("quiet", { updatedAt: at("2026-09-01"), stageLog: [{ stage: "문의", at: at("2026-09-01") }] }), P("none", { owner: "미배정", updatedAt: at(T) }), P("done", { stage: "완료", deadline: "2026-09-01" }),
+], ["박실장"], T);
+ok("weekly agenda: order = late, risk, due-soon-but-early-stage, quiet, unassigned; healthy and done left out", eq(ag.map((a) => a.id), ["late", "risk", "soon", "quiet", "none"]), ag.map((a) => a.id).join());
+ok("weekly agenda: reason text is concrete", ag[0].reasons[0] === "납기 5일 지남" && ag[1].reasons[0] === "리스크: 도장 지연");
+const up = L.upcoming([P("a", { deadline: "2026-09-22" }), P("b", { deadline: "2026-09-15" }), P("c", { deadline: "2026-09-23" })], [{ projectId: "a", partner: "빛나라", item: "i", due: "2026-09-17", status: "제작중" }, { projectId: "a", partner: "x", item: "i", due: "2026-09-17", status: "완료" }], T);
+ok("weekly upcoming: today … +7 days, open orders included, sorted", eq(up.map((u) => u.date), ["2026-09-15", "2026-09-17", "2026-09-22"]));
+const ol = L.ownerLoad([P("a", { deadline: "2026-09-10" }), P("b", { owner: "미배정" })], ["박실장", "이팀장"], T);
+ok("weekly owners: unassigned grouped, idle members still listed", eq(ol.map((o) => [o.name, o.active, o.late]), [["박실장", 1, 1], ["이팀장", 0, 0], ["배정 필요", 1, 0]]));
+ok("weekly rate: handled ÷ (handled + untouched), null when nothing was suggested", L.handledRate(new Set(["a"]), ["b", "c", "a"]) === 33 && L.handledRate(new Set(), []) === null && L.handledRate(new Set(["a"]), []) === 100);
+const rh = L.replyHours([{ createdAt: "2026-09-15", statusLog: [{ status: "접수", at: at("2026-09-15", "09:00:00") }, { status: "검토중", at: at("2026-09-15", "12:00:00") }] }, { createdAt: "2026-09-16", statusLog: [{ status: "접수", at: at("2026-09-16") }] }], W);
+ok("weekly reply time: average of answered, waiting counted apart", rh.avg === 3 && rh.waiting === 1);
+const rv = (week) => ({ week, at: at(T), decision: "x", stage: "PILOT", use: { days: 1, handled: 0, rate: null, notes: 0 }, values: {} });
+const started = at("2026-09-02");
+ok("weekly due: Tue with last week unreviewed → last week", eq(L.dueReview([], started, T), { week: "2026-09-07", last: true }));
+ok("weekly due: Tue, last week done → nothing; Fri → this week; Fri done → nothing", L.dueReview([rv("2026-09-07")], started, T) === null && eq(L.dueReview([rv("2026-09-07")], started, "2026-09-18"), { week: W, last: false }) && L.dueReview([rv("2026-09-07"), rv(W)], started, "2026-09-18") === null);
+ok("weekly due: pilot started this week → don't ask about last week", L.dueReview([], at("2026-09-14"), T) === null && L.dueReview([], null, T) === null);
+const txt = L.weeklyText({ monday: W, stats: ws, agenda: ag, upcoming: up, decision: "도장 재작업\n- 견적 발송\n\n" });
+ok("weekly text: readable, no empty bullets", txt.startsWith("[샤인디자인 주간 점검] 9.14(월) ~ 9.20(일)") && txt.includes("- 도장 재작업\n- 견적 발송") && !/^- ?$/m.test(txt), txt.split("\n").slice(-3).join("|"));
+const mr = L.mergeStates(S([], { weeklyReviews: [rv(W)] }), S([], { weeklyReviews: [{ ...rv(W), at: at("2026-09-16"), decision: "나중" }, rv("2026-09-07")] })).state.weeklyReviews;
+ok("merge: weekly reviews — one per week, later one kept", mr.length === 2 && mr[1].decision === "나중" && mr[0].week === "2026-09-07");
 
 finish();

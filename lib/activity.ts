@@ -4,12 +4,12 @@
    새로 저장하는 것은 없다. 이미 남은 기록을 읽기만 한다.
 --------------------------------------------------------------------------- */
 import type { Project } from "./data";
-import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, OrderRecord } from "./state";
+import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, OrderRecord, WeeklyReview } from "./state";
 import { ACTION_LABELS } from "./state";
 
 export type ActivityKind =
   | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout"
-  | "action" | "order" | "bid" | "inquiry" | "baseline";
+  | "action" | "order" | "bid" | "inquiry" | "baseline" | "review";
 
 export interface Activity {
   at: string;
@@ -21,11 +21,13 @@ export interface Activity {
   by?: string;
   projectId?: string;
   client?: string;
+  /** 할 일 처리일 때 그 할 일의 id — 같은 일을 여러 번 눌러도 한 건으로 세기 위해 */
+  taskId?: string;
 }
 
 export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
   create: "등록", stage: "단계", back: "되돌림", done: "완료", deadline: "납기", note: "기록", change: "변경", archive: "보관",
-  closeout: "증빙", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline",
+  closeout: "증빙", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
 };
 
 /** 프로젝트 한 건에서 나온 활동 */
@@ -67,15 +69,20 @@ const legacyLabel = (id: string) =>
     .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ");
 
 /** v20부터는 actionLog에 처리할 때마다 쌓인다. 그 전 기록은 actionStates의 마지막 상태로 채운다 */
-export function actionActivity(log: ActionLogItem[], states: Record<string, ActionRecord>): (Activity & { state: ActionRecord["state"] })[] {
+export function actionActivity(log: ActionLogItem[], states: Record<string, ActionRecord>): (Activity & { state: ActionRecord["state"]; taskId: string })[] {
   const logged = new Set(log.map((l) => l.id));
   const old = Object.entries(states).filter(([id]) => !logged.has(id)).map(([id, r]) => ({ id, ...r }) as ActionLogItem);
   return [...old, ...log]
     .filter((l) => l.state !== "todo")
-    .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, state: l.state, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
+    .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, state: l.state, taskId: l.id, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
 }
 export function baselineActivity(bs: BaselineSnapshot[]): Activity[] {
   return bs.map((b) => ({ at: b.at, kind: "baseline" as const, title: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).map(([k, v]) => `${k}=${v}`).join(", ")}` }));
+}
+
+export function reviewActivity(rs: WeeklyReview[]): Activity[] {
+  // 결정 내용은 회사 안 이야기라 제출용 증빙에는 싣지 않는다
+  return rs.map((r) => ({ at: r.at, by: r.by, kind: "review" as const, title: `주간 점검 (${r.week} 주) · 사용 ${r.use.days}일 · 할 일 ${r.use.handled}건 처리${r.use.rate === null ? "" : ` · 확인률 ${r.use.rate}%`}` }));
 }
 
 export const newestFirst = <T extends { at: string }>(xs: T[]): T[] => [...xs].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

@@ -49,6 +49,14 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
         tone: 2,
         desc: "리스크 · Margin · 입찰 준비도 · 다음 행동",
       },
+      {
+        href: "/ax/weekly",
+        label: "주간 점검",
+        icon: "weekly",
+        color: "var(--mg-today)",
+        tone: 3,
+        desc: "월요일 5분 회의 — 멈춘 건 · 다음 주 납기 · 결정 기록",
+      },
     ],
   },
   {

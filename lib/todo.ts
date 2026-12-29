@@ -47,6 +47,8 @@ export function buildTodo(input: {
   orders: ResolvedOrder[];
   team: string[];
   today: string;
+  /** v21 — 점검할 주가 있으면 (lib/weekly.ts dueReview) */
+  review?: { week: string; last: boolean } | null;
   /** 실데이터 모드 — 백업 알림은 잃으면 안 되는 데이터가 있을 때만 */
   backup?: { real: boolean; lastBackupAt: string | null; since: string | null };
 }): TodoItem[] {
@@ -122,6 +124,14 @@ export function buildTodo(input: {
       if (!at || daysBetween(dayOf(at), today) > 30) return;
       const left = CLOSEOUT_DOCS.filter((d) => !p.closeout?.[d]);
       if (left.length) out.push({ id: "doc-" + p.id, label: `${p.client} 완료 증빙 챙기기`, why: `남은 증빙: ${left.join(" · ")}`, href: "/ax/evidence#closeout", tone: "var(--ic-evidence)" });
+    });
+  if (input.review)
+    out.push({
+      id: "week-" + input.review.week,
+      label: input.review.last ? "지난주 점검 마무리하기" : "이번 주 점검하기",
+      why: "5분 — 멈춘 프로젝트와 다음 주 납기를 함께 보고 결정한 것을 한 줄 남깁니다",
+      href: `/ax/weekly?week=${input.review.week}`,
+      tone: "var(--ic-ai)",
     });
   // v20 — 백업. 브라우저 저장이라 지워지면 끝이다
   const b = input.backup;

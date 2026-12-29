@@ -157,6 +157,10 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
     if (log.length > m.log.length) summary.orders++;
     orderStates[id] = { ...(r.at > m.at ? r : m), log };
   }
+  // 같은 주를 둘이 점검했으면 나중 것
+  const reviews = new Map(mine.weeklyReviews.map((r) => [r.week, r]));
+  for (const r of theirs.weeklyReviews) { const m = reviews.get(r.week); if (!m || r.at > m.at) { reviews.set(r.week, r); summary.logs++; } }
+  const weeklyReviews = [...reviews.values()].sort((a, b) => a.week.localeCompare(b.week));
   const actionLog = unionLog(mine.actionLog, theirs.actionLog) ?? [];
   summary.logs += actionLog.length - mine.actionLog.length;
 
@@ -171,6 +175,7 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
       actionStates,
       actionLog,
       baselines: unionLog(mine.baselines, theirs.baselines) ?? [],
+      weeklyReviews,
       bidStates,
       bidChecks,
       customBids,

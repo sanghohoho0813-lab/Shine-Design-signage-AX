@@ -48,7 +48,7 @@ function NavList({ onNavigate, onFuture }: { onNavigate?: () => void; onFuture: 
                     href={m.href}
                     onClick={onNavigate}
                     data-tutorial={`menu-${m.href.replace(/\//g, "-")}`}
-                    className={`tap flex items-center gap-3 rounded-xl px-2.5 py-2 text-[0.875rem] ${
+                    className={`tap flex items-center gap-3 rounded-xl px-2.5 py-1 text-[0.875rem] ${
                       active
                         ? "bg-white/12 font-semibold text-nav-active shadow-[inset_2px_0_0_0_var(--accent)]"
                         : "font-medium text-nav-inactive hover:bg-white/7 hover:text-nav-active"

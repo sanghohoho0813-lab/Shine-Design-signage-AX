@@ -4,12 +4,12 @@
    v20: 원천은 lib/activity.ts 하나. 여기서는 증빙 유형만 붙인다.
    메모 본문은 증빙·CSV에 싣지 않는다 — 통화 내용에 개인정보가 섞일 수 있다.
 --------------------------------------------------------------------------- */
-import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry } from "./state";
+import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, WeeklyReview } from "./state";
 import type { Project } from "./data";
 import type { ResolvedOrder } from "./production";
-import { actionActivity, baselineActivity, bidActivity, inquiryActivity, newestFirst, orderActivity, projectActivity, type ActivityKind } from "./activity";
+import { actionActivity, baselineActivity, bidActivity, inquiryActivity, newestFirst, orderActivity, projectActivity, reviewActivity, type ActivityKind } from "./activity";
 
-export type EvidenceType = "RESULT" | "ACTION" | "RISK" | "CUSTOMER" | "BASELINE" | "BID" | "SCHEDULE";
+export type EvidenceType = "RESULT" | "ACTION" | "RISK" | "CUSTOMER" | "BASELINE" | "BID" | "SCHEDULE" | "ADOPTION";
 export interface EvidenceItem {
   type: EvidenceType;
   at: string;
@@ -17,7 +17,7 @@ export interface EvidenceItem {
   by?: string;
 }
 
-export const EVIDENCE_TYPES: EvidenceType[] = ["BASELINE", "ACTION", "RESULT", "CUSTOMER", "BID", "SCHEDULE", "RISK"];
+export const EVIDENCE_TYPES: EvidenceType[] = ["BASELINE", "ADOPTION", "ACTION", "RESULT", "CUSTOMER", "BID", "SCHEDULE", "RISK"];
 
 const TYPE_OF: Partial<Record<ActivityKind, EvidenceType>> = {
   create: "ACTION", stage: "ACTION", back: "RISK", done: "RESULT", deadline: "SCHEDULE", note: "ACTION", change: "ACTION", archive: "RISK", closeout: "RESULT",
@@ -32,6 +32,7 @@ export function buildEvidence(input: {
   bidStates: Record<string, BidRecord>;
   bidName: (id: string) => string;
   baselines: BaselineSnapshot[];
+  weeklyReviews?: WeeklyReview[];
 }): EvidenceItem[] {
   const out: EvidenceItem[] = [];
   input.projects.forEach((p) =>
@@ -45,6 +46,7 @@ export function buildEvidence(input: {
     out.push({ type: a.state === "done" ? "RESULT" : a.state === "skip" || a.state === "hold" ? "RISK" : "ACTION", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }),
   );
   inquiryActivity(input.inquiries).forEach((a) => out.push({ type: "CUSTOMER", at: a.at, by: a.by, note: a.title }));
+  reviewActivity(input.weeklyReviews ?? []).forEach((a) => out.push({ type: "ADOPTION", at: a.at, by: a.by, note: a.title }));
   baselineActivity(input.baselines).forEach((a) => out.push({ type: "BASELINE", at: a.at, note: a.title }));
   bidActivity(input.bidStates, input.bidName).forEach((a) => out.push({ type: "BID", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }));
   return newestFirst(out);

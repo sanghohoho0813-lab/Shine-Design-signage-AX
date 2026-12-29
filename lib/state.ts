@@ -153,8 +153,23 @@ export type DataMode = "demo" | "real";
 /** 저장 형식 버전 — 앞으로의 마이그레이션 기준점. 키는 바꾸지 않는다.
     v3: bidStates · readAlerts / v4: customBids · bidChecks · customOrders · orderStates
     v5: team · dataMode · pilotStartedAt
-    v6: actionLog · me · lastBackupAt · deletedIds + Project의 기록·연락처·보관·증빙 필드 (없으면 기본값) */
-export const SCHEMA_VERSION = 6;
+    v6: actionLog · me · lastBackupAt · deletedIds + Project의 기록·연락처·보관·증빙 필드
+    v7: weeklyReviews (없으면 기본값) */
+export const SCHEMA_VERSION = 7;
+
+/* v21 — 주간 점검 한 번. 그 주의 숫자를 함께 고정한다: 지난주의 '지금 상태'는 나중에 다시 계산할 수 없다 */
+export interface WeeklyReview {
+  /** 그 주의 월요일 YYYY-MM-DD */
+  week: string;
+  at: string;
+  by?: string;
+  decision: string;
+  stage: DeliveryStage;
+  /** 사용일 수 · 할 일 확인률(%) · 처리 건수 등 */
+  use: { days: number; handled: number; rate: number | null; notes: number };
+  /** Money KPI 5개의 그 시점 값 */
+  values: Record<string, string>;
+}
 
 export interface PersistedState {
   theme: ThemeId;
@@ -182,6 +197,8 @@ export interface PersistedState {
   me: string | null;
   /** 마지막으로 백업 파일을 내려받은 시각 */
   lastBackupAt: string | null;
+  /** v21 — 주간 점검 기록, 주마다 하나 */
+  weeklyReviews: WeeklyReview[];
   /** 완전히 지운 프로젝트 id — 팀원 파일과 합칠 때 되살아나지 않게 */
   deletedIds: string[];
 }
@@ -211,6 +228,7 @@ export function defaultState(): PersistedState {
     pilotStartedAt: null,
     me: null,
     lastBackupAt: null,
+    weeklyReviews: [],
     deletedIds: [],
   };
 }
@@ -316,6 +334,7 @@ export function normalizeState(raw: unknown): PersistedState | null {
     pilotStartedAt: iso(s.pilotStartedAt),
     me: typeof s.me === "string" && s.me.trim() ? s.me : null,
     lastBackupAt: iso(s.lastBackupAt),
+    weeklyReviews: rows<WeeklyReview>(s.weeklyReviews, (x) => hasAt(x) && typeof x.week === "string" && isObj(x.use) && isObj(x.values)),
     deletedIds: Array.isArray(s.deletedIds) ? s.deletedIds.filter((k): k is string => typeof k === "string") : [],
   };
 }

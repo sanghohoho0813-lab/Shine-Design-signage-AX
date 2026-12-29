@@ -14,7 +14,7 @@
 | Event 행동 이벤트 | localStorage `shine-ax-events-v1` (200) → GA4/PostHog/Supabase | 시스템 | 추가만 | 낮음 | 90일 | 집계만 |
 
 ## 저장 키 (브라우저)
-- `shine-ax-state-v1` — theme / fontScale / role / reducedMotion / projects / inquiries / actionStates / doneActions(호환) / axOwner / updatedAt / baselines / deliveryStage / bidStates / readAlerts / customBids / bidChecks / customOrders / orderStates / deadlineLog / team · dataMode · pilotStartedAt (v19) / **actionLog · me · lastBackupAt · deletedIds (v20)** / schemaVersion(6)
+- `shine-ax-state-v1` — theme / fontScale / role / reducedMotion / projects / inquiries / actionStates / doneActions(호환) / axOwner / updatedAt / baselines / deliveryStage / bidStates / readAlerts / customBids / bidChecks / customOrders / orderStates / deadlineLog / team · dataMode · pilotStartedAt (v19) / actionLog · me · lastBackupAt · deletedIds (v20) / **weeklyReviews (v21)** / schemaVersion(7)
 - `shine-ax-recovery-v1` — 되돌리기 사본(v20). 큰 변경 직전 상태와 읽지 못한 원문, 최근 3개 `{at, reason, raw}`
 - `shine-ax-events-v1` — 행동 이벤트 링 버퍼. 메모 본문·납기 사유·연락처는 넣지 않는다
 - `shine-recent-works` — 최근 본 포트폴리오 id
@@ -31,6 +31,8 @@
 - 읽기·쓰기·백업·가져오기·초기화는 모두 `lib/state.ts normalizeState`를 지난다. 필드를 더할 때 고칠 곳은 이 파일 하나다.
 - 옛 버전 탭이 저장한 값(schemaVersion이 낮음)은 그대로 받지 않고 합친다 — 새 필드가 지워지지 않게.
 - 손대지 않은 시연 시드의 납기는 열 때마다 오늘 기준으로 다시 계산한다.
+
+- schemaVersion 6 → 7 (v21): `weeklyReviews[] {week(월요일), at, by, decision, stage, use{days, handled, rate, notes}, values}` — 주마다 하나, 그 시점 숫자를 고정.
 
 ### 합치기 규칙 (`lib/merge.ts`)
 이력(단계·납기·메모·변경·처리)은 양쪽을 모두 남긴다. 값은 필드마다 이력에서 마지막에 고친 쪽을 쓴다(단계·납기·견적금액·원가·담당·리스크). 입찰 서류 체크는 시각이 없어 한 사람이라도 확인했으면 확인으로 본다. 완전히 지운 id는 되살아나지 않는다. 테마·역할·'지금 쓰는 사람'은 내 것을 유지한다. 같은 파일을 두 번 합쳐도 늘어나지 않는다.

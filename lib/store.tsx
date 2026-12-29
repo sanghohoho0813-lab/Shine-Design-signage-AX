@@ -5,7 +5,7 @@ import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Pr
 import {
   defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, SCHEMA_VERSION,
   type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
-  type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode,
+  type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
 import { pushRecovery } from "./recovery";
@@ -81,6 +81,8 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   setAxOwner: (v: string) => void;
   setDeliveryStage: (s: DeliveryStage) => void;
   captureBaseline: (values: Record<string, string>, note?: string) => void;
+  /** v21 — 그 주의 점검을 저장(있으면 고쳐 쓴다) */
+  saveReview: (r: Omit<WeeklyReview, "at" | "by" | "stage">) => void;
   setBidStatus: (id: string, status: BidStatus, seedStatus: BidStatus) => void;
   /** 결과 입력. 낙찰이면 파이프라인에 '승인' 단계 프로젝트를 만든다 */
   setBidResult: (id: string, result: BidResult, seed: { status: BidStatus; institution: string; project: string; amount: number; deadline: string }, note?: string) => void;
@@ -394,7 +396,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? {
                 // 시드는 원본 배열에 남긴다(시연 모드로 돌아가면 다시 보인다). 사람이 넣은 시연 기록만 지운다
                 projects: x.projects.filter((p) => isSeedProjectId(p.id) && !p.id.startsWith("pb-")),
-                inquiries: [], actionStates: {}, actionLog: [], baselines: [], bidStates: {}, readAlerts: [],
+                inquiries: [], actionStates: {}, actionLog: [], weeklyReviews: [], baselines: [], bidStates: {}, readAlerts: [],
                 customBids: [], bidChecks: {}, customOrders: [], orderStates: {},
               }
             : {}),
@@ -457,6 +459,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const snap: BaselineSnapshot = { at, stage: x.deliveryStage, values, note };
           return { baselines: [...x.baselines, snap] };
         }),
+
+      saveReview: (r) => {
+        mut((x, at) => ({ weeklyReviews: [...x.weeklyReviews.filter((w) => w.week !== r.week), { ...r, at, ...by, stage: x.deliveryStage }].sort((a, b) => a.week.localeCompare(b.week)) }));
+        track("ax_weekly_review", { week: r.week });
+      },
 
       /* ------------------------------ 입찰 ------------------------------ */
       setBidStatus: (id, status, seedStatus) => {
