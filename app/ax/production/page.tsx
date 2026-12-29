@@ -10,7 +10,9 @@ import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { useApp, fmtTime } from "@/lib/store";
 import { nextOrderStatus, type ResolvedOrder } from "@/lib/production";
-import { toast } from "@/components/Toast";
+import { toast, toastUndo } from "@/components/Toast";
+import { amountHint, parseAmount } from "@/lib/amount";
+import { ink } from "@/components/ax/stage";
 
 const STATUS_COLORS: Record<ProductionStatus, string> = {
   "발주 전": "var(--ic-system)",
@@ -46,7 +48,9 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (!f.projectId || !f.item.trim() || !f.partner.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.due)) { toast("프로젝트·파트너·품목·납기를 입력하세요", "info"); return; }
-        addOrder({ projectId: f.projectId, item: f.item.trim(), partner: f.partner, due: f.due, cost: Math.max(0, Number(f.cost.replace(/[^\d]/g, "")) || 0), installLink: f.installLink.trim() || "미정" });
+        const cost = parseAmount(f.cost);
+        if (Number.isNaN(cost)) { toast("제작비를 읽지 못했습니다 — 예: 8,200,000 또는 820만", "info"); return; }
+        addOrder({ projectId: f.projectId, item: f.item.trim(), partner: f.partner.trim(), due: f.due, cost, installLink: f.installLink.trim() || "미정" });
         toast("발주를 등록했습니다 — 설치 일정 '제작 납기'에 올라갑니다");
         onDone();
       }}
@@ -74,7 +78,8 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
           <input type="date" value={f.due} onChange={(e) => setF({ ...f, due: e.target.value })} className="input mt-1" aria-label="납기" />
         </label>
         <label className="text-xs text-ink-2">제작비 (원)
-          <input inputMode="numeric" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} className="input mt-1 tabular-nums" aria-label="제작비" placeholder="0" />
+          <input inputMode="text" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} className="input mt-1 tabular-nums" aria-label="제작비" placeholder="예: 820만" />
+          {amountHint(f.cost) && <span className={`mt-1 block ${amountHint(f.cost)!.bad ? "text-[var(--ink-risk)]" : "text-muted"}`}>{amountHint(f.cost)!.text}</span>}
         </label>
         <label className="text-xs text-ink-2">설치 연결 (선택)
           <input value={f.installLink} onChange={(e) => setF({ ...f, installLink: e.target.value })} className="input mt-1" aria-label="설치 연결" placeholder="예: 설치 2차(10-14)" />
@@ -89,23 +94,32 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
 }
 
 export default function ProductionPage() {
-  const { hydrated, projects, setOrderState } = useApp();
+  const { hydrated, projects, setOrderState, orderStates, undoRecord, removeOrder } = useApp();
   const all = useOrders();
   const [filter, setFilter] = useState<ProductionStatus | "전체">("전체");
   const [adding, setAdding] = useState(false);
   if (!hydrated) return <AxSkeleton variant="list" />;
-  const orders = all.filter((o) => filter === "전체" || o.status === filter);
+  /* 끝나지 않은 발주를 납기 순으로 먼저 — 발주가 쌓여도 급한 것이 위에 온다 (v20) */
+  const finished = (o: ResolvedOrder) => o.status === "완료" || o.status === "설치대기";
+  const orders = all
+    .filter((o) => filter === "전체" || o.status === filter)
+    .sort((a, b) => Number(finished(a)) - Number(finished(b)) || (finished(a) ? b.due.localeCompare(a.due) : a.due.localeCompare(b.due)));
   const projectName = (id: string) => projects.find((p) => p.id === id)?.client ?? "-";
   const advance = (o: ResolvedOrder) => {
     const next = nextOrderStatus(o.status);
     if (!next) return;
+    const prev = orderStates[o.id];
     setOrderState(o.id, { status: next, ...(next === "완료" ? { qc: "완료" as const } : {}) }, { status: o.status, qc: o.qc });
-    toast(`${o.item} → ${next}`);
+    toastUndo(`${o.item} → ${next}`, () => undoRecord("order", o.id, prev));
   };
   const toggleQc = (o: ResolvedOrder) => {
     const qc = o.qc === "완료" ? "대기" : "완료";
     setOrderState(o.id, { qc }, { status: o.status, qc: o.qc });
     toast(qc === "완료" ? "검수 완료로 기록했습니다" : "검수 대기로 되돌렸습니다");
+  };
+  const drop = (o: ResolvedOrder) => {
+    const undo = removeOrder(o.id);
+    toastUndo(`${o.item} 발주를 지웠습니다`, undo);
   };
   const today = todayLocal();
   const lateOrders = all.filter((o) => o.status !== "완료" && o.status !== "설치대기" && o.due < today);
@@ -155,7 +169,7 @@ export default function ProductionPage() {
                   <p className="text-[0.625rem] text-muted">진행</p>
                   <p className="text-lg font-black tabular-nums text-ink">{pt.active}건</p>
                 </div>
-                <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ${pt.overdue ? "bg-[var(--ic-risk)]/12 text-[var(--ic-risk)]" : "bg-soft text-ink-2"}`}>
+                <span className={`rounded-full px-2 py-0.5 text-[0.625rem] font-semibold ${pt.overdue ? "bg-[var(--ic-risk)]/12 text-[var(--ink-risk)]" : "bg-soft text-ink-2"}`}>
                   납기 지남 {pt.overdue}
                 </span>
               </div>
@@ -195,23 +209,26 @@ export default function ProductionPage() {
                 <p className="mt-0.5 font-bold text-ink">{o.item}</p>
                 <p className="mt-0.5 text-xs text-ink-2">{o.partner} · 납기 <span className="tabular-nums">{o.due}</span></p>
               </div>
-              <span className="shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold" style={{ color: STATUS_COLORS[o.status], background: `color-mix(in srgb, ${STATUS_COLORS[o.status]} 12%, transparent)` }}>
+              <span className="shrink-0 rounded-full px-2 py-0.5 text-[0.6875rem] font-bold" style={{ color: ink(STATUS_COLORS[o.status]), background: `color-mix(in srgb, ${STATUS_COLORS[o.status]} 12%, transparent)` }}>
                 {o.status}
               </span>
             </div>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
               <span>제작비 <b className="tabular-nums text-ink-2">{o.cost.toLocaleString()}원</b></span>
               <span>{o.installLink.startsWith("설치") ? o.installLink : `설치 ${o.installLink}`}</span>
-              {o.risk && <span className="rounded bg-[var(--ic-risk)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ic-risk)]">{o.risk}</span>}
+              {o.risk && <span className="rounded bg-[var(--ic-risk)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-risk)]">{o.risk}</span>}
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
-              <button onClick={() => toggleQc(o)} className={`tap rounded-lg border px-3 py-1.5 text-xs font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ic-evidence)]" : "border-line text-ink-2"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
+              <button onClick={() => toggleQc(o)} className={`tap rounded-lg border px-3 py-1.5 text-xs font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ink-evidence)]" : "border-line text-ink-2"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
                 {o.qc === "완료" ? "✓ 검수 완료" : o.qc === "대기" ? "검수 대기 → 완료" : "검수 기록"}
               </button>
               {nextOrderStatus(o.status) && (
                 <button onClick={() => advance(o)} className="tap rounded-lg bg-shell px-3 py-1.5 text-xs font-bold text-white" aria-label={`${o.item} 다음 상태`}>
                   → {nextOrderStatus(o.status)}
                 </button>
+              )}
+              {o.custom && o.status === "발주 전" && (
+                <button onClick={() => drop(o)} className="tap rounded-lg px-3 py-1.5 text-xs font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
               )}
             </div>
           </li>
@@ -243,7 +260,7 @@ export default function ProductionPage() {
                 </td>
                 <td className="px-4 py-3 text-ink-2">
                   {o.item}
-                  {o.risk && <span className="ml-2 rounded bg-[var(--ic-risk)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ic-risk)]">{o.risk}</span>}
+                  {o.risk && <span className="ml-2 rounded bg-[var(--ic-risk)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-risk)]">{o.risk}</span>}
                 </td>
                 <td className="px-4 py-3 text-ink-2">{o.partner}</td>
                 <td className="px-4 py-3 tabular-nums text-ink-2">{o.due}</td>
@@ -251,13 +268,13 @@ export default function ProductionPage() {
                 <td className="px-4 py-3">
                   <span
                     className="rounded-full px-2 py-0.5 text-[0.6875rem] font-bold"
-                    style={{ color: STATUS_COLORS[o.status], background: `color-mix(in srgb, ${STATUS_COLORS[o.status]} 12%, transparent)` }}
+                    style={{ color: ink(STATUS_COLORS[o.status]), background: `color-mix(in srgb, ${STATUS_COLORS[o.status]} 12%, transparent)` }}
                   >
                     {o.status}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-ink-2">
-                  <button onClick={() => toggleQc(o)} className={`tap rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ic-evidence)]" : "border-line text-ink-2 hover:bg-soft"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
+                  <button onClick={() => toggleQc(o)} className={`tap rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ink-evidence)]" : "border-line text-ink-2 hover:bg-soft"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
                     {o.qc === "완료" ? "✓ 완료" : o.qc === "대기" ? "대기 → 완료" : "검수 기록"}
                   </button>
                 </td>
@@ -270,6 +287,9 @@ export default function ProductionPage() {
                   ) : (
                     <span className="text-[0.6875rem] text-muted">{o.record ? fmtTime(o.record.at) : "—"}</span>
                   )}
+                  {o.custom && o.status === "발주 전" && (
+                    <button onClick={() => drop(o)} className="tap ml-1 rounded-md px-2 py-1 text-[0.6875rem] font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
+                  )}
                 </td>
               </tr>
             ))}
@@ -278,7 +298,7 @@ export default function ProductionPage() {
       </div>
 
       <div className="rounded-xl border border-[var(--ic-sales)]/30 bg-[var(--ic-sales)]/6 p-4 text-sm text-ink-2">
-        <b className="text-[var(--ic-sales)]">규칙 기반 리스크 체크</b> — 납기 지난 발주 {lateOrders.length}건
+        <b className="text-[var(--ink-sales)]">규칙 기반 리스크 체크</b> — 납기 지난 발주 {lateOrders.length}건
         {lateOrders.length > 0 && <span className="text-muted"> ({lateOrders.map((o) => `${o.partner} ${o.due.slice(5)}`).join(", ")})</span>} · 검수 대기 {qcPending.length}건
         {qcPending.length > 0 && <span className="text-muted"> ({qcPending.map((o) => o.partner).join(", ")})</span>}. 날짜 겹침은 설치 일정에서 확인합니다.
       </div>

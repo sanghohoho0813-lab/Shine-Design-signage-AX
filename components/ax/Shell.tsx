@@ -11,6 +11,8 @@ import { AX_FUTURE } from "./future";
 import { FutureRow, FutureSheet, type FutureMenu } from "../FutureSheet";
 import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
 import { useBids, useOrders } from "@/lib/hooks";
+import { openProject } from "@/lib/todo";
+import { SaveGuard } from "./SaveGuard";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -174,11 +176,11 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     const daysTo = (iso: string) => Math.round((new Date(iso + "T00:00:00").getTime() - d.getTime()) / 86400000);
     const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
     projects
-      .filter((p) => p.risk === "높음")
-      .forEach((p) => a.push({ key: "r" + p.id, title: `${p.client} · 리스크 높음`, desc: p.riskNote || p.name, href: "/ax/pipeline", tone: "var(--ic-risk)" }));
+      .filter((p) => p.risk === "높음" && p.stage !== "완료")
+      .forEach((p) => a.push({ key: "r" + p.id, title: `${p.client} · 리스크 높음`, desc: p.riskNote || p.name, href: openProject(p.id), tone: "var(--ic-risk)" }));
     projects
       .filter((p) => p.stage !== "완료" && isDate(p.deadline) && p.deadline < today)
-      .forEach((p) => a.push({ key: "late" + p.id, title: `${p.client} · 납기 지남`, desc: `${p.deadline} · 현재 ${p.stage} — 납기 조정 또는 완료 처리`, href: "/ax/schedule", tone: "var(--ic-risk)" }));
+      .forEach((p) => a.push({ key: "late" + p.id, title: `${p.client} · 납기 지남`, desc: `${p.deadline} · 현재 ${p.stage} — 납기 조정 또는 완료 처리`, href: openProject(p.id), tone: "var(--ic-risk)" }));
     const orders = ordersAll;
     orders
       .filter((o) => o.status === "검수대기")
@@ -194,7 +196,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
       });
     inquiries
       .filter((q) => q.axStatus === "접수")
-      .forEach((q) => a.push({ key: "q" + q.id, title: "신규 고객 문의", desc: `${q.clientType} · ${q.projectType}`, href: "/ax/pipeline", tone: "var(--ic-overview)" }));
+      .forEach((q) => a.push({ key: "q" + q.id, title: "신규 고객 문의", desc: `${q.clientType} · ${q.projectType}`, href: openProject("pi-" + q.id), tone: "var(--ic-overview)" }));
     return a;
   }, [projects, inquiries, bidsAll, ordersAll]);
 
@@ -239,7 +241,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
         <header ref={topbarRef} className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
           {/* 글자 확대 시 잘리지 않도록 가변 높이 + 줄바꿈 허용 */}
           <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
-            <div className="flex min-w-[8rem] flex-1 items-center gap-1.5">
+            <div className="flex min-w-[6rem] flex-1 items-center gap-1 sm:min-w-[8rem] sm:gap-1.5">
               <button onClick={() => setDrawer(true)} className="tap rounded-lg p-2 text-ink-2 hover:bg-soft lg:hidden" aria-label="AX 메뉴 열기">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
@@ -250,9 +252,10 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
               <div className="whitespace-nowrap text-right leading-tight" data-tutorial="clock" aria-label="현재 날짜와 시각">
                 <span className="hidden text-[0.8125rem] font-medium tabular-nums text-ink-2 md:block">{clock.full}</span>
-                <span className="block text-[0.6875rem] font-medium text-muted md:hidden">
-                  {clock.compact}
-                  <span className="ml-1 tabular-nums text-ink-2">{clock.time.slice(0, 5)}</span>
+                {/* 폰에서는 날짜·시각을 두 줄로 쌓아 상단바가 한 줄에 들어간다 (v20) */}
+                <span className="block pr-1 text-[0.6875rem] font-medium leading-[1.25] text-muted md:hidden">
+                  <span className="block">{clock.compact}</span>
+                  <span className="block tabular-nums text-ink-2">{clock.time.slice(0, 5)}</span>
                 </span>
               </div>
               <button
@@ -273,18 +276,19 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
               </span>
               <Link
                 href="/ax/settings"
-                className="tap flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line py-1 pl-1 pr-3 hover:bg-soft"
-                aria-label="역할 및 설정"
+                className="tap flex min-h-9 min-w-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-line p-1 hover:bg-soft sm:pr-3"
+                aria-label={`역할 및 설정 — 지금 ${hydrated ? ROLE_LABELS[role] : "대표"}`}
               >
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-shell text-[0.625rem] font-bold text-accent">
                   {hydrated ? ROLE_LABELS[role][0] : "대"}
                 </span>
-                <span className="text-xs font-semibold text-ink-2">{hydrated ? ROLE_LABELS[role] : "대표"}</span>
+                <span className="hidden text-xs font-semibold text-ink-2 sm:inline">{hydrated ? ROLE_LABELS[role] : "대표"}</span>
               </Link>
             </div>
           </div>
         </header>
 
+        <SaveGuard />
         <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
           <PageTransition>{children}</PageTransition>
         </main>
@@ -339,7 +343,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
           <div className="anim-drawer-r flex h-dvh w-[320px] flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line p-4">
               <h2 className="font-bold text-ink">
-                알림 {unread.length > 0 && <span className="ml-1 text-xs font-semibold text-[var(--ic-risk)]">{unread.length}건</span>}
+                알림 {unread.length > 0 && <span className="ml-1 text-xs font-semibold text-[var(--ink-risk)]">{unread.length}건</span>}
               </h2>
               <div className="flex items-center gap-1">
                 {unread.length > 0 && (

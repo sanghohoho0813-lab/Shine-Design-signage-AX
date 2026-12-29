@@ -1,147 +1,29 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { Project, seedProjects, Stage, ProductionOrder, ProductionStatus, isSeedProjectId, DEFAULT_TEAM, type Risk, type CostBreakdown } from "./data";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind } from "./data";
+import {
+  defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, SCHEMA_VERSION,
+  type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
+  type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode,
+} from "./state";
+import { mergeStates, type MergeSummary } from "./merge";
+import { pushRecovery } from "./recovery";
+import { localDate } from "./date";
 import { track } from "./events";
 
 /* ---------------------------------------------------------------------------
    Global app state (theme / font / role / motion / data bridge / action
    lifecycle) — demo-only, persisted to localStorage. Demo Reset restores seed.
 
-   저장 형식은 v1 키를 그대로 쓰고 필드만 더한다. 이전 버전이 남긴 값은
-   읽을 때 변환하고 절대 버리지 않는다(테마 id 마이그레이션, doneActions →
-   actionStates).
+   v20: 저장되는 값은 PersistedState 객체 하나다(lib/state.ts). 읽기·쓰기·백업·초기화가
+   같은 정규화 함수를 지나므로 필드를 더해도 빠뜨릴 곳이 없다.
+   · 다른 탭이 저장하면 이 탭도 따라간다. 둘이 동시에 바꿨으면 합친다(lib/merge.ts)
+   · 저장에 실패하면 조용히 넘기지 않고 saveError로 알린다(AxShell 배너)
+   · 저장값이 깨졌으면 원문을 복구 사본으로 남기고 시작한다(lib/recovery.ts)
 --------------------------------------------------------------------------- */
+export * from "./state";
 
-/* -------------------------------- Theme ---------------------------------- */
-/* Unified v3.0 Q-1 — Canonical 팔레트에서 고른 7종. 01은 브랜드 시드(Onyx Gold를
-   샤인 골드로 미세조정)이고 나머지 6종은 표준 팔레트 그대로다.
-   v16에서 Burgundy Slate·Plum Indigo를 뺐다 — 공공 발주처 화면에서 와인·자주 계열이
-   사인 시안 색과 부딪혀 실제로 고르지 않는 색이었다. 저장값은 아래 맵으로 살린다. */
-export const THEMES = [
-  { id: "shine", name: "Shine Graphite Gold", seed: "Onyx Gold 기반 브랜드 시드", shell: "#16181d", accent: "#c4a15f" },
-  { id: "navy-blue", name: "Deep Navy Blue", seed: "Canonical 01", shell: "#0b1830", accent: "#17a889" },
-  { id: "navy-gold", name: "Navy Gold", seed: "Canonical 02", shell: "#111a2d", accent: "#d0a84b" },
-  { id: "emerald-gold", name: "Emerald Gold", seed: "Canonical 03", shell: "#11332b", accent: "#b4862a" },
-  { id: "forest-sage", name: "Forest Sage", seed: "Canonical 04", shell: "#17352c", accent: "#a58e4d" },
-  { id: "deep-teal", name: "Deep Teal", seed: "Canonical 05", shell: "#08323a", accent: "#d2704c" },
-  { id: "steel-platinum", name: "Steel Platinum", seed: "Canonical 09", shell: "#24303b", accent: "#4c9aaa" },
-] as const;
-export type ThemeId = (typeof THEMES)[number]["id"];
-
-/** 삭제·개명된 테마 id → 가장 가까운 현재 id. 저장값을 잃지 않는다.
-    v1~v11 짧은 id와 v16에서 뺀 2종을 함께 받는다. */
-const LEGACY_THEME: Record<string, ThemeId> = {
-  navy: "navy-gold",
-  teal: "deep-teal",
-  forest: "forest-sage",
-  copper: "steel-platinum",
-  // v16 제거 — 어두운 셸 + 따뜻한 강조는 shine, 어두운 셸 + 차가운 강조는 navy-blue로
-  burgundy: "shine",
-  "burgundy-slate": "shine",
-  indigo: "navy-blue",
-  "plum-indigo": "navy-blue",
-};
-export function normalizeTheme(id: unknown): ThemeId {
-  if (typeof id !== "string") return "shine";
-  if ((THEMES as readonly { id: string }[]).some((t) => t.id === id)) return id as ThemeId;
-  return LEGACY_THEME[id] ?? "shine";
-}
-
-/* --------------------------------- Role ---------------------------------- */
-export type Role = "ceo" | "staff" | "customer";
-export const ROLE_LABELS: Record<Role, string> = { ceo: "대표", staff: "직원", customer: "고객" };
-
-/* 기본 크기를 다시 1.1배 상향(1.1 → 1.22). 단계 간 차이도 뚜렷하게 벌린다. */
-export type FontScale = "md" | "lg" | "xl";
-const FONT_SCALES: Record<FontScale, number> = { md: 1.22, lg: 1.45, xl: 1.7 };
-
-/* -------------------------------- Inquiry -------------------------------- */
-export interface Inquiry {
-  id: string;
-  clientType: string;
-  projectType: string;
-  status: string;
-  location: string;
-  schedule: string;
-  budget: string;
-  sites: string;
-  name: string;
-  org: string;
-  phone: string;
-  createdAt: string;
-  axStatus: "접수" | "검토중" | "상담예약";
-  /** 상태가 바뀐 시각 — 고객 문의 현황 타임라인에 쓴다 */
-  statusLog?: { status: Inquiry["axStatus"]; at: string }[];
-}
-
-/* ---------------------------- Action Lifecycle --------------------------- */
-/* v3.0 §22 — 추천은 보여주고 끝나지 않는다. 확인 → 실행중 → 완료 / 보류 / 무시(사유) */
-export type ActionState = "todo" | "confirmed" | "doing" | "done" | "hold" | "skip";
-export const ACTION_LABELS: Record<ActionState, string> = {
-  todo: "추천됨",
-  confirmed: "확인",
-  doing: "실행중",
-  done: "완료",
-  hold: "보류",
-  skip: "무시",
-};
-export interface ActionRecord {
-  state: ActionState;
-  reason?: string;
-  at: string; // ISO
-}
-
-/* ------------------------- Delivery Stage / Baseline ---------------------- */
-/* v3.0 §15 — DEMO → PILOT → PRODUCTION. 단계는 '선언'이며 화면 라벨과 KPI 표시 규칙을 바꾼다.
-   Demo 값으로 개선율을 계산하지 않도록 DEMO 단계에서는 Baseline 대비 변화를 숨긴다. */
-export type DeliveryStage = "DEMO" | "PILOT" | "PRODUCTION";
-export const STAGE_LABELS: Record<DeliveryStage, string> = {
-  DEMO: "DEMO — 시연 데이터",
-  PILOT: "PILOT — 실데이터 일부 · 현장 실증",
-  PRODUCTION: "PRODUCTION — 실제 업무 사용",
-};
-export interface BaselineSnapshot {
-  at: string;
-  stage: DeliveryStage;
-  values: Record<string, string>;
-  note?: string;
-}
-
-/* ------------------------------- Bid Record ------------------------------ */
-/* v14 — 입찰은 시드(seedBids)가 고정 자료이고, 상태·결과만 여기 쌓인다.
-   결과(낙찰/유찰/미참여)가 입력돼야 '낙찰률' KPI가 "—"에서 숫자가 된다. */
-export type BidStatus = "발굴" | "검토" | "준비" | "제출" | "결과대기";
-export const BID_STATUSES: BidStatus[] = ["발굴", "검토", "준비", "제출", "결과대기"];
-export type BidResult = "낙찰" | "유찰" | "미참여";
-export interface BidRecord {
-  status: BidStatus;
-  result?: BidResult;
-  resultAt?: string;
-  note?: string;
-  log: { status: BidStatus | BidResult; at: string }[];
-}
-
-/* v15 — 사람이 직접 등록하는 입찰. 시드와 같은 모양이되 체크리스트는 bidChecks로 따로 둔다 */
-export interface CustomBid {
-  id: string;
-  institution: string;
-  project: string;
-  deadline: string;
-  amount: number;
-  status: BidStatus;
-  createdAt: string;
-}
-/* v15 — 제작 발주 상태·검수 기록 (시드 발주 6건 + 신규 발주) */
-export interface OrderRecord {
-  status: ProductionStatus;
-  qc: "완료" | "대기" | "-";
-  at: string;
-  log: { status: string; at: string }[];
-}
-
-/* v19 — 데이터 모드. demo: 시연 시드 포함 / real: 시드를 숨기고 사람이 넣은 기록만 (지우지 않는다) */
-export type DataMode = "demo" | "real";
 export interface NewProject {
   client: string;
   name: string;
@@ -153,151 +35,133 @@ export interface NewProject {
   risk: Risk;
   riskNote?: string;
   costs?: CostBreakdown;
+  contact?: Project["contact"];
 }
 
-/** 저장 형식 버전 — 앞으로의 마이그레이션 기준점. 키는 바꾸지 않는다.
-    v3: bidStates · readAlerts / v4: customBids · bidChecks · customOrders · orderStates
-    v5: team · dataMode · pilotStartedAt (없으면 기본값) */
-export const SCHEMA_VERSION = 5;
-
-interface AppState {
-  theme: ThemeId;
+interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   setTheme: (t: ThemeId) => void;
-  fontScale: FontScale;
   setFontScale: (f: FontScale) => void;
-  role: Role;
   setRole: (r: Role) => void;
-  reducedMotion: boolean;
   setReducedMotion: (v: boolean) => void;
-  /** 화면에 보이는 프로젝트 — 실데이터 모드면 시연 시드를 뺀 목록 */
+  /** 화면에 보이는 프로젝트 — 보관한 건은 빼고, 실데이터 모드면 시연 시드도 뺀 목록 */
   projects: Project[];
-  advanceProject: (id: string) => void;
+  /** v20 — 보관함 (실데이터 모드면 시드 제외) */
+  archivedProjects: Project[];
+  /** 다음 단계로. 되돌리기에 쓸 '직전 모습'을 돌려준다 */
+  advanceProject: (id: string) => Project | null;
+  /** v20 — 원하는 단계로 바로. 뒤로 갈 때는 사유가 이력에 남는다 */
+  moveStage: (id: string, to: Stage, reason?: string) => Project | null;
+  /** v20 — 방금 한 일을 없던 일로 (토스트의 '되돌리기') */
+  restoreProject: (prev: Project) => void;
+  archiveProject: (id: string, reason: string) => void;
+  unarchiveProject: (id: string) => void;
+  /** 보관함에서만 — 완전히 지운다. 직전 상태는 되돌리기 사본에 남는다 */
+  deleteProject: (id: string) => void;
   /** v19 — 직접 등록 · CSV 가져오기 */
   addProject: (p: NewProject) => Project;
-  importProjects: (rows: NewProject[]) => number;
+  importProjects: (rows: NewProject[]) => string[];
+  /** v20 — 방금 가져온 묶음을 통째로 되돌린다. 그 사이 손댄 건은 남긴다. 지운 건수를 돌려준다 */
+  undoImport: (ids: string[]) => number;
+  addNote: (id: string, kind: NoteKind, text: string) => void;
+  removeNote: (id: string, noteId: string) => void;
+  setCloseout: (id: string, doc: (typeof CLOSEOUT_DOCS)[number], done: boolean) => void;
   /** v19 — 팀(담당자) 목록. 1인당 KPI의 분모, 담당자 선택지 */
-  team: string[];
   setTeam: (names: string[]) => void;
-  dataMode: DataMode;
+  setMe: (name: string | null) => void;
   setDataMode: (m: DataMode) => void;
-  /** PILOT 시작 시각 — 운영 일수와 Evidence 구간의 기준 */
-  pilotStartedAt: string | null;
-  /** 실데이터 모드 + PILOT 선언 + 시작 시각. clear면 시연 중 입력한 기록도 지운다(되돌릴 수 없음) */
+  /** 실데이터 모드 + PILOT 선언 + 시작 시각. clear면 시연 중 입력한 기록도 지운다(되돌리기 사본은 남는다) */
   startPilot: (opts: { clearDemoRecords: boolean }) => void;
-  /** 원가·견적금액 등 필드 수정 — 견적·원가 관리에서 실입력 */
+  /** 원가·견적금액 등 필드 수정 — 금액·원가·담당·리스크는 변경 이력이 남는다 */
   updateProject: (id: string, patch: Partial<Project>) => void;
-  inquiries: Inquiry[];
   submitInquiry: (i: Omit<Inquiry, "id" | "createdAt" | "axStatus">) => Inquiry;
   markInquiry: (id: string, s: Inquiry["axStatus"]) => void;
   /** 완료 상태인 action id 목록 — 이전 API 호환 */
   doneActions: string[];
-  toggleAction: (id: string) => void;
-  actionStates: Record<string, ActionRecord>;
-  setActionState: (id: string, state: ActionState, reason?: string) => void;
-  /** v3.0 §10 — KPI·데이터 품질·사용교육을 책임지는 사람 */
-  axOwner: string;
+  setActionState: (id: string, state: ActionState, reason?: string, label?: string) => void;
   setAxOwner: (v: string) => void;
-  /** 마지막으로 데이터가 바뀐 시각 — Data Freshness 표시용 */
-  updatedAt: string | null;
-  deliveryStage: DeliveryStage;
   setDeliveryStage: (s: DeliveryStage) => void;
-  baselines: BaselineSnapshot[];
   captureBaseline: (values: Record<string, string>, note?: string) => void;
-  /** 입찰 상태·결과 (id → 기록). 시드 status는 기록이 없을 때만 쓴다 */
-  bidStates: Record<string, BidRecord>;
   setBidStatus: (id: string, status: BidStatus, seedStatus: BidStatus) => void;
   /** 결과 입력. 낙찰이면 파이프라인에 '승인' 단계 프로젝트를 만든다 */
   setBidResult: (id: string, result: BidResult, seed: { status: BidStatus; institution: string; project: string; amount: number; deadline: string }, note?: string) => void;
-  /** 읽은 알림 키 — 새로고침해도 유지 */
-  readAlerts: string[];
   markAlertsRead: (keys: string[]) => void;
-  /** v15 — 신규 입찰 등록 */
-  customBids: CustomBid[];
   addBid: (b: Omit<CustomBid, "id" | "createdAt" | "status">) => CustomBid;
-  /** v15 — 입찰별 서류 체크 (bidId → label → done). 시드 값은 기록이 없을 때만 쓴다 */
-  bidChecks: Record<string, Record<string, boolean>>;
   setBidCheck: (bidId: string, label: string, done: boolean) => void;
-  /** v15 — 제작 발주 */
-  customOrders: ProductionOrder[];
   addOrder: (o: Omit<ProductionOrder, "id" | "status" | "qc" | "orderDate">) => ProductionOrder;
-  orderStates: Record<string, OrderRecord>;
   setOrderState: (id: string, patch: { status?: ProductionStatus; qc?: OrderRecord["qc"] }, seed: { status: ProductionStatus; qc: OrderRecord["qc"] }) => void;
+  /** v20 — 입찰·발주 기록을 직전으로. 낙찰로 막 생긴 프로젝트도 손대지 않았으면 함께 없앤다 */
+  undoRecord: (kind: "bid" | "order", id: string, prev: BidRecord | OrderRecord | undefined) => void;
+  /** v20 — 직접 등록한 발주·입찰을 지운다. 되돌리는 함수를 돌려준다 */
+  removeOrder: (id: string) => () => void;
+  removeBid: (id: string) => () => void;
   /** v15 — 납기 변경 + 사유 (deadlineLog) */
   changeDeadline: (id: string, to: string, reason: string) => void;
   /** 전체 상태를 JSON 문자열로 — 백업·이관용 */
   exportState: () => string;
-  /** JSON을 검증해 들여온다. 실패하면 false, 기존 데이터는 그대로 */
+  /** 백업 파일을 내려받았다고 표시 — '백업할 때' 알림의 기준 */
+  markBackup: () => void;
+  /** JSON을 검증해 통째로 바꾼다. 실패하면 false, 기존 데이터는 그대로 */
   importState: (json: string) => boolean;
+  /** v20 — 팀원 파일을 합치면 무엇이 달라지는지 미리 계산한다. 우리 파일이 아니면 null */
+  previewMerge: (json: string) => MergeSummary | null;
+  applyMerge: (json: string) => MergeSummary | null;
   resetDemo: () => void;
   hydrated: boolean;
   isEmbedded: boolean; // rendered inside a device-preview iframe
+  /** 브라우저가 저장을 거부했을 때의 사유. 정상이면 null */
+  saveError: "quota" | "blocked" | null;
+  /** 이번에 열 때 저장값이 깨져 있었다 — 원문은 복구 사본에 있다 */
+  loadBroken: boolean;
 }
 
 const Ctx = createContext<AppState | null>(null);
 
 const LS_KEY = "shine-ax-state-v1";
+const uid = (prefix: string) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-import { STAGES } from "./data";
+/** 값이 바뀐 필드만 이력 한 줄씩. 이름·분야처럼 결과에 영향이 작은 건 남기지 않는다 */
+function diffLog(p: Project, patch: Partial<Project>, at: string, by?: string) {
+  const out: NonNullable<Project["changeLog"]> = [];
+  const add = (field: string, from: string, to: string) => { if (from !== to) out.push({ at, field, from, to, ...(by ? { by } : {}) }); };
+  const won = (n: number) => (n ? fmtKRWshort(n) : "없음");
+  if (patch.budget !== undefined && patch.budget !== p.budget) add("견적금액", won(p.budget), won(patch.budget));
+  if (patch.costs !== undefined && costTotal(patch.costs) !== costTotal(p.costs)) add("원가 합계", won(costTotal(p.costs)), won(costTotal(patch.costs)));
+  if (patch.owner !== undefined) add("담당", p.owner, patch.owner);
+  if (patch.risk !== undefined) add("리스크", p.risk, patch.risk);
+  return out;
+}
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeRaw] = useState<ThemeId>("shine");
-  const [fontScale, setFontScale] = useState<FontScale>("md");
-  const [role, setRole] = useState<Role>("ceo");
-  const [reducedMotion, setReducedMotion] = useState(false);
-  const [projects, setProjects] = useState<Project[]>(seedProjects);
-  const [inquiries, setInquiries] = useState<Inquiry[]>([]);
-  const [actionStates, setActionStates] = useState<Record<string, ActionRecord>>({});
-  const [axOwner, setAxOwner] = useState("권유진");
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
-  const [deliveryStage, setDeliveryStage] = useState<DeliveryStage>("DEMO");
-  const [baselines, setBaselines] = useState<BaselineSnapshot[]>([]);
-  const [bidStates, setBidStates] = useState<Record<string, BidRecord>>({});
-  const [readAlerts, setReadAlerts] = useState<string[]>([]);
-  const [customBids, setCustomBids] = useState<CustomBid[]>([]);
-  const [bidChecks, setBidChecks] = useState<Record<string, Record<string, boolean>>>({});
-  const [customOrders, setCustomOrders] = useState<ProductionOrder[]>([]);
-  const [orderStates, setOrderStates] = useState<Record<string, OrderRecord>>({});
-  const [team, setTeamRaw] = useState<string[]>(DEFAULT_TEAM);
-  const [dataMode, setDataModeRaw] = useState<DataMode>("demo");
-  const [pilotStartedAt, setPilotStartedAt] = useState<string | null>(null);
+  const [s, setS] = useState<PersistedState>(defaultState);
   const [hydrated, setHydrated] = useState(false);
   const [isEmbedded, setIsEmbedded] = useState(false);
+  const [saveError, setSaveError] = useState<AppState["saveError"]>(null);
+  const [loadBroken, setLoadBroken] = useState(false);
+  /** 가장 최근 상태 — 토스트의 '되돌리기'처럼 나중에 불리는 함수가 옛 화면의 값을 보지 않게 */
+  const now = useRef(s);
+  now.current = s;
+  /** 이 탭이 마지막으로 읽거나 쓴 저장 문자열 — 다르면 다른 탭이 바꾼 것 */
+  const lastRaw = useRef<string | null>(null);
 
+  /* ------------------------------ 읽기 ------------------------------ */
   useEffect(() => {
+    let raw: string | null = null;
     try {
-      const raw = localStorage.getItem(LS_KEY);
-      if (raw) {
-        const s = JSON.parse(raw);
-        if (s.theme) setThemeRaw(normalizeTheme(s.theme));
-        if (s.fontScale && s.fontScale in FONT_SCALES) setFontScale(s.fontScale);
-        if (s.role) setRole(s.role);
-        if (typeof s.reducedMotion === "boolean") setReducedMotion(s.reducedMotion);
-        if (Array.isArray(s.projects)) setProjects(s.projects);
-        if (Array.isArray(s.inquiries)) setInquiries(s.inquiries);
-        if (typeof s.axOwner === "string" && s.axOwner.trim()) setAxOwner(s.axOwner);
-        if (typeof s.updatedAt === "string") setUpdatedAt(s.updatedAt);
-        if (s.deliveryStage === "DEMO" || s.deliveryStage === "PILOT" || s.deliveryStage === "PRODUCTION") setDeliveryStage(s.deliveryStage);
-        if (Array.isArray(s.baselines)) setBaselines(s.baselines);
-        if (s.bidStates && typeof s.bidStates === "object") setBidStates(s.bidStates);
-        if (Array.isArray(s.readAlerts)) setReadAlerts(s.readAlerts.filter((k: unknown) => typeof k === "string"));
-        if (Array.isArray(s.customBids)) setCustomBids(s.customBids);
-        if (s.bidChecks && typeof s.bidChecks === "object") setBidChecks(s.bidChecks);
-        if (Array.isArray(s.customOrders)) setCustomOrders(s.customOrders);
-        if (s.orderStates && typeof s.orderStates === "object") setOrderStates(s.orderStates);
-        if (Array.isArray(s.team)) { const t = s.team.filter((x: unknown) => typeof x === "string" && x.trim()); if (t.length) setTeamRaw(t); }
-        if (s.dataMode === "demo" || s.dataMode === "real") setDataModeRaw(s.dataMode);
-        if (typeof s.pilotStartedAt === "string") setPilotStartedAt(s.pilotStartedAt);
-        // actionStates가 있으면 그대로, 없고 옛 doneActions만 있으면 완료 상태로 변환
-        if (s.actionStates && typeof s.actionStates === "object") {
-          setActionStates(s.actionStates);
-        } else if (Array.isArray(s.doneActions)) {
-          const migrated: Record<string, ActionRecord> = {};
-          const at = new Date().toISOString();
-          s.doneActions.forEach((id: string) => (migrated[id] = { state: "done", at }));
-          setActionStates(migrated);
-        }
+      raw = localStorage.getItem(LS_KEY);
+    } catch {
+      setSaveError("blocked");
+    }
+    if (raw) {
+      let next: PersistedState | null = null;
+      try { next = normalizeState(JSON.parse(raw)); } catch {}
+      if (next) setS(next);
+      else {
+        // 덮어쓰기 전에 원문을 남긴다 — 예전에는 여기서 조용히 시드로 바뀌었다
+        pushRecovery("저장값을 읽지 못함", raw);
+        setLoadBroken(true);
       }
-    } catch {}
+      lastRaw.current = raw;
+    }
     try {
       setIsEmbedded(window.self !== window.top);
     } catch {
@@ -306,385 +170,421 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setHydrated(true);
   }, []);
 
-  const doneActions = useMemo(
-    () => Object.entries(actionStates).filter(([, r]) => r.state === "done").map(([id]) => id),
-    [actionStates],
-  );
-
+  /* --------------------------- 다른 탭 따라가기 --------------------------- */
   useEffect(() => {
     if (!hydrated) return;
-    try {
-      localStorage.setItem(
-        LS_KEY,
-        JSON.stringify({
-          theme,
-          fontScale,
-          role,
-          reducedMotion,
-          projects,
-          inquiries,
-          actionStates,
-          doneActions, // 구버전 호환용으로 함께 남긴다
-          axOwner,
-          updatedAt,
-          deliveryStage,
-          baselines,
-          bidStates,
-          readAlerts,
-          customBids,
-          bidChecks,
-          customOrders,
-          orderStates,
-          team,
-          dataMode,
-          pilotStartedAt,
-          schemaVersion: SCHEMA_VERSION,
-        }),
-      );
-    } catch {}
-  }, [theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, team, dataMode, pilotStartedAt, hydrated]);
+    const adopt = (raw: string) => {
+      if (raw === lastRaw.current) return;
+      try {
+        const parsed = JSON.parse(raw);
+        const theirs = normalizeState(parsed);
+        if (!theirs) return;
+        lastRaw.current = raw;
+        // 옛 버전 탭이 쓴 값에는 새 필드가 없다 — 그대로 받으면 기록이 사라지므로 합친다
+        if (typeof parsed.schemaVersion === "number" && parsed.schemaVersion < SCHEMA_VERSION) setS((cur) => mergeStates(cur, theirs, { sameUser: true }).state);
+        else setS(theirs);
+      } catch {}
+    };
+    const onStorage = (e: StorageEvent) => { if (e.key === LS_KEY && e.newValue) adopt(e.newValue); };
+    // 폰에서 잠들었던 탭은 storage 이벤트를 놓친다 — 다시 보일 때 직접 확인한다
+    const onWake = () => {
+      if (document.visibilityState !== "visible") return;
+      try { const raw = localStorage.getItem(LS_KEY); if (raw) adopt(raw); } catch {}
+    };
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pageshow", onWake);
+    document.addEventListener("visibilitychange", onWake);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pageshow", onWake);
+      document.removeEventListener("visibilitychange", onWake);
+    };
+  }, [hydrated]);
 
-  /* 화면에 내보내는 프로젝트 — 실데이터 모드면 시드를 숨긴다(원본 배열은 그대로 저장) */
-  const visibleProjects = useMemo(
-    () => (dataMode === "real" ? projects.filter((p) => !isSeedProjectId(p.id)) : projects),
-    [projects, dataMode],
-  );
+  /* ------------------------------ 쓰기 ------------------------------ */
+  useEffect(() => {
+    if (!hydrated) return;
+    const next = serializeState(s);
+    if (next === lastRaw.current) return;
+    try {
+      const cur = localStorage.getItem(LS_KEY);
+      if (cur !== null && cur !== lastRaw.current) {
+        // 우리가 모르는 사이 다른 탭이 썼다 — 덮어쓰지 않고 합친 뒤 다음 렌더에서 저장한다
+        let theirs: PersistedState | null = null;
+        try { theirs = normalizeState(JSON.parse(cur)); } catch {}
+        if (theirs) {
+          // 열 때는 저장된 게 없었는데 첫 저장 직전에 생겼다 — 우리 쪽은 아직 기본값뿐이니 그쪽을 그대로 쓴다
+          const first = lastRaw.current === null;
+          lastRaw.current = cur;
+          setS(first ? theirs : mergeStates(s, theirs, { sameUser: true }).state);
+          return;
+        }
+      }
+      localStorage.setItem(LS_KEY, next);
+      lastRaw.current = next;
+      setSaveError(null);
+    } catch (e) {
+      // 자리가 모자라면 덜 중요한 것(행동 이벤트)부터 비우고 한 번 더
+      try {
+        localStorage.removeItem("shine-ax-events-v1");
+        localStorage.setItem(LS_KEY, next);
+        lastRaw.current = next;
+        setSaveError(null);
+      } catch {
+        setSaveError((e as DOMException)?.name === "SecurityError" ? "blocked" : "quota");
+      }
+    }
+  }, [s, hydrated]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.setProperty("--font-scale", String(FONT_SCALES[fontScale]));
-    document.documentElement.dataset.font = fontScale;
-    document.documentElement.dataset.motion = reducedMotion ? "reduced" : "full";
-  }, [theme, fontScale, reducedMotion]);
+    document.documentElement.dataset.theme = s.theme;
+    document.documentElement.style.setProperty("--font-scale", String(FONT_SCALES[s.fontScale]));
+    document.documentElement.dataset.font = s.fontScale;
+    document.documentElement.dataset.motion = s.reducedMotion ? "reduced" : "full";
+  }, [s.theme, s.fontScale, s.reducedMotion]);
+  // 저장값까지 읽어 화면이 자리 잡았다는 표시 — 테스트가 시간을 재는 대신 이 신호를 기다린다
+  useEffect(() => { if (hydrated) document.documentElement.dataset.ready = "1"; }, [hydrated]);
 
-  const touch = () => setUpdatedAt(new Date().toISOString());
+  const visible = useMemo(() => (s.dataMode === "real" ? s.projects.filter((p) => !isSeedProjectId(p.id)) : s.projects), [s.projects, s.dataMode]);
+  const projects = useMemo(() => visible.filter((p) => !p.archived), [visible]);
+  const archivedProjects = useMemo(() => visible.filter((p) => p.archived), [visible]);
+  const doneActions = useMemo(() => Object.entries(s.actionStates).filter(([, r]) => r.state === "done").map(([id]) => id), [s.actionStates]);
 
-  const value = useMemo<AppState>(
-    () => ({
-      theme,
+  /** 화면 설정 — 데이터가 바뀐 것은 아니므로 updatedAt을 건드리지 않는다 */
+  const pref = useCallback((patch: Partial<PersistedState>) => setS((x) => ({ ...x, ...patch })), []);
+  /** 데이터 변경 — updatedAt을 함께 남긴다 */
+  const mut = useCallback((fn: (x: PersistedState, at: string) => Partial<PersistedState>) => {
+    const at = new Date().toISOString();
+    setS((x) => ({ ...x, ...fn(x, at), updatedAt: at }));
+  }, []);
+  /** 프로젝트 한 건 변경 — 그 건의 updatedAt도 함께 */
+  const mutProject = useCallback(
+    (id: string, fn: (p: Project, at: string, by?: string) => Project) =>
+      mut((x, at) => ({ projects: x.projects.map((p) => { if (p.id !== id) return p; const n = fn(p, at, x.me ?? undefined); return n === p ? p : { ...n, updatedAt: at }; }) })),
+    [mut],
+  );
+
+  const value = useMemo<AppState>(() => {
+    const by = s.me ? { by: s.me } : {};
+    // 값을 읽을 때는 now.current를 쓴다 — 이 함수들은 토스트가 떠 있는 동안, 화면이 바뀐 뒤에도 불린다
+    const find = (id: string) => now.current.projects.find((p) => p.id === id) ?? null;
+
+    const moveStage: AppState["moveStage"] = (id, to, reason) => {
+      const prev = find(id);
+      if (!prev || prev.stage === to) return null;
+      const back = STAGES.indexOf(to) < STAGES.indexOf(prev.stage);
+      mutProject(id, (p, at) => ({
+        ...p,
+        stage: to,
+        // 끝난 일은 더 이상 위험하지 않다. 설치 단계까지는 사람이 매긴 리스크를 그대로 둔다
+        risk: to === "완료" ? "낮음" : p.risk,
+        // 단계 진입 시각을 남긴다 — 문의→견적 소요일 같은 KPI의 측정 근거
+        stageLog: [...(p.stageLog ?? []), { stage: to, at, ...by, ...(back ? { back: true } : {}), ...(reason ? { reason } : {}) }],
+      }));
+      track(back ? "ax_stage_back" : "ax_project_advance", { id, to });
+      return prev;
+    };
+
+    return {
+      ...s,
+      projects,
+      archivedProjects,
+      doneActions,
       setTheme: (t) => {
-        setThemeRaw(t);
+        pref({ theme: t });
         track("theme_change", { theme: t });
       },
-      fontScale,
-      setFontScale,
-      role,
-      setRole,
-      reducedMotion,
-      setReducedMotion,
-      projects: visibleProjects,
+      setFontScale: (f) => pref({ fontScale: f }),
+      setRole: (r) => pref({ role: r }),
+      setReducedMotion: (v) => pref({ reducedMotion: v }),
+      setMe: (name) => pref({ me: name && name.trim() ? name.trim() : null }),
+
+      /* -------------------------- 프로젝트 -------------------------- */
       advanceProject: (id) => {
-        setProjects((ps) =>
-          ps.map((p) => {
-            if (p.id !== id) return p;
-            const i = STAGES.indexOf(p.stage);
-            if (i >= STAGES.length - 1) return p;
-            const next = STAGES[i + 1];
-            // 단계 진입 시각을 남긴다 — 문의→견적 소요일 같은 KPI의 측정 근거
-            const stageLog = [...(p.stageLog ?? []), { stage: next, at: new Date().toISOString() }];
-            return { ...p, stage: next, risk: i + 1 >= 6 ? "낮음" : p.risk, stageLog };
-          }),
-        );
-        touch();
-        track("ax_project_advance", { id });
+        const p = find(id);
+        const i = p ? STAGES.indexOf(p.stage) : -1;
+        return i < 0 || i >= STAGES.length - 1 ? null : moveStage(id, STAGES[i + 1]);
+      },
+      moveStage,
+      restoreProject: (prev) => {
+        mut((x, at) => ({
+          projects: x.projects.some((p) => p.id === prev.id) ? x.projects.map((p) => (p.id === prev.id ? { ...prev, updatedAt: at } : p)) : [{ ...prev, updatedAt: at }, ...x.projects],
+          deletedIds: x.deletedIds.filter((d) => d !== prev.id),
+        }));
+        track("ax_undo", { id: prev.id });
+      },
+      archiveProject: (id, reason) => {
+        mutProject(id, (p, at) => ({ ...p, archived: { at, reason, ...by } }));
+        track("ax_project_archive", { id, reason });
+      },
+      unarchiveProject: (id) => {
+        mutProject(id, (p) => { const { archived: _drop, ...rest } = p; void _drop; return rest; });
+        track("ax_undo", { id });
+      },
+      deleteProject: (id) => {
+        pushRecovery("프로젝트 완전 삭제", serializeState(now.current));
+        mut((x) => ({ projects: x.projects.filter((p) => p.id !== id), deletedIds: Array.from(new Set([...x.deletedIds, id])) }));
+        track("ax_project_archive", { id, reason: "완전 삭제" });
       },
       addProject: (np) => {
         const at = new Date().toISOString();
-        const proj: Project = { ...np, id: "pc-" + Date.now().toString(36), stageLog: [{ stage: np.stage, at }] };
-        setProjects((ps) => [proj, ...ps]);
-        touch();
+        const proj: Project = { ...np, id: uid("pc-"), updatedAt: at, stageLog: [{ stage: np.stage, at, ...by }] };
+        mut((x) => ({ projects: [proj, ...x.projects] }));
         track("ax_project_create", { id: proj.id, stage: np.stage, how: "form" });
         return proj;
       },
-      importProjects: (rows) => {
+      importProjects: (list) => {
         const at = new Date().toISOString();
-        const base = Date.now().toString(36);
-        const created: Project[] = rows.map((np, i) => ({ ...np, id: `pc-${base}-${i}`, stageLog: [{ stage: np.stage, at }] }));
-        setProjects((ps) => [...created, ...ps]);
-        touch();
+        const base = uid("pc-");
+        const created: Project[] = list.map((np, i) => ({ ...np, id: `${base}-${i}`, updatedAt: at, stageLog: [{ stage: np.stage, at, ...by }] }));
+        mut((x) => ({ projects: [...created, ...x.projects] }));
         track("ax_project_create", { count: created.length, how: "csv" });
-        return created.length;
+        return created.map((p) => p.id);
       },
-      team,
-      setTeam: (names) => {
-        const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
-        if (!clean.length) return;
-        setTeamRaw(clean);
-        touch();
-      },
-      dataMode,
-      setDataMode: (m) => {
-        setDataModeRaw(m);
-        touch();
-        track("ax_data_mode", { mode: m });
-      },
-      pilotStartedAt,
-      startPilot: ({ clearDemoRecords }) => {
-        const at = new Date().toISOString();
-        if (clearDemoRecords) {
-          // 시드는 원본 배열에 남긴다(시연 모드로 돌아가면 다시 보인다). 사람이 넣은 시연 기록만 지운다
-          setProjects((ps) => ps.filter((p) => isSeedProjectId(p.id) && !p.id.startsWith("pb-")));
-          setInquiries([]);
-          setActionStates({});
-          setBaselines([]);
-          setBidStates({});
-          setReadAlerts([]);
-          setCustomBids([]);
-          setBidChecks({});
-          setCustomOrders([]);
-          setOrderStates({});
-        }
-        setDataModeRaw("real");
-        setDeliveryStage("PILOT");
-        setPilotStartedAt(at);
-        touch();
-        track("ax_pilot_start", { cleared: clearDemoRecords });
+      undoImport: (ids) => {
+        const set = new Set(ids);
+        // 가져온 뒤 사람이 손댄 건(단계 이동·메모·수정)은 남긴다
+        const untouched = (p: Project) => set.has(p.id) && p.updatedAt === p.stageLog?.[0]?.at && (p.stageLog?.length ?? 0) === 1;
+        const n = now.current.projects.filter(untouched).length;
+        if (n) mut((x) => ({ projects: x.projects.filter((p) => !untouched(p)) }));
+        track("ax_undo", { count: n, how: "csv" });
+        return n;
       },
       updateProject: (id, patch) => {
-        setProjects((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
-        touch();
+        mutProject(id, (p, at, who) => {
+          const log = diffLog(p, patch, at, who);
+          return { ...p, ...patch, ...(log.length ? { changeLog: [...(p.changeLog ?? []), ...log] } : {}) };
+        });
         track("ax_project_update", { id, fields: Object.keys(patch).join(",") });
       },
-      inquiries,
+      changeDeadline: (id, to, reason) => {
+        mutProject(id, (p, at) => (p.deadline === to ? p : { ...p, deadline: to, deadlineLog: [...(p.deadlineLog ?? []), { from: p.deadline, to, reason, at, ...by }] }));
+        // 사유 원문은 이벤트로 보내지 않는다 — 외부 분석으로 나갈 수 있는 길이다
+        track("ax_deadline_change", { id, to });
+      },
+      addNote: (id, kind, text) => {
+        const noteId = uid("n");
+        mutProject(id, (p, at) => ({ ...p, notes: [...(p.notes ?? []), { id: noteId, at, kind, text, ...by }] }));
+        track("ax_project_note", { id, kind });
+      },
+      removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId) })),
+      setCloseout: (id, doc, done) => {
+        mutProject(id, (p, at) => {
+          const next = { ...(p.closeout ?? {}) };
+          if (done) next[doc] = at;
+          else delete next[doc];
+          return { ...p, closeout: next };
+        });
+        track("ax_closeout", { id, doc, done });
+      },
+
+      /* ---------------------------- 팀 · 모드 ---------------------------- */
+      setTeam: (names) => {
+        const clean = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean)));
+        if (clean.length) mut(() => ({ team: clean }));
+      },
+      setDataMode: (m) => {
+        mut(() => ({ dataMode: m }));
+        track("ax_data_mode", { mode: m });
+      },
+      startPilot: ({ clearDemoRecords }) => {
+        if (clearDemoRecords) pushRecovery("PILOT 시작 — 시연 기록 지우기 전", serializeState(now.current));
+        mut((x, at) => ({
+          ...(clearDemoRecords
+            ? {
+                // 시드는 원본 배열에 남긴다(시연 모드로 돌아가면 다시 보인다). 사람이 넣은 시연 기록만 지운다
+                projects: x.projects.filter((p) => isSeedProjectId(p.id) && !p.id.startsWith("pb-")),
+                inquiries: [], actionStates: {}, actionLog: [], baselines: [], bidStates: {}, readAlerts: [],
+                customBids: [], bidChecks: {}, customOrders: [], orderStates: {},
+              }
+            : {}),
+          dataMode: "real" as const,
+          deliveryStage: "PILOT" as const,
+          pilotStartedAt: at,
+        }));
+        // 브라우저가 공간 정리로 이 사이트 데이터를 지우지 않도록 요청한다(거절돼도 계속)
+        try { navigator.storage?.persist?.().catch(() => {}); } catch {}
+        track("ax_pilot_start", { cleared: clearDemoRecords });
+      },
+
+      /* ------------------------------ 문의 ------------------------------ */
       submitInquiry: (i) => {
         const now = new Date().toISOString();
-        const inquiry: Inquiry = {
-          ...i,
-          id: "q" + Date.now().toString(36),
-          createdAt: now.slice(0, 10),
-          axStatus: "접수",
-          statusLog: [{ status: "접수", at: now }],
-        };
-        setInquiries((qs) => [inquiry, ...qs]);
-        setProjects((ps) => [
-          {
-            id: "pi-" + inquiry.id,
-            client: i.org || "신규 고객",
-            name: `${i.projectType} 문의`,
-            category: i.clientType,
-            stage: "문의" as Stage,
-            deadline: i.schedule || "미정",
-            budget: 0,
-            owner: "미배정",
-            risk: "낮음" as const,
-            fromInquiry: true,
-            stageLog: [{ stage: "문의" as Stage, at: now }],
-          },
-          ...ps,
-        ]);
-        touch();
+        const inquiry: Inquiry = { ...i, id: "q" + Date.now().toString(36), createdAt: localDate(), axStatus: "접수", statusLog: [{ status: "접수", at: now }] };
+        mut((x) => ({
+          inquiries: [inquiry, ...x.inquiries],
+          projects: [
+            {
+              id: "pi-" + inquiry.id,
+              client: i.org || "신규 고객",
+              name: `${i.projectType} 문의`,
+              category: i.clientType,
+              stage: "문의" as Stage,
+              deadline: i.schedule || "미정",
+              budget: 0,
+              owner: "미배정",
+              risk: "낮음" as const,
+              fromInquiry: true,
+              updatedAt: now,
+              contact: i.name || i.phone ? { name: i.name || undefined, phone: i.phone || undefined } : undefined,
+              stageLog: [{ stage: "문의" as Stage, at: now }],
+            },
+            ...x.projects,
+          ],
+        }));
         track("submit_inquiry", { id: inquiry.id, clientType: i.clientType, projectType: i.projectType });
         return inquiry;
       },
-      markInquiry: (id, s) => {
-        setInquiries((qs) =>
-          qs.map((q) =>
-            q.id === id
-              ? { ...q, axStatus: s, statusLog: [...(q.statusLog ?? []), { status: s, at: new Date().toISOString() }] }
-              : q,
-          ),
-        );
-        touch();
-        track("ax_inquiry_status", { id, status: s });
+      markInquiry: (id, st) => {
+        mut((x, at) => ({ inquiries: x.inquiries.map((q) => (q.id === id ? { ...q, axStatus: st, statusLog: [...(q.statusLog ?? []), { status: st, at, ...by }] } : q)) }));
+        track("ax_inquiry_status", { id, status: st });
       },
-      doneActions,
-      toggleAction: (id) => {
-        const cur = actionStates[id]?.state;
-        const next: ActionState = cur === "done" ? "todo" : "done";
-        setActionStates((m) => ({ ...m, [id]: { state: next, at: new Date().toISOString() } }));
-        touch();
-        track("ax_action_state", { id, state: next });
-      },
-      actionStates,
-      setActionState: (id, state, reason) => {
-        setActionStates((m) => ({ ...m, [id]: { state, reason, at: new Date().toISOString() } }));
-        touch();
-        track("ax_action_state", { id, state, reason });
-      },
-      axOwner,
-      setAxOwner: (v) => {
-        setAxOwner(v);
-        touch();
-      },
-      updatedAt,
-      deliveryStage,
-      setDeliveryStage: (st) => {
-        setDeliveryStage(st);
-        touch();
-      },
-      baselines,
-      captureBaseline: (values, note) => {
-        setBaselines((b) => [...b, { at: new Date().toISOString(), stage: deliveryStage, values, note }]);
-        touch();
-      },
-      bidStates,
-      setBidStatus: (id, status, seedStatus) => {
-        const at = new Date().toISOString();
-        setBidStates((m) => {
-          const cur = m[id] ?? { status: seedStatus, log: [] };
-          return { ...m, [id]: { ...cur, status, log: [...cur.log, { status, at }] } };
+
+      /* ----------------------------- Action ----------------------------- */
+      setActionState: (id, state, reason, label) => {
+        mut((x, at) => {
+          const rec: ActionRecord = { state, at, ...(reason ? { reason } : {}) };
+          const line: ActionLogItem = { id, state, at, ...(label ? { label } : {}), ...(reason ? { reason } : {}), ...by };
+          return { actionStates: { ...x.actionStates, [id]: rec }, actionLog: [...x.actionLog, line] };
         });
-        touch();
+        track("ax_action_state", { id, state });
+      },
+
+      setAxOwner: (v) => mut(() => ({ axOwner: v })),
+      setDeliveryStage: (st) => mut(() => ({ deliveryStage: st })),
+      captureBaseline: (values, note) =>
+        mut((x, at) => {
+          const snap: BaselineSnapshot = { at, stage: x.deliveryStage, values, note };
+          return { baselines: [...x.baselines, snap] };
+        }),
+
+      /* ------------------------------ 입찰 ------------------------------ */
+      setBidStatus: (id, status, seedStatus) => {
+        mut((x, at) => {
+          const cur: BidRecord = x.bidStates[id] ?? { status: seedStatus, log: [] };
+          return { bidStates: { ...x.bidStates, [id]: { ...cur, status, log: [...cur.log, { status, at, ...by }] } } };
+        });
         track("ax_bid_update", { id, status });
       },
       setBidResult: (id, result, seed, note) => {
-        const at = new Date().toISOString();
-        setBidStates((m) => {
-          const cur = m[id] ?? { status: seed.status, log: [] };
-          return { ...m, [id]: { ...cur, status: "결과대기", result, resultAt: at, note, log: [...cur.log, { status: result, at }] } };
-        });
-        if (result === "낙찰") {
+        mut((x, at) => {
+          const cur: BidRecord = x.bidStates[id] ?? { status: seed.status, log: [] };
+          const bidStates = { ...x.bidStates, [id]: { ...cur, status: "결과대기" as const, result, resultAt: at, note, log: [...cur.log, { status: result, at, ...by }] } };
           // Bridge 4 — 낙찰은 곧 프로젝트. 같은 입찰로 두 번 만들지 않는다
-          setProjects((ps) =>
-            ps.some((p) => p.id === "pb-" + id)
-              ? ps
-              : [
-                  {
-                    id: "pb-" + id,
-                    client: seed.institution,
-                    name: seed.project,
-                    category: "입찰 수주",
-                    stage: "승인" as Stage,
-                    deadline: seed.deadline,
-                    budget: seed.amount,
-                    owner: "미배정",
-                    risk: "보통" as const,
-                    riskNote: "낙찰 직후 — 원가 7항목 입력 필요",
-                    isBid: true,
-                    stageLog: [{ stage: "승인" as Stage, at }],
-                  },
-                  ...ps,
-                ],
-          );
-        }
-        touch();
+          if (result !== "낙찰" || x.projects.some((p) => p.id === "pb-" + id)) return { bidStates };
+          const won: Project = {
+            id: "pb-" + id,
+            client: seed.institution,
+            name: seed.project,
+            category: "입찰 수주",
+            stage: "승인",
+            deadline: seed.deadline,
+            budget: seed.amount,
+            owner: "미배정",
+            risk: "보통",
+            riskNote: "낙찰 직후 — 원가 7항목 입력 필요",
+            isBid: true,
+            updatedAt: at,
+            stageLog: [{ stage: "승인", at, ...by }],
+          };
+          return { bidStates, projects: [won, ...x.projects] };
+        });
         track("ax_bid_update", { id, result });
       },
-      readAlerts,
-      markAlertsRead: (keys) => {
-        setReadAlerts((r) => Array.from(new Set([...r, ...keys])));
-      },
-      customBids,
       addBid: (b) => {
-        const bid: CustomBid = { ...b, id: "bc-" + Date.now().toString(36), status: "발굴", createdAt: new Date().toISOString() };
-        setCustomBids((xs) => [bid, ...xs]);
-        touch();
+        const bid: CustomBid = { ...b, id: uid("bc-"), status: "발굴", createdAt: new Date().toISOString() };
+        mut((x) => ({ customBids: [bid, ...x.customBids] }));
         track("ax_bid_create", { id: bid.id });
         return bid;
       },
-      bidChecks,
       setBidCheck: (bidId, label, done) => {
-        setBidChecks((m) => ({ ...m, [bidId]: { ...(m[bidId] ?? {}), [label]: done } }));
-        touch();
+        mut((x) => ({ bidChecks: { ...x.bidChecks, [bidId]: { ...(x.bidChecks[bidId] ?? {}), [label]: done } } }));
         track("ax_bid_update", { id: bidId, check: label, done });
       },
-      customOrders,
+      markAlertsRead: (keys) => setS((x) => ({ ...x, readAlerts: Array.from(new Set([...x.readAlerts, ...keys])) })),
+
+      /* ------------------------------ 발주 ------------------------------ */
       addOrder: (o) => {
-        const order: ProductionOrder = { ...o, id: "mc-" + Date.now().toString(36), status: "발주 전", qc: "-", orderDate: new Date().toISOString().slice(0, 10) };
-        setCustomOrders((xs) => [order, ...xs]);
-        touch();
+        const order: ProductionOrder = { ...o, id: uid("mc-"), status: "발주 전", qc: "-", orderDate: localDate() };
+        mut((x) => ({ customOrders: [order, ...x.customOrders] }));
         track("ax_order_update", { id: order.id, status: "발주 전" });
         return order;
       },
-      orderStates,
       setOrderState: (id, patch, seed) => {
-        const at = new Date().toISOString();
-        setOrderStates((m) => {
-          const cur = m[id] ?? { status: seed.status, qc: seed.qc, at, log: [] };
-          const next = { ...cur, ...patch, at };
+        mut((x, at) => {
+          const cur: OrderRecord = x.orderStates[id] ?? { status: seed.status, qc: seed.qc, at, log: [] };
           const label = patch.status ? patch.status : `QC ${patch.qc}`;
-          return { ...m, [id]: { ...next, log: [...cur.log, { status: label, at }] } };
+          return { orderStates: { ...x.orderStates, [id]: { ...cur, ...patch, at, log: [...cur.log, { status: label, at, ...by }] } } };
         });
-        touch();
         track("ax_order_update", { id, ...patch });
       },
-      changeDeadline: (id, to, reason) => {
-        const at = new Date().toISOString();
-        setProjects((ps) =>
-          ps.map((p) => (p.id === id && p.deadline !== to ? { ...p, deadline: to, deadlineLog: [...(p.deadlineLog ?? []), { from: p.deadline, to, reason, at }] } : p)),
-        );
-        touch();
-        track("ax_deadline_change", { id, to, reason });
+
+      undoRecord: (kind, id, prev) => {
+        mut((x) => {
+          if (kind === "order") {
+            const next = { ...x.orderStates };
+            if (prev) next[id] = prev as OrderRecord;
+            else delete next[id];
+            return { orderStates: next };
+          }
+          const next = { ...x.bidStates };
+          if (prev) next[id] = prev as BidRecord;
+          else delete next[id];
+          const fresh = (p: Project) => p.id === "pb-" + id && (p.stageLog?.length ?? 0) <= 1 && p.updatedAt === p.stageLog?.[0]?.at;
+          return { bidStates: next, projects: x.projects.filter((p) => !fresh(p)) };
+        });
+        track("ax_undo", { id, kind });
       },
-      exportState: () =>
-        JSON.stringify(
-          {
-            schemaVersion: SCHEMA_VERSION,
-            exportedAt: new Date().toISOString(),
-            theme, fontScale, role, reducedMotion, projects, inquiries, actionStates, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts,
-            customBids, bidChecks, customOrders, orderStates,
-            team, dataMode, pilotStartedAt,
-          },
-          null,
-          2,
-        ),
+      removeOrder: (id) => {
+        const order = now.current.customOrders.find((o) => o.id === id);
+        mut((x) => ({ customOrders: x.customOrders.filter((o) => o.id !== id), deletedIds: Array.from(new Set([...x.deletedIds, id])) }));
+        track("ax_order_update", { id, status: "삭제" });
+        return () => { if (order) mut((x) => ({ customOrders: [order, ...x.customOrders.filter((o) => o.id !== id)], deletedIds: x.deletedIds.filter((d) => d !== id) })); };
+      },
+      removeBid: (id) => {
+        const bid = now.current.customBids.find((b) => b.id === id);
+        mut((x) => ({ customBids: x.customBids.filter((b) => b.id !== id), deletedIds: Array.from(new Set([...x.deletedIds, id])) }));
+        track("ax_bid_update", { id, status: "삭제" });
+        return () => { if (bid) mut((x) => ({ customBids: [bid, ...x.customBids.filter((b) => b.id !== id)], deletedIds: x.deletedIds.filter((d) => d !== id) })); };
+      },
+
+      /* ------------------------- 백업 · 합치기 · 초기화 ------------------------- */
+      exportState: () => JSON.stringify({ ...JSON.parse(serializeState(now.current)), exportedAt: new Date().toISOString(), exportedBy: now.current.me ?? undefined }, null, 2),
+      markBackup: () => pref({ lastBackupAt: new Date().toISOString() }),
       importState: (json) => {
-        try {
-          const s = JSON.parse(json);
-          if (!s || typeof s !== "object" || !Array.isArray(s.projects)) return false;
-          // 필수 형태만 검증 — 들여온 뒤에도 옛 필드는 같은 마이그레이션을 탄다
-          setThemeRaw(normalizeTheme(s.theme));
-          if (s.fontScale && s.fontScale in FONT_SCALES) setFontScale(s.fontScale);
-          if (s.role === "ceo" || s.role === "staff" || s.role === "customer") setRole(s.role);
-          setReducedMotion(!!s.reducedMotion);
-          setProjects(s.projects);
-          setInquiries(Array.isArray(s.inquiries) ? s.inquiries : []);
-          if (s.actionStates && typeof s.actionStates === "object") setActionStates(s.actionStates);
-          else if (Array.isArray(s.doneActions)) {
-            const m: Record<string, ActionRecord> = {};
-            const at = new Date().toISOString();
-            s.doneActions.forEach((id: string) => (m[id] = { state: "done", at }));
-            setActionStates(m);
-          } else setActionStates({});
-          if (typeof s.axOwner === "string" && s.axOwner.trim()) setAxOwner(s.axOwner);
-          if (s.deliveryStage === "DEMO" || s.deliveryStage === "PILOT" || s.deliveryStage === "PRODUCTION") setDeliveryStage(s.deliveryStage);
-          setBaselines(Array.isArray(s.baselines) ? s.baselines : []);
-          setBidStates(s.bidStates && typeof s.bidStates === "object" ? s.bidStates : {});
-          setReadAlerts(Array.isArray(s.readAlerts) ? s.readAlerts.filter((k: unknown) => typeof k === "string") : []);
-          setCustomBids(Array.isArray(s.customBids) ? s.customBids : []);
-          setBidChecks(s.bidChecks && typeof s.bidChecks === "object" ? s.bidChecks : {});
-          setCustomOrders(Array.isArray(s.customOrders) ? s.customOrders : []);
-          setOrderStates(s.orderStates && typeof s.orderStates === "object" ? s.orderStates : {});
-          if (Array.isArray(s.team) && s.team.some((x: unknown) => typeof x === "string" && x.trim())) setTeamRaw(s.team.filter((x: unknown) => typeof x === "string" && x.trim()));
-          setDataModeRaw(s.dataMode === "real" ? "real" : "demo");
-          setPilotStartedAt(typeof s.pilotStartedAt === "string" ? s.pilotStartedAt : null);
-          touch();
-          return true;
-        } catch {
-          return false;
+        const next = parseBackup(json);
+        if (!next) return false;
+        pushRecovery("백업 가져오기 전", serializeState(now.current));
+        // 이 기기를 누가 쓰는지, 언제 백업했는지는 파일이 아니라 이 기기의 사실이다
+        mut(() => ({ ...next, me: now.current.me, lastBackupAt: now.current.lastBackupAt }));
+        return true;
+      },
+      previewMerge: (json) => {
+        const theirs = parseBackup(json);
+        return theirs ? mergeStates(now.current, theirs).summary : null;
+      },
+      applyMerge: (json) => {
+        const theirs = parseBackup(json);
+        if (!theirs) return null;
+        const { state, summary } = mergeStates(now.current, theirs);
+        if (summary.any) {
+          pushRecovery("팀 데이터 합치기 전", serializeState(now.current));
+          mut(() => state);
+          track("ax_merge", { added: summary.added.length, updated: summary.updated.length });
         }
+        return summary;
       },
       resetDemo: () => {
-        setProjects(seedProjects);
-        setInquiries([]);
-        setActionStates({});
-        setThemeRaw("shine");
-        setFontScale("md");
-        setRole("ceo");
-        setReducedMotion(false);
-        setAxOwner("권유진");
-        setUpdatedAt(null);
-        setDeliveryStage("DEMO");
-        setBaselines([]);
-        setBidStates({});
-        setReadAlerts([]);
-        setCustomBids([]);
-        setBidChecks({});
-        setCustomOrders([]);
-        setOrderStates({});
-        setTeamRaw(DEFAULT_TEAM);
-        setDataModeRaw("demo");
-        setPilotStartedAt(null);
-        try {
-          localStorage.removeItem(LS_KEY);
-        } catch {}
+        pushRecovery("Demo Reset 전", serializeState(now.current));
+        setS(defaultState());
         track("demo_reset");
       },
       hydrated,
       isEmbedded,
-    }),
-    [theme, fontScale, role, reducedMotion, projects, visibleProjects, inquiries, actionStates, doneActions, axOwner, updatedAt, deliveryStage, baselines, bidStates, readAlerts, customBids, bidChecks, customOrders, orderStates, team, dataMode, pilotStartedAt, hydrated, isEmbedded],
-  );
+      saveError,
+      loadBroken,
+    };
+  }, [s, projects, archivedProjects, doneActions, hydrated, isEmbedded, saveError, loadBroken, pref, mut, mutProject]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

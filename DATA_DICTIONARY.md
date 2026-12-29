@@ -5,7 +5,7 @@
 | Entity | System of Record (Demo → Next) | 입력 주체 | 업데이트 | 민감도 | 보관 | AI |
 |---|---|---|---|---|---|---|
 | Inquiry 고객 문의 | localStorage `shine-ax-state-v1.inquiries` → Supabase `inquiries` | 고객(양식) | AX 담당자 axStatus | 높음 | 상담 종료 후 1년 | 집계만 |
-| Project 프로젝트 | localStorage `projects` → Supabase `projects` | AX 담당자(직접 등록·CSV 가져오기, v19) · 브릿지(문의·낙찰) | 단계 진행 · 원가 · 정보 수정 · 담당자 배정 | 보통 | 영구 | 가능 |
+| Project 프로젝트 | localStorage `projects` → Supabase `projects` | AX 담당자(직접 등록·CSV 가져오기, v19) · 브릿지(문의·낙찰) | 단계 이동 · 원가 · 정보 수정 · 담당자 배정 · 기록 · 보관 | 보통 (단, `contact`·`notes`는 **높음**) | 영구, 연락처는 요청 시 보관함에서 완전 삭제 | 연락처·메모 제외하고 가능 |
 | ProductionOrder 제작 발주 | `lib/data.ts` 시드 → Supabase `production_orders` | AX 담당자 | 상태 5종 | 보통 | 프로젝트와 동일 | 가능 |
 | Bid 입찰 | `lib/data.ts` 시드 + localStorage `customBids`(직접 등록) · `bidChecks`(서류 체크) · `bidStates`(상태·결과·이력) → Supabase `bids` + 나라장터(NEXT) | AX 담당자 | 등록 · 서류 체크 · 상태 · 결과 | 보통 | 영구 | 가능 (유사실적 건수 RULE) |
 | Action 추천 Action | localStorage `actionStates` → Supabase `actions` | 시스템(생성)·사람(상태) | todo→confirmed→doing→done / hold / skip(reason) | 낮음 | 영구 | 가능 |
@@ -14,8 +14,9 @@
 | Event 행동 이벤트 | localStorage `shine-ax-events-v1` (200) → GA4/PostHog/Supabase | 시스템 | 추가만 | 낮음 | 90일 | 집계만 |
 
 ## 저장 키 (브라우저)
-- `shine-ax-state-v1` — theme / fontScale / role / reducedMotion / projects / inquiries / actionStates / doneActions(호환) / axOwner / updatedAt / baselines / deliveryStage / bidStates / readAlerts / customBids / bidChecks / customOrders / orderStates / deadlineLog / **team · dataMode · pilotStartedAt (v19)** / schemaVersion(5)
-- `shine-ax-events-v1` — 행동 이벤트 링 버퍼
+- `shine-ax-state-v1` — theme / fontScale / role / reducedMotion / projects / inquiries / actionStates / doneActions(호환) / axOwner / updatedAt / baselines / deliveryStage / bidStates / readAlerts / customBids / bidChecks / customOrders / orderStates / deadlineLog / team · dataMode · pilotStartedAt (v19) / **actionLog · me · lastBackupAt · deletedIds (v20)** / schemaVersion(6)
+- `shine-ax-recovery-v1` — 되돌리기 사본(v20). 큰 변경 직전 상태와 읽지 못한 원문, 최근 3개 `{at, reason, raw}`
+- `shine-ax-events-v1` — 행동 이벤트 링 버퍼. 메모 본문·납기 사유·연락처는 넣지 않는다
 - `shine-recent-works` — 최근 본 포트폴리오 id
 - `shine-ax-tutorial-seen`, `shine-inquiry-draft` — 튜토리얼·문의 초안
 
@@ -26,12 +27,20 @@
 - schemaVersion 4 → 5 (v19): `team`(없으면 권유진·박실장·이팀장), `dataMode`(없으면 `demo`), `pilotStartedAt`(없으면 null). 기존 필드는 그대로.
 - `dataMode: "real"`은 시드를 **숨기기만** 한다. 시드 판별: 시드 프로젝트 id와 시드 입찰에서 전환된 `pb-b<n>`. 사람이 만든 id는 `pc-`(직접·CSV), `pi-`(문의), `pb-bc…`(직접 등록 입찰의 낙찰).
 
+- schemaVersion 5 → 6 (v20): 최상위 `actionLog`(처리할 때마다 한 줄) · `me`(이 기기를 쓰는 사람) · `lastBackupAt` · `deletedIds`. Project에 `updatedAt` · `contact` · `notes` · `changeLog` · `archived` · `closeout` · `stageLog[].by/back/reason`. 전부 선택 필드.
+- 읽기·쓰기·백업·가져오기·초기화는 모두 `lib/state.ts normalizeState`를 지난다. 필드를 더할 때 고칠 곳은 이 파일 하나다.
+- 옛 버전 탭이 저장한 값(schemaVersion이 낮음)은 그대로 받지 않고 합친다 — 새 필드가 지워지지 않게.
+- 손대지 않은 시연 시드의 납기는 열 때마다 오늘 기준으로 다시 계산한다.
+
+### 합치기 규칙 (`lib/merge.ts`)
+이력(단계·납기·메모·변경·처리)은 양쪽을 모두 남긴다. 값은 필드마다 이력에서 마지막에 고친 쪽을 쓴다(단계·납기·견적금액·원가·담당·리스크). 입찰 서류 체크는 시각이 없어 한 사람이라도 확인했으면 확인으로 본다. 완전히 지운 id는 되살아나지 않는다. 테마·역할·'지금 쓰는 사람'은 내 것을 유지한다. 같은 파일을 두 번 합쳐도 늘어나지 않는다.
+
 ## CSV 형식
 설정 > 데이터 > CSV 샘플 (`projects.csv`, `inquiries.csv`, `production.csv`) — 헤더가 곧 필드명.
 
 ### 프로젝트 CSV 가져오기 (v19, `lib/csv.ts`)
 - 위치: 프로젝트 관리 ⬆ CSV · 설정 > 데이터. 적용 전 미리보기, 같은 발주처+사업명은 건너뜀.
 - 파일: UTF-8(BOM 포함) 또는 한글 엑셀 기본 EUC-KR(자동 감지). 구분자: 쉼표 · 탭(엑셀 셀 복사) · 세미콜론(자동 감지).
-- 머리글(영문/한글): client·발주처·고객·기관 / name·사업명·프로젝트명·건명 / category·분야 / stage·단계 / deadline·납기·마감 / budget·견적금액·금액 / owner·담당자 / risk·리스크 / riskNote·메모·비고 / 원가 7항목(디자인비·자재비·외주제작비·직접제작비·운송비·설치비·기타). 필수는 발주처·사업명.
-- 값: 금액 `45,000,000` `4,500만` `1.2억` `1억 2천만` · 날짜 `2026-11-20` `2026.11.20` `2026. 11. 20.` `2026/11/20` `2026년 11월 20일` · 단계 8단계 이름 + `제작 중` `디자인단계` `시공→설치` `계약→승인` `준공→완료` `현장실사→현장·요구사항` · 리스크 `높음/보통/낮음` `상/중/하` `high/medium/low`.
+- 머리글(영문/한글): client·발주처·고객·기관 / name·사업명·프로젝트명·건명 / category·분야 / stage·단계 / deadline·납기·마감 / budget·견적금액·금액 / owner·담당자 / risk·리스크 / riskNote·메모·비고 / 발주처담당자·고객담당자(우리 담당자와 별개) / 연락처·전화 / 이메일 / 원가 7항목(디자인비·자재비·외주제작비·직접제작비·운송비·설치비·기타). 필수는 발주처·사업명.
+- 값: 금액 `45,000,000` `4,500만` `1.2억` `1억 2천만` · 날짜 `2026-11-20` `2026.11.20` `2026. 11. 20.` `2026/11/20` `2026년 11월 20일` 엑셀 일련번호 `46346` · 단계 8단계 이름 + `제작 중` `디자인단계` `시공→설치` `계약→승인` `준공→완료` `현장실사→현장·요구사항` · 리스크 `높음/보통/낮음` `상/중/하` `high/medium/low`.
 - 판정: 발주처·사업명 빈칸, 중복, 숫자가 아닌 금액·원가 → 건너뜀(✕). 모르는 단계 → 문의, 읽을 수 없는 날짜 → 미정, 팀에 없는 담당자, 원가는 있는데 견적금액 없음 → 경고(!)와 함께 가져옴.

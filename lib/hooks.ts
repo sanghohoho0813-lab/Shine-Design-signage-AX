@@ -8,6 +8,8 @@ import { useMemo } from "react";
 import { useApp } from "./store";
 import { resolveBids } from "./bids";
 import { resolveOrders } from "./production";
+import { buildTodo } from "./todo";
+import { localDate } from "./date";
 
 export function useBids() {
   const { customBids, bidChecks, bidStates, dataMode } = useApp();
@@ -15,8 +17,12 @@ export function useBids() {
 }
 
 export function useOrders() {
-  const { customOrders, orderStates, dataMode } = useApp();
-  return useMemo(() => resolveOrders(customOrders, orderStates, dataMode === "demo"), [customOrders, orderStates, dataMode]);
+  const { customOrders, orderStates, dataMode, archivedProjects } = useApp();
+  return useMemo(() => {
+    // 보관한 프로젝트의 발주는 함께 숨긴다 — 복원하면 다시 보인다 (v20)
+    const hidden = new Set(archivedProjects.map((p) => p.id));
+    return resolveOrders(customOrders, orderStates, dataMode === "demo").filter((o) => !hidden.has(o.projectId));
+  }, [customOrders, orderStates, dataMode, archivedProjects]);
 }
 
 /** 화면에 보이는 입찰의 상태 기록만 — 낙찰률 KPI가 숨긴 시드 결과를 세지 않게 */
@@ -26,8 +32,21 @@ export function useVisibleBidStates() {
   return useMemo(() => Object.fromEntries(Object.entries(bidStates).filter(([id]) => bids.some((b) => b.id === id))), [bids, bidStates]);
 }
 
-/** 오늘(로컬) YYYY-MM-DD */
-export function todayIso() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** 오늘(이 기기 시간대) YYYY-MM-DD */
+export const todayIso = () => localDate();
+
+/** 오늘 할 일 — 대시보드와 주간 점검이 같은 목록을 본다 (v20) */
+export function useTodo() {
+  const { projects, inquiries, team, dataMode, lastBackupAt, pilotStartedAt, role } = useApp();
+  const bids = useBids();
+  const orders = useOrders();
+  const today = localDate();
+  return useMemo(
+    () => {
+      const all = buildTodo({ projects, inquiries, bids, orders, team, today, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } });
+      // 견적·원가는 대표만 여는 화면이다 — 직원에게 열 수 없는 할 일을 주지 않는다
+      return role === "staff" ? all.filter((t) => t.href !== "/ax/quotes") : all;
+    },
+    [projects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role],
+  );
 }

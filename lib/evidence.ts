@@ -1,76 +1,62 @@
 /* ---------------------------------------------------------------------------
    Evidence Log — 사람이 무엇을 했는지가 시간순으로 남는다 (v3.0 §9).
    화면(증빙 페이지)과 내보내기(CSV)가 같은 함수를 쓴다.
+   v20: 원천은 lib/activity.ts 하나. 여기서는 증빙 유형만 붙인다.
+   메모 본문은 증빙·CSV에 싣지 않는다 — 통화 내용에 개인정보가 섞일 수 있다.
 --------------------------------------------------------------------------- */
-import type { ActionRecord, BaselineSnapshot, BidRecord, Inquiry } from "./store";
-import { ACTION_LABELS } from "./store";
+import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry } from "./state";
+import type { Project } from "./data";
+import type { ResolvedOrder } from "./production";
+import { actionActivity, baselineActivity, bidActivity, inquiryActivity, newestFirst, orderActivity, projectActivity, type ActivityKind } from "./activity";
 
 export type EvidenceType = "RESULT" | "ACTION" | "RISK" | "CUSTOMER" | "BASELINE" | "BID" | "SCHEDULE";
 export interface EvidenceItem {
   type: EvidenceType;
   at: string;
   note: string;
+  by?: string;
 }
 
 export const EVIDENCE_TYPES: EvidenceType[] = ["BASELINE", "ACTION", "RESULT", "CUSTOMER", "BID", "SCHEDULE", "RISK"];
 
+const TYPE_OF: Partial<Record<ActivityKind, EvidenceType>> = {
+  create: "ACTION", stage: "ACTION", back: "RISK", done: "RESULT", deadline: "SCHEDULE", note: "ACTION", change: "ACTION", archive: "RISK", closeout: "RESULT",
+};
+
 export function buildEvidence(input: {
-  actionStates: Record<string, ActionRecord>;
+  projects: Project[];
+  orders: ResolvedOrder[];
   inquiries: Inquiry[];
-  baselines: BaselineSnapshot[];
+  actionLog: ActionLogItem[];
+  actionStates: Record<string, ActionRecord>;
   bidStates: Record<string, BidRecord>;
-  bidName?: (id: string) => string;
-  /** v15 — 납기 변경 이력 · 발주 상태 이력 */
-  projects?: { client: string; deadlineLog?: { from: string; to: string; reason: string; at: string }[] }[];
-  orderStates?: Record<string, { log: { status: string; at: string }[] }>;
-  orderName?: (id: string) => string;
+  bidName: (id: string) => string;
+  baselines: BaselineSnapshot[];
 }): EvidenceItem[] {
   const out: EvidenceItem[] = [];
-  input.projects?.forEach((p) =>
-    p.deadlineLog?.forEach((l) => out.push({ type: "SCHEDULE", at: l.at, note: `${p.client} 납기 ${l.from} → ${l.to} · ${l.reason}` })),
-  );
-  Object.entries(input.orderStates ?? {}).forEach(([id, r]) =>
-    r.log.forEach((l) => out.push({ type: "ACTION", at: l.at, note: `발주 ${input.orderName ? input.orderName(id) : id} → ${l.status}` })),
-  );
-  Object.entries(input.actionStates).forEach(([id, r]) => {
-    if (r.state === "todo") return;
-    out.push({
-      type: r.state === "done" ? "RESULT" : r.state === "skip" || r.state === "hold" ? "RISK" : "ACTION",
-      at: r.at,
-      note: `${id.replace(/^engine-/, "엔진 ").replace(/^risk-/, "리스크 ").replace(/^mg-/, "Margin ").replace(/^qc-/, "검수 ").replace(/^inq-/, "문의 ").replace(/^bid-/, "입찰 ")} → ${ACTION_LABELS[r.state]}${r.reason ? ` (${r.reason})` : ""}`,
-    });
-  });
-  input.inquiries.forEach((q) =>
-    (q.statusLog ?? [{ status: q.axStatus, at: q.createdAt }]).forEach((l) =>
-      out.push({ type: "CUSTOMER", at: l.at, note: `문의 ${q.id.toUpperCase()} · ${q.clientType} · ${l.status}` }),
-    ),
-  );
-  input.baselines.forEach((b) =>
-    out.push({
-      type: "BASELINE",
-      at: b.at,
-      note: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).map(([k, v]) => `${k}=${v}`).join(", ")}`,
+  input.projects.forEach((p) =>
+    projectActivity(p).forEach((a) => {
+      const detail = a.kind === "note" ? "" : a.detail ? ` · ${a.detail}` : "";
+      out.push({ type: TYPE_OF[a.kind] ?? "ACTION", at: a.at, by: a.by, note: `${p.client} ${a.kind === "note" ? `${a.title} 기록` : a.title}${detail}` });
     }),
   );
-  Object.entries(input.bidStates).forEach(([id, b]) =>
-    b.log.forEach((l) =>
-      out.push({
-        type: "BID",
-        at: l.at,
-        note: `입찰 ${input.bidName ? input.bidName(id) : id} → ${l.status}${l.status === b.result && b.note ? ` (${b.note})` : ""}`,
-      }),
-    ),
+  orderActivity(input.orders).forEach((a) => out.push({ type: "ACTION", at: a.at, by: a.by, note: a.title }));
+  actionActivity(input.actionLog, input.actionStates).forEach((a) =>
+    out.push({ type: a.state === "done" ? "RESULT" : a.state === "skip" || a.state === "hold" ? "RISK" : "ACTION", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }),
   );
-  out.sort((a, b) => (a.at < b.at ? 1 : -1));
-  return out;
+  inquiryActivity(input.inquiries).forEach((a) => out.push({ type: "CUSTOMER", at: a.at, by: a.by, note: a.title }));
+  baselineActivity(input.baselines).forEach((a) => out.push({ type: "BASELINE", at: a.at, note: a.title }));
+  bidActivity(input.bidStates, input.bidName).forEach((a) => out.push({ type: "BID", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }));
+  return newestFirst(out);
 }
 
-const csvCell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+/** 엑셀이 수식으로 실행하지 않게(= + - @ 로 시작하는 값) 앞에 작은따옴표를 붙인다 */
+const csvCell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
 
 /** Evidence Log + KPI 현재값을 CSV 텍스트로. 엑셀에서 한글이 깨지지 않게 BOM을 붙인다 */
 export function evidenceCsv(items: EvidenceItem[], kpi: { name: string; value: string; stage: string }[]): string {
-  const lines = ["\ufefftype,at,note"];
-  items.forEach((e) => lines.push([e.type, e.at, e.note].map(csvCell).join(",")));
+  const lines = ["\ufefftype,at,note,by"];
+  items.forEach((e) => lines.push([e.type, e.at, e.note, e.by ?? ""].map(csvCell).join(",")));
   lines.push("");
   lines.push("kpi,value,stage");
   kpi.forEach((k) => lines.push([k.name, k.value, k.stage].map(csvCell).join(",")));

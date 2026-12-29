@@ -1,0 +1,142 @@
+/* ---------------------------------------------------------------------------
+   오늘 할 일 (v20에서 대시보드 밖으로 분리) — 데이터에서 규칙으로 뽑은 실행 목록.
+   대시보드·주간 점검이 같은 함수를 쓴다. 순수 함수, LLM 없음.
+--------------------------------------------------------------------------- */
+import { CLOSEOUT_DOCS, costTotal, type Project } from "./data";
+import type { ActionRecord, ActionState, Inquiry } from "./state";
+import type { ResolvedBid } from "./bids";
+import type { ResolvedOrder } from "./production";
+import { lastTouched } from "./merge";
+import { addDays, daysBetween, dayOf, isDate } from "./date";
+
+export interface TodoItem {
+  id: string;
+  label: string;
+  why: string;
+  href: string;
+  tone: string;
+}
+
+/** 이 일수 동안 아무 기록이 없으면 '멈춘 프로젝트' */
+export const STALE_DAYS = 7;
+/** 이 일수 동안 백업이 없으면 알린다 */
+export const BACKUP_DAYS = 7;
+
+export const openProject = (id: string) => `/ax/pipeline?open=${encodeURIComponent(id)}`;
+
+/** 처리 상태의 유효 기간. '완료'로 표시해도 조건이 그대로면 다음 날 다시 뜬다 —
+    예전에는 한 번 완료한 할 일이 몇 주 뒤 같은 문제가 생겨도 영원히 완료로 남았다 */
+const KEEP_DAYS: Partial<Record<ActionState, number>> = { done: 1, hold: 3, skip: 14 };
+export function effectiveState(rec: ActionRecord | undefined, today: string): { state: ActionState; reopened: boolean } {
+  if (!rec) return { state: "todo", reopened: false };
+  const keep = KEEP_DAYS[rec.state];
+  if (keep !== undefined && daysBetween(dayOf(rec.at), today) >= keep) return { state: "todo", reopened: true };
+  return { state: rec.state, reopened: false };
+}
+
+/** 며칠째 조용한지. 시각 기록이 하나도 없는 건(시연 시드)은 판단하지 않는다 */
+export function quietDays(p: Project, today: string): number | null {
+  const t = lastTouched(p);
+  return t ? daysBetween(dayOf(t), today) : null;
+}
+
+export function buildTodo(input: {
+  projects: Project[];
+  inquiries: Inquiry[];
+  bids: ResolvedBid[];
+  orders: ResolvedOrder[];
+  team: string[];
+  today: string;
+  /** 실데이터 모드 — 백업 알림은 잃으면 안 되는 데이터가 있을 때만 */
+  backup?: { real: boolean; lastBackupAt: string | null; since: string | null };
+}): TodoItem[] {
+  const { projects, inquiries, bids, orders, team, today } = input;
+  const out: TodoItem[] = [];
+  const active = projects.filter((p) => p.stage !== "완료");
+
+  active
+    .filter((p) => p.risk === "높음")
+    .forEach((p) => out.push({ id: "risk-" + p.id, label: `${p.client} 일정 확인`, why: p.riskNote ?? "리스크 높음", href: openProject(p.id), tone: "var(--ic-risk)" }));
+  orders
+    .filter((m) => m.status === "검수대기")
+    .forEach((m) => out.push({ id: "qc-" + m.id, label: `${m.partner} 검수 처리`, why: `${m.item} · 납기 ${m.due}`, href: "/ax/production", tone: "var(--ic-sales)" }));
+  inquiries
+    .filter((q) => q.axStatus === "접수")
+    .forEach((q) => out.push({ id: "inq-" + q.id, label: "신규 문의 응대", why: `${q.clientType} · ${q.projectType} · ${q.name}`, href: openProject("pi-" + q.id), tone: "var(--ic-overview)" }));
+  active
+    .filter((p) => p.costs && p.budget > 0 && costTotal(p.costs) > 0 && (p.budget - costTotal(p.costs)) / p.budget < 0.25)
+    .forEach((p) =>
+      out.push({
+        id: "mg-" + p.id,
+        label: `${p.client} 견적 재검토`,
+        why: `예상 Margin ${(((p.budget - costTotal(p.costs)) / p.budget) * 100).toFixed(1)}% — 목표 미달`,
+        href: "/ax/quotes",
+        tone: "var(--ic-sales)",
+      }),
+    );
+  // 입찰: 결과가 없는 건 중 마감이 가장 가까운 것 + 마감 D-7 이내 전부
+  [...bids]
+    .filter((b) => !b.record?.result)
+    .sort((a, b) => a.deadline.localeCompare(b.deadline))
+    .forEach((b, i) => {
+      const days = isDate(b.deadline) ? daysBetween(today, b.deadline) : 999;
+      if (i !== 0 && days > 7) return;
+      out.push({
+        id: "bid-" + b.id,
+        label: days < 0 ? `${b.institution} 입찰 결과 입력` : `${b.institution} 입찰 서류 점검`,
+        why: `마감 ${b.deadline}${days >= 0 ? ` (D-${days})` : " (마감 지남)"} · 준비도 ${b.readiness}%`,
+        href: "/ax/bids",
+        tone: "var(--ic-crm)",
+      });
+    });
+  // v15 — 지난 납기 · 원가 미입력 (Schedule Guard · Margin Guard 규칙)
+  active
+    .filter((p) => isDate(p.deadline) && p.deadline < today)
+    .forEach((p) => out.push({ id: "late-" + p.id, label: `${p.client} 납기 조정 또는 완료 처리`, why: `납기 ${p.deadline} 지남 · 현재 ${p.stage}`, href: openProject(p.id), tone: "var(--ic-risk)" }));
+  active
+    .filter((p) => !p.costs && p.stage !== "문의")
+    .forEach((p) => out.push({ id: "cost-" + p.id, label: `${p.client} 원가 입력`, why: `${p.stage} 단계인데 원가 7항목이 비어 있음 — Margin 계산 불가`, href: "/ax/quotes", tone: "var(--ic-sales)" }));
+  // v19 — 담당자 없는 진행 프로젝트 (문의·CSV로 들어온 건)
+  active
+    .filter((p) => p.owner === "미배정" || !team.includes(p.owner))
+    .forEach((p) =>
+      out.push({
+        id: "own-" + p.id,
+        label: `${p.client} 담당자 배정`,
+        why: p.owner === "미배정" ? `${p.stage} 단계 · 아직 맡은 사람이 없음` : `'${p.owner}' — 팀 목록에 없는 이름`,
+        href: openProject(p.id),
+        tone: "var(--ic-sales)",
+      }),
+    );
+  // v20 — 조용히 멈춘 프로젝트. 다른 이유로 이미 떠 있는 건은 한 번만 말한다
+  active.forEach((p) => {
+    const n = quietDays(p, today);
+    if (n === null || n < STALE_DAYS || out.some((t) => t.id === "late-" + p.id || t.id === "risk-" + p.id)) return;
+    out.push({ id: "stale-" + p.id, label: `${p.client} 진행 상황 확인`, why: `${n}일째 기록 없음 · ${p.stage} · ${p.owner}`, href: openProject(p.id), tone: "var(--ic-system)" });
+  });
+  // v20 — 완료했지만 증빙이 덜 모인 건 (완료 후 30일까지만 재촉한다)
+  projects
+    .filter((p) => p.stage === "완료")
+    .forEach((p) => {
+      const at = [...(p.stageLog ?? [])].reverse().find((l) => l.stage === "완료")?.at;
+      if (!at || daysBetween(dayOf(at), today) > 30) return;
+      const left = CLOSEOUT_DOCS.filter((d) => !p.closeout?.[d]);
+      if (left.length) out.push({ id: "doc-" + p.id, label: `${p.client} 완료 증빙 챙기기`, why: `남은 증빙: ${left.join(" · ")}`, href: "/ax/evidence#closeout", tone: "var(--ic-evidence)" });
+    });
+  // v20 — 백업. 브라우저 저장이라 지워지면 끝이다
+  const b = input.backup;
+  if (b?.real && projects.length > 0) {
+    const base = b.lastBackupAt ?? b.since;
+    const n = base ? daysBetween(dayOf(base), today) : BACKUP_DAYS;
+    if (n >= BACKUP_DAYS)
+      out.push({
+        // 날짜를 넣어 매주 새 할 일이 되게 한다
+        id: "backup-" + (base ? addDays(dayOf(base), BACKUP_DAYS) : today),
+        label: "데이터 백업 내려받기",
+        why: b.lastBackupAt ? `마지막 백업 ${n}일 전 — 이 데이터는 이 브라우저에만 있습니다` : "아직 백업한 적이 없습니다 — 이 데이터는 이 브라우저에만 있습니다",
+        href: "/ax/settings#backup",
+        tone: "var(--ic-system)",
+      });
+  }
+  return out;
+}

@@ -1,27 +1,9 @@
 /* CSV 가져오기 단위 테스트 (v19) — 브라우저 없이 lib/csv.ts만 빠르게 확인한다.
    실행: npm run qa:unit
-   TypeScript 컴파일러로 lib/data.ts · lib/csv.ts를 qa/.tmp에 옮겨 적은 뒤 불러온다(빌드 도구 추가 없음). */
-import ts from "typescript";
-import { readFileSync, writeFileSync, mkdirSync } from "fs";
-import { fileURLToPath } from "url";
-import { dirname, join } from "path";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const out = join(here, ".tmp", "unit");
-mkdirSync(out, { recursive: true });
-for (const f of ["data", "csv"]) {
-  const src = readFileSync(join(here, "..", "lib", `${f}.ts`), "utf8");
-  const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  writeFileSync(join(out, `${f}.mjs`), js.replace(/from "\.\/data"/g, 'from "./data.mjs"'));
-}
-const { parseCsv, detectDelimiter, decodeCsvBytes, parseAmount, normalizeDate, normalizeStage, mapProjectRows } = await import(join(out, "csv.mjs"));
-
-const results = [];
-let fails = 0;
-const ok = (name, cond, detail = "") => {
-  results.push(`${cond ? "PASS" : "FAIL"} — ${name}${detail ? ` (${detail})` : ""}`);
-  if (!cond) fails++;
-};
+   자세히 보려면 VERBOSE=1. */
+import { loadLib, suite } from "./ts-load.mjs";
+const { parseCsv, detectDelimiter, decodeCsvBytes, parseAmount, normalizeDate, normalizeStage, mapProjectRows, amountHint } = await loadLib("csv", "amount");
+const { ok, finish } = suite();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 // 구분자 · 따옴표 · 줄바꿈
@@ -73,6 +55,13 @@ const m5 = mapProjectRows(parseCsv("발주처,사업명,디자인비\nA,B,500만
 ok("rows: costs without budget warn about Margin", m5.rows[0].status === "warn" && m5.rows[0].project.costs.design === 5000000);
 ok("rows: empty input reports missing header", eq(mapProjectRows([], { team, existing: [] }).missingRequired, ["client", "name"]));
 
-console.log(results.join("\n"));
-console.log(`\n${results.length - fails}/${results.length} PASS${fails ? " — FAILURES ABOVE" : ""}`);
-process.exit(fails ? 1 : 0);
+// v20 — 엑셀 일련번호 날짜 · 발주처 연락처 · 입력 폼과 같은 금액 규칙
+ok("date: Excel serial 46346 → 2026-11-20", normalizeDate("46346") === "2026-11-20", String(normalizeDate("46346")));
+ok("date: serial with time part", normalizeDate("46346.75") === "2026-11-20");
+ok("date: 5-digit number outside 2000~2099 rejected", normalizeDate("12345") === null && normalizeDate("99999") === null);
+const m6 = mapProjectRows(parseCsv("발주처,사업명,담당자,발주처담당자,연락처,이메일\nA,B,박실장,김주무관,031-123-4567,kim@a.go.kr\nC,D,이팀장,,,"), { team, existing: [] });
+ok("rows: client contact kept apart from our owner", m6.rows[0].project.owner === "박실장" && m6.rows[0].project.contact.name === "김주무관" && m6.rows[0].project.contact.phone === "031-123-4567" && m6.rows[0].status === "ok");
+ok("rows: no contact → no empty object", !("contact" in m6.rows[1].project));
+ok("amount hint: shows won only for 만/억, warns on garbage", amountHint("1.2억").text === "= 120,000,000원" && amountHint("45,000,000") === null && amountHint("어쩌구").bad === true && amountHint("") === null);
+
+finish();

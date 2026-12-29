@@ -4,14 +4,14 @@ import { useState } from "react";
 import { STAGES, PROJECT_CATEGORIES, type Project, type Stage, type Risk } from "@/lib/data";
 import { useApp, type NewProject } from "@/lib/store";
 import { toast } from "@/components/Toast";
+import { isDate } from "@/lib/date";
+import { amountHint, parseAmount } from "@/lib/amount";
 
 /* ---------------------------------------------------------------------------
    프로젝트 등록 · 정보 수정 (v19) — PILOT 첫 관문 "실제 프로젝트 5건 입력"을 위한 폼.
    폰에서는 한 열, 넓은 화면에서는 두 열. 필수는 발주처·사업명 둘뿐이고 나머지는
    나중에 채워도 된다(견적금액·원가는 견적·원가 관리에서).
 --------------------------------------------------------------------------- */
-
-const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 
 export function ProjectForm({
   project,
@@ -23,7 +23,7 @@ export function ProjectForm({
   onDone: () => void;
   onCreated?: (p: Project) => void;
 }) {
-  const { addProject, updateProject, team } = useApp();
+  const { addProject, updateProject, team, me, role } = useApp();
   const editing = !!project;
   const [f, setF] = useState({
     client: project?.client ?? "",
@@ -31,11 +31,16 @@ export function ProjectForm({
     category: project?.category ?? "",
     stage: (project?.stage ?? "문의") as Stage,
     deadline: project && isDate(project.deadline) ? project.deadline : "",
-    budget: project?.budget ? String(project.budget) : "",
-    owner: project?.owner ?? (team[0] ?? "미배정"),
+    budget: project?.budget ? project.budget.toLocaleString("ko-KR") : "",
+    // 등록하는 사람이 맡는 경우가 가장 많다 — 모르면 팀 첫 사람
+    owner: project?.owner ?? (me && team.includes(me) ? me : (team[0] ?? "미배정")),
     risk: (project?.risk ?? "낮음") as Risk,
     riskNote: project?.riskNote ?? "",
+    contactName: project?.contact?.name ?? "",
+    contactPhone: project?.contact?.phone ?? "",
+    contactEmail: project?.contact?.email ?? "",
   });
+  const hint = amountHint(f.budget);
   const [tried, setTried] = useState(false);
   const owners = Array.from(new Set([...team, ...(project && !team.includes(project.owner) ? [project.owner] : []), "미배정"]));
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -48,7 +53,13 @@ export function ProjectForm({
       toast("발주처와 사업명을 입력하세요", "info");
       return;
     }
-    const budget = Math.max(0, Number(f.budget.replace(/[^\d]/g, "")) || 0);
+    const budget = parseAmount(f.budget);
+    if (Number.isNaN(budget)) {
+      toast("견적금액을 읽지 못했습니다 — 예: 45,000,000 또는 4,500만", "info");
+      return;
+    }
+    const c = { name: f.contactName.trim() || undefined, phone: f.contactPhone.trim() || undefined, email: f.contactEmail.trim() || undefined };
+    const contact = c.name || c.phone || c.email ? c : undefined;
     if (editing && project) {
       updateProject(project.id, {
         client: f.client.trim(),
@@ -58,6 +69,7 @@ export function ProjectForm({
         risk: f.risk,
         riskNote: f.riskNote.trim() || undefined,
         budget,
+        contact,
       });
       toast("프로젝트 정보를 저장했습니다");
       onDone();
@@ -73,6 +85,7 @@ export function ProjectForm({
       owner: f.owner,
       risk: f.risk,
       riskNote: f.riskNote.trim() || undefined,
+      ...(contact ? { contact } : {}),
     };
     const created = addProject(np);
     toast(`${np.client} 프로젝트를 등록했습니다`);
@@ -86,7 +99,7 @@ export function ProjectForm({
     <form onSubmit={submit} aria-label={editing ? "프로젝트 정보 수정" : "새 프로젝트 등록"} className="space-y-3" noValidate>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-semibold text-ink-2">
-          발주처 <span className="text-[var(--ic-risk)]">*</span>
+          발주처 <span className="text-[var(--ink-risk)]">*</span>
           <input
             value={f.client}
             onChange={(e) => set("client", e.target.value)}
@@ -99,7 +112,7 @@ export function ProjectForm({
           />
         </label>
         <label className="text-xs font-semibold text-ink-2">
-          사업명 <span className="text-[var(--ic-risk)]">*</span>
+          사업명 <span className="text-[var(--ink-risk)]">*</span>
           <input
             value={f.name}
             onChange={(e) => set("name", e.target.value)}
@@ -137,10 +150,13 @@ export function ProjectForm({
             </label>
           </>
         )}
-        <label className="text-xs font-semibold text-ink-2">
-          견적금액 (원) <span className="font-normal text-muted">(선택)</span>
-          <input value={f.budget} onChange={(e) => set("budget", e.target.value)} inputMode="numeric" pattern="[0-9,]*" className="input mt-1 tabular-nums" aria-label="견적금액" placeholder="0" />
-        </label>
+        {role !== "staff" && (
+          <label className="text-xs font-semibold text-ink-2">
+            견적금액 (원) <span className="font-normal text-muted">(선택)</span>
+            <input value={f.budget} onChange={(e) => set("budget", e.target.value)} inputMode="text" className={`input mt-1 tabular-nums ${hint?.bad ? "border-[var(--ic-risk)]" : ""}`} aria-label="견적금액" aria-invalid={!!hint?.bad} placeholder="예: 45,000,000 또는 4,500만" />
+            {hint && <span className={`mt-1 block font-normal ${hint.bad ? "text-[var(--ink-risk)]" : "text-muted"}`} data-testid="budget-hint">{hint.text}</span>}
+          </label>
+        )}
         <fieldset className="text-xs font-semibold text-ink-2">
           <legend>리스크</legend>
           <div className="mt-1 flex gap-1.5" role="radiogroup" aria-label="리스크">
@@ -165,8 +181,25 @@ export function ProjectForm({
           <input value={f.riskNote} onChange={(e) => set("riskNote", e.target.value)} className="input mt-1" aria-label="리스크 메모" placeholder="예: 발주처 CI 승인 지연" />
         </label>
       )}
+      <details className="rounded-xl border border-line px-3.5 py-2.5" open={!!(f.contactName || f.contactPhone || f.contactEmail) || undefined}>
+        <summary className="tap cursor-pointer text-xs font-semibold text-ink-2">발주처 담당자 연락처 <span className="font-normal text-muted">(선택 — 넣어 두면 폰에서 바로 전화)</span></summary>
+        <div className="mt-2 grid gap-3 pb-1 sm:grid-cols-2">
+          <label className="text-xs font-semibold text-ink-2">
+            이름 · 직함
+            <input value={f.contactName} onChange={(e) => set("contactName", e.target.value)} className="input mt-1" aria-label="발주처 담당자 이름" placeholder="예: 김주무관" enterKeyHint="next" />
+          </label>
+          <label className="text-xs font-semibold text-ink-2">
+            전화
+            <input type="tel" value={f.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} className="input mt-1 tabular-nums" aria-label="발주처 담당자 전화" placeholder="031-000-0000" enterKeyHint="next" />
+          </label>
+          <label className="text-xs font-semibold text-ink-2 sm:col-span-2">
+            이메일
+            <input type="email" value={f.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} className="input mt-1" aria-label="발주처 담당자 이메일" placeholder="name@example.go.kr" enterKeyHint="done" />
+          </label>
+        </div>
+      </details>
       {editing && (
-        <p className="text-[0.6875rem] text-muted">단계는 '다음 단계로 이동', 납기는 '납기 변경(사유)', 원가는 견적·원가 관리에서 바꿉니다 — 각자 이력이 남습니다.</p>
+        <p className="text-[0.6875rem] text-muted">단계는 '단계', 납기는 '납기', 원가는 견적·원가 관리에서 바꿉니다. 금액·담당·리스크 변경은 진행 기록에 남습니다.</p>
       )}
       <div className="flex justify-end gap-2 pt-1">
         <button type="button" onClick={onDone} className="tap btn btn-ghost btn-sm">취소</button>

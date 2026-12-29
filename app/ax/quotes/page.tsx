@@ -7,6 +7,8 @@ import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { toast } from "@/components/Toast";
 import { EmptyState } from "@/components/ax/EmptyState";
+import { parseAmount } from "@/lib/amount";
+import { ink } from "@/components/ax/stage";
 
 /* 원가 카테고리 팔레트 — dataviz 검증 통과(고정 순서, 순환 금지) */
 const COST_ITEMS: { key: keyof NonNullable<Project["costs"]>; label: string; color: string }[] = [
@@ -45,7 +47,10 @@ function CostEditor({ project, onDone }: { project: Project; onDone: () => void 
   const [c, setC] = useState<Record<keyof CostBreakdown, string>>(
     Object.fromEntries(COST_ITEMS.map((i) => [i.key, init[i.key] ? String(init[i.key]) : ""])) as Record<keyof CostBreakdown, string>,
   );
-  const num = (v: string) => Math.max(0, Math.round(Number(v.replace(/[^\d]/g, "")) || 0));
+  // '1.2억'·'350만'도 읽는다. 못 읽는 값은 0으로 바꾸지 않고 저장을 막는다 (v20)
+  const num = (v: string) => { const n = parseAmount(v); return Number.isNaN(n) ? 0 : n; };
+  const badKeys = COST_ITEMS.filter((i) => Number.isNaN(parseAmount(c[i.key]))).map((i) => i.label);
+  if (Number.isNaN(parseAmount(budget))) badKeys.unshift("견적금액");
   const total = COST_ITEMS.reduce((s, i) => s + num(c[i.key]), 0);
   const b = num(budget);
   const m = b > 0 && total > 0 ? ((b - total) / b) * 100 : null;
@@ -55,6 +60,7 @@ function CostEditor({ project, onDone }: { project: Project; onDone: () => void 
       aria-label={`${project.client} 원가 입력`}
       onSubmit={(e) => {
         e.preventDefault();
+        if (badKeys.length) { toast(`금액을 읽지 못했습니다: ${badKeys.join(", ")} — 예: 3,500,000 또는 350만`, "info"); return; }
         if (b <= 0) { toast("견적금액을 입력하세요", "info"); return; }
         const costs = Object.fromEntries(COST_ITEMS.map((i) => [i.key, num(c[i.key])])) as unknown as CostBreakdown;
         updateProject(project.id, { budget: b, costs });
@@ -65,19 +71,20 @@ function CostEditor({ project, onDone }: { project: Project; onDone: () => void 
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
         <label className="text-xs text-ink-2 sm:col-span-2 lg:col-span-4">
           견적금액 (원)
-          <input inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value)} className="input mt-1 w-full tabular-nums" aria-label="견적금액" placeholder="예: 25000000" />
+          <input inputMode="text" value={budget} onChange={(e) => setBudget(e.target.value)} className="input mt-1 w-full tabular-nums" aria-label="견적금액" placeholder="예: 25000000" />
         </label>
         {COST_ITEMS.map((i) => (
           <label key={i.key} className="text-xs text-ink-2">
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-[2px]" style={{ background: i.color }} aria-hidden />{i.label}</span>
-            <input inputMode="numeric" value={c[i.key]} onChange={(e) => setC({ ...c, [i.key]: e.target.value })} className="input mt-1 w-full tabular-nums" aria-label={i.label} placeholder="0" />
+            <input inputMode="text" value={c[i.key]} onChange={(e) => setC({ ...c, [i.key]: e.target.value })} className="input mt-1 w-full tabular-nums" aria-label={i.label} placeholder="0" />
           </label>
         ))}
       </div>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="text-ink-2">
+          {badKeys.length > 0 && <b className="mr-2 text-[var(--ink-risk)]">읽지 못한 금액: {badKeys.join(", ")}</b>}
           원가 합계 <b className="tabular-nums text-ink">{total.toLocaleString()}원</b>
-          {m !== null && <> · 예상 Margin <b className="tabular-nums" style={{ color: marginColor(m) }}>{m.toFixed(1)}%</b></>}
+          {m !== null && <> · 예상 Margin <b className="tabular-nums" style={{ color: ink(marginColor(m)) }}>{m.toFixed(1)}%</b></>}
         </span>
         <span className="flex gap-2">
           <button type="button" onClick={onDone} className="tap btn btn-ghost btn-sm">취소</button>
@@ -176,7 +183,7 @@ export default function QuotesPage() {
                   </div>
                   <span
                     className="rounded-full px-3 py-1.5 text-sm font-black tabular-nums"
-                    style={{ color: marginColor(m), background: `color-mix(in srgb, ${marginColor(m)} 12%, transparent)` }}
+                    style={{ color: ink(marginColor(m)), background: `color-mix(in srgb, ${marginColor(m)} 12%, transparent)` }}
                   >
                     {m.toFixed(1)}%
                   </span>
@@ -247,7 +254,7 @@ export default function QuotesPage() {
                           className="rounded-lg p-3 text-sm leading-relaxed text-ink-2"
                           style={{ background: `color-mix(in srgb, ${ins.level === "risk" ? "var(--ic-risk)" : ins.level === "warn" ? "var(--ic-sales)" : "var(--ic-evidence)"} 8%, transparent)` }}
                         >
-                          <b style={{ color: ins.level === "risk" ? "var(--ic-risk)" : ins.level === "warn" ? "var(--ic-sales)" : "var(--ic-evidence)" }}>
+                          <b style={{ color: ins.level === "risk" ? "var(--ink-risk)" : ins.level === "warn" ? "var(--ink-sales)" : "var(--ink-evidence)" }}>
                             {ins.level === "risk" ? "● 위험" : ins.level === "warn" ? "● 주의" : "● 양호"}
                           </b>{" "}
                           {ins.text}

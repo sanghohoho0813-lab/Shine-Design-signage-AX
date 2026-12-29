@@ -38,7 +38,7 @@ export function InstallCard() {
           </p>
         </div>
         {standalone ? (
-          <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2.5 py-1 text-[0.6875rem] font-bold text-[var(--ic-evidence)]">설치됨</span>
+          <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2.5 py-1 text-[0.6875rem] font-bold text-[var(--ink-evidence)]">설치됨</span>
         ) : bip ? (
           <button
             onClick={async () => { await bip.prompt(); const r = await bip.userChoice; if (r.outcome !== "accepted") toast("설치를 취소했습니다", "info"); }}

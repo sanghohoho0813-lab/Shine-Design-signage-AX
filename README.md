@@ -53,9 +53,11 @@ Vercel에 바로 배포 가능(빌드 설정 기본값).
 ## 테스트
 ```bash
 npm run build && npm run start -- -p 3100   # 또는 QA_BASE=http://localhost:3000
-npm run qa                                   # 헤드리스 인수 테스트 (qa/qa.mjs, playwright-core)
+npm run qa                                   # 헤드리스 인수 테스트 — 블록별로 동시에 (qa/run.mjs → qa/qa.mjs)
+npm run qa -- v20-safety v20-undo            # 고른 블록만 (블록 이름은 틀리면 목록을 보여준다)
+npm run qa:serial                            # 한 줄로
 npm run qa:full                              # 빌드 → 서버 → QA → 종료
-npm run qa:unit                              # CSV 가져오기 단위 테스트 (서버·브라우저 불필요)
+npm run qa:unit                              # CSV · 저장 형식 · 합치기 · 할 일 규칙 단위 테스트 (서버·브라우저 불필요)
 ```
 브라우저는 `PLAYWRIGHT_BROWSERS_PATH` 아래 chromium을 자동으로 찾고, `PW_CHROME=/path/to/chrome`으로 지정할 수도 있습니다.
 시드 데이터는 오늘 기준 상대 날짜이고, 테스트는 시계를 2026-09-15로 맞춰 돌립니다.

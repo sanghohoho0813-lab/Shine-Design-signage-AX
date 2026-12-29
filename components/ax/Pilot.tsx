@@ -7,6 +7,8 @@ import { STAGES, isSeedProjectId } from "@/lib/data";
 import { Overlay } from "@/components/Overlay";
 import { toast } from "@/components/Toast";
 import { useRouter } from "next/navigation";
+import { useBackup } from "./SaveGuard";
+import { dayOf, daysBetween, localDate } from "@/lib/date";
 
 /* ---------------------------------------------------------------------------
    PILOT 착수 (v19) — PROJECT_SPEC의 전환 조건
@@ -69,7 +71,8 @@ export function TeamEditor() {
   );
 }
 
-const dayDiff = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+/** 시작한 날부터 며칠째 — 시각이 아니라 날짜로 센다(저녁에 시작해도 다음 날이면 1일) */
+const dayDiff = (iso: string) => daysBetween(dayOf(iso), localDate());
 
 export function usePilotGates() {
   const { projects, dataMode, deliveryStage, baselines, pilotStartedAt, team } = useApp();
@@ -93,6 +96,7 @@ export function usePilotGates() {
 
 export function PilotReadiness({ compact = false }: { compact?: boolean }) {
   const { gates, done, total } = usePilotGates();
+  const next = gates.find((g) => !g.done);
   const [open, setOpen] = useState(!compact);
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5" data-testid="pilot-readiness">
@@ -109,7 +113,13 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="PILOT 준비도">
         <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${(done / total) * 100}%` }} />
       </div>
-      <p className="mt-2 text-xs text-muted">PROJECT_SPEC의 전환 조건을 데이터로 계산합니다. 숫자를 지어내지 않습니다.</p>
+      {next ? (
+        <p className="mt-2 text-sm text-ink-2" data-testid="pilot-next">
+          다음 할 일: <Link href={next.href} className="tap tap-pad font-semibold text-ink underline-offset-2 hover:underline">{next.label}</Link> <span className="text-xs text-muted">({next.detail})</span>
+        </p>
+      ) : (
+        <p className="mt-2 text-sm font-semibold text-[var(--ink-evidence)]">PILOT 조건을 모두 채웠습니다. 증빙·리포트에서 Baseline 대비 변화를 확인하세요.</p>
+      )}
       {open && (
         <ul className="mt-3 divide-y divide-line">
           {gates.map((g) => (
@@ -150,20 +160,15 @@ export function PilotWizard({ onClose }: { onClose: () => void }) {
   const [clear, setClear] = useState(false);
   const STEPS = ["백업", "시연 데이터", "팀", "시작"];
 
+  const download = useBackup();
   const backup = () => {
-    const blob = new Blob([app.exportState()], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shine-ax-before-pilot-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    download("shine-ax-before-pilot");
     setBackedUp(true);
     toast("지금 상태를 JSON으로 내려받았습니다");
   };
 
   const start = () => {
-    if (clear && !window.confirm("시연 중 입력한 프로젝트·문의·입찰·발주·Action 기록을 지웁니다. 되돌릴 수 없습니다(백업 파일로만 복구). 계속할까요?")) return;
+    if (clear && !window.confirm("시연 중 입력한 프로젝트·문의·입찰·발주·Action 기록을 지웁니다. 직전 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
     app.startPilot({ clearDemoRecords: clear });
     toast("PILOT을 시작했습니다 — 실제 프로젝트부터 입력하세요");
     onClose();
@@ -173,7 +178,7 @@ export function PilotWizard({ onClose }: { onClose: () => void }) {
   return (
     <Overlay onClose={onClose} align="right" labelledBy="pilot-title">
       <div className="anim-drawer-r flex h-dvh w-[min(94vw,480px)] flex-col overflow-y-auto bg-surface shadow-2xl" data-testid="pilot-wizard">
-        <div className="border-b border-line p-5">
+        <div className="sheet-head border-b border-line p-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-[0.6875rem] font-bold text-accent">STEP {step + 1} / {STEPS.length}</p>
@@ -197,7 +202,7 @@ export function PilotWizard({ onClose }: { onClose: () => void }) {
             <>
               <p className="text-sm text-ink-2">시작 전에 지금 브라우저에 있는 데이터를 파일로 받아 두세요. 나중에 설정 &gt; 데이터 &gt; 가져오기로 그대로 되돌릴 수 있습니다.</p>
               <button onClick={backup} className="tap btn btn-primary btn-sm">⬇ 지금 상태 백업 (JSON)</button>
-              {backedUp && <p className="text-xs font-semibold text-[var(--ic-evidence)]">✓ 백업 파일을 내려받았습니다</p>}
+              {backedUp && <p className="text-xs font-semibold text-[var(--ink-evidence)]">✓ 백업 파일을 내려받았습니다</p>}
               <p className="text-[0.6875rem] text-muted">권장 단계입니다. 건너뛰어도 시작할 수 있습니다.</p>
             </>
           )}
@@ -206,11 +211,11 @@ export function PilotWizard({ onClose }: { onClose: () => void }) {
               <p className="text-sm text-ink-2">PILOT 화면에는 시연용 시드(프로젝트 9건·발주 6건·입찰 4건)가 보이지 않게 합니다. 시드는 지우지 않으므로 설정에서 언제든 다시 볼 수 있습니다.</p>
               <div className="space-y-2" role="radiogroup" aria-label="시연 데이터 정리 방식">
                 <button type="button" role="radio" aria-checked={!clear} onClick={() => setClear(false)} className={`tap block w-full rounded-xl border-2 p-3 text-left ${!clear ? "border-accent bg-accent/5" : "border-line"}`}>
-                  <span className="block text-sm font-bold text-ink">시드만 숨기기 <span className="text-xs font-semibold text-[var(--ic-evidence)]">권장 · 되돌릴 수 있음</span></span>
+                  <span className="block text-sm font-bold text-ink">시드만 숨기기 <span className="text-xs font-semibold text-[var(--ink-evidence)]">권장 · 되돌릴 수 있음</span></span>
                   <span className="mt-0.5 block text-xs text-muted">시연 중 직접 넣은 문의·입찰·발주·프로젝트는 그대로 둡니다.</span>
                 </button>
                 <button type="button" role="radio" aria-checked={clear} onClick={() => setClear(true)} className={`tap block w-full rounded-xl border-2 p-3 text-left ${clear ? "border-[var(--ic-risk)] bg-[var(--ic-risk)]/5" : "border-line"}`}>
-                  <span className="block text-sm font-bold text-ink">시드 숨기기 + 시연 기록 지우기 <span className="text-xs font-semibold text-[var(--ic-risk)]">되돌릴 수 없음</span></span>
+                  <span className="block text-sm font-bold text-ink">시드 숨기기 + 시연 기록 지우기 <span className="text-xs font-semibold text-[var(--ink-risk)]">지웁니다</span></span>
                   <span className="mt-0.5 block text-xs text-muted">시연 중 넣은 프로젝트·문의·입찰·발주·Action·스냅샷 기록을 비우고 깨끗하게 시작합니다. 팀·테마·AX Owner는 남습니다.</span>
                 </button>
               </div>

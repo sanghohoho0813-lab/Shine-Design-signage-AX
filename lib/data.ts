@@ -83,11 +83,44 @@ export interface Project {
   isBid?: boolean;
   fromInquiry?: boolean;
   costs?: CostBreakdown;
-  /** 단계 진입 시각 — 문의→견적 소요일 같은 KPI의 측정 근거. 시드에는 없고 운영 중 쌓인다 */
-  stageLog?: { stage: Stage; at: string }[];
+  /** 단계 진입 시각 — 문의→견적 소요일 같은 KPI의 측정 근거. 시드에는 없고 운영 중 쌓인다.
+      back이면 되돌린 기록(사유 있음, v20). by는 그때 이 기기를 쓰던 사람 */
+  stageLog?: { stage: Stage; at: string; by?: string; back?: boolean; reason?: string }[];
   /** 납기 변경 이력 — 왜 밀렸는지가 남아야 다음 견적의 일정 근거가 된다 (v15) */
-  deadlineLog?: { from: string; to: string; reason: string; at: string }[];
+  deadlineLog?: { from: string; to: string; reason: string; at: string; by?: string }[];
+  /* ---- v20 ---- */
+  /** 마지막으로 이 프로젝트를 바꾼 시각 — 여러 기기의 데이터를 합칠 때 새 쪽을 고르는 기준 */
+  updatedAt?: string;
+  /** 발주처 쪽 담당자 — 폰에서 바로 전화. 개인정보라 민감도 높음 */
+  contact?: { name?: string; phone?: string; email?: string };
+  /** 통화·현장·회의에서 있었던 일. 카톡과 기억에만 있던 것 */
+  notes?: ProjectNote[];
+  /** 금액·원가·담당·리스크가 언제 누구에 의해 바뀌었는지 */
+  changeLog?: ProjectChange[];
+  /** 보관(삭제 대신). 목록·KPI에서 빠지고 보관함에서 되돌릴 수 있다 */
+  archived?: { at: string; reason: string; by?: string };
+  /** 완료 증빙 — 사람이 실제로 확인한 서류만. 문서 이름 → 확인 시각 */
+  closeout?: Record<string, string>;
 }
+
+export type NoteKind = "메모" | "통화" | "현장" | "회의";
+export const NOTE_KINDS: NoteKind[] = ["메모", "통화", "현장", "회의"];
+export interface ProjectNote {
+  id: string;
+  at: string;
+  kind: NoteKind;
+  text: string;
+  by?: string;
+}
+export interface ProjectChange {
+  at: string;
+  field: string;
+  from: string;
+  to: string;
+  by?: string;
+}
+/** 완료 후 챙겨야 하는 증빙 4종 — 다음 입찰의 유사실적 근거 */
+export const CLOSEOUT_DOCS = ["납품 확인서", "준공 사진", "검수 리포트", "유사실적 카드"] as const;
 
 export interface CostBreakdown {
   design: number;
@@ -212,6 +245,7 @@ export const seedProjects: Project[] = [
     owner: "권유진",
     risk: "낮음",
     costs: { design: 3200000, material: 3700000, oem: 3800000, direct: 800000, transport: 400000, install: 1500000, etc: 200000 },
+    closeout: { "납품 확인서": rel("2026-08-14"), "준공 사진": rel("2026-08-14"), "검수 리포트": rel("2026-08-17") },
   },
 ];
 

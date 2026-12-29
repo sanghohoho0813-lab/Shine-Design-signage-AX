@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES, fmtKRWshort, costTotal, IMG } from "@/lib/data";
 import { partnerSummary } from "@/lib/production";
-import { useBids, useOrders, todayIso as todayLocal } from "@/lib/hooks";
+import { useBids, useOrders, useTodo, todayIso as todayLocal } from "@/lib/hooks";
+import { effectiveState, openProject } from "@/lib/todo";
+import { addDays, isDate } from "@/lib/date";
 import { PilotReadiness, usePilotGates } from "@/components/ax/Pilot";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { ActionStateControl } from "@/components/ax/ActionState";
@@ -16,6 +18,7 @@ export default function AxDashboard() {
   const seedBids = useBids();
   const seedProduction = useOrders();
   const pilot = usePilotGates();
+  const todo = useTodo();
   const todayIso = todayLocal();
   if (!hydrated) return <AxSkeleton variant="dashboard" />;
   /* 실데이터 모드에서는 지난 추이가 없다 — 시연용 8주 스파크라인을 그리지 않는다(지어낸 추이 금지) */
@@ -32,15 +35,18 @@ export default function AxDashboard() {
   const cost = costed.reduce((s, p) => s + costTotal(p.costs), 0);
   const margin: number | null = costedRevenue ? ((costedRevenue - cost) / costedRevenue) * 100 : null;
   const costBasis = `원가 입력 ${costed.length}/${active.length}건 기준`;
-  const risky = projects.filter((p) => p.risk === "높음");
+  const risky = active.filter((p) => p.risk === "높음");
   const canSeeMoney = role === "ceo";
+  const newInq = inquiries.filter((q) => q.axStatus === "접수").length;
+  const soon = addDays(todayIso, 7);
+  const dueSoon = active.filter((p) => isDate(p.deadline) && p.deadline >= todayIso && p.deadline <= soon).length;
 
   // 최근 8주 추이 (DEMO) — 스파크라인용
   const kpis = [
-    { label: "진행 프로젝트", value: `${active.length}건`, delta: "▲ 신규 문의 " + inquiries.length + "건", href: "/ax/pipeline", spark: [5, 6, 6, 7, 7, 8, 8, active.length] },
-    { label: "견적·디자인 단계", value: `${quoting.length}건`, delta: "이번달 견적 예정", href: "/ax/quotes", spark: [1, 2, 1, 3, 2, 2, 3, quoting.length] },
+    { label: "진행 프로젝트", value: `${active.length}건`, delta: newInq ? `응대 기다리는 문의 ${newInq}건` : "새 문의 없음", href: "/ax/pipeline", spark: [5, 6, 6, 7, 7, 8, 8, active.length] },
+    { label: "견적·디자인 단계", value: `${quoting.length}건`, delta: `디자인 ${projects.filter((p) => p.stage === "디자인").length} · 견적 ${projects.filter((p) => p.stage === "견적").length}`, href: "/ax/quotes", spark: [1, 2, 1, 3, 2, 2, 3, quoting.length] },
     { label: "제작 진행", value: `${making.length}건`, delta: `발주 ${seedProduction.filter((m) => m.status === "제작중").length}건 제작중`, href: "/ax/production", spark: [1, 1, 2, 1, 2, 3, 2, making.length] },
-    { label: "설치 예정", value: `${installing.length}건`, delta: "이번주 일정 확인", href: "/ax/pipeline", spark: [0, 1, 1, 2, 1, 1, 2, installing.length] },
+    { label: "설치 예정", value: `${installing.length}건`, delta: `7일 안 납기 ${dueSoon}건`, href: "/ax/schedule", spark: [0, 1, 1, 2, 1, 1, 2, installing.length] },
     canSeeMoney
       ? { label: "예상 매출", value: fmtKRWshort(revenue), delta: "진행 프로젝트 합계", href: "/ax/quotes", spark: [1.2, 1.4, 1.3, 1.6, 1.8, 1.7, 2.0, revenue / 100000000] }
       : { label: "예상 매출", value: "권한 제한", delta: "대표 전용 지표", href: "/ax/settings" },
@@ -54,101 +60,10 @@ export default function AxDashboard() {
   ] as { label: string; value: string; delta: string; href: string; spark?: number[]; warn?: boolean }[];
   if (!demoTrend) kpis.forEach((k) => delete k.spark);
 
-  /* 오늘 할 일 — 데이터에서 자동으로 뽑아낸 실행 목록 */
-  const todo: { id: string; label: string; why: string; href: string; tone: string }[] = [];
-  risky.forEach((p) =>
-    todo.push({
-      id: "risk-" + p.id,
-      label: `${p.client} 일정 확인`,
-      why: p.riskNote ?? "리스크 높음",
-      href: "/ax/pipeline",
-      tone: "var(--ic-risk)",
-    }),
-  );
-  seedProduction
-    .filter((m) => m.status === "검수대기")
-    .forEach((m) =>
-      todo.push({
-        id: "qc-" + m.id,
-        label: `${m.partner} 검수 처리`,
-        why: `${m.item} · 납기 ${m.due}`,
-        href: "/ax/production",
-        tone: "var(--ic-sales)",
-      }),
-    );
-  inquiries
-    .filter((q) => q.axStatus === "접수")
-    .forEach((q) =>
-      todo.push({
-        id: "inq-" + q.id,
-        label: "신규 문의 응대",
-        why: `${q.clientType} · ${q.projectType} · ${q.name}`,
-        href: "/ax/pipeline",
-        tone: "var(--ic-overview)",
-      }),
-    );
-  projects
-    .filter((p) => p.costs && p.stage !== "완료" && (p.budget - costTotal(p.costs)) / p.budget < 0.25)
-    .forEach((p) =>
-      todo.push({
-        id: "mg-" + p.id,
-        label: `${p.client} 견적 재검토`,
-        why: `예상 Margin ${(((p.budget - costTotal(p.costs)) / p.budget) * 100).toFixed(1)}% — 목표 미달`,
-        href: "/ax/quotes",
-        tone: "var(--ic-sales)",
-      }),
-    );
-  // 입찰: 결과가 없는 건 중 마감이 가장 가까운 것 + 마감 D-7 이내 전부
-  const openBids = [...seedBids].filter((b) => !b.record?.result).sort((a, b) => a.deadline.localeCompare(b.deadline));
-  openBids.forEach((b, i) => {
-    const days = Math.ceil((new Date(b.deadline + "T00:00:00").getTime() - Date.now()) / 86400000);
-    if (i === 0 || days <= 7) {
-      todo.push({
-        id: "bid-" + b.id,
-        label: `${b.institution} 입찰 서류 점검`,
-        why: `마감 ${b.deadline}${days >= 0 ? ` (D-${days})` : " (마감 지남)"} · 준비도 ${b.readiness}%`,
-        href: "/ax/bids",
-        tone: "var(--ic-crm)",
-      });
-    }
-  });
-  // v15 — 지난 납기 · 원가 미입력 (Schedule Guard · Margin Guard 규칙)
-  projects
-    .filter((p) => p.stage !== "완료" && /^\d{4}-\d{2}-\d{2}$/.test(p.deadline) && p.deadline < todayIso)
-    .forEach((p) =>
-      todo.push({
-        id: "late-" + p.id,
-        label: `${p.client} 납기 조정 또는 완료 처리`,
-        why: `납기 ${p.deadline} 지남 · 현재 ${p.stage}`,
-        href: "/ax/schedule",
-        tone: "var(--ic-risk)",
-      }),
-    );
-  projects
-    .filter((p) => !p.costs && p.stage !== "완료" && p.stage !== "문의")
-    .forEach((p) =>
-      todo.push({
-        id: "cost-" + p.id,
-        label: `${p.client} 원가 입력`,
-        why: `${p.stage} 단계인데 원가 7항목이 비어 있음 — Margin 계산 불가`,
-        href: "/ax/quotes",
-        tone: "var(--ic-sales)",
-      }),
-    );
-  // v19 — 담당자 없는 진행 프로젝트 (문의·CSV로 들어온 건)
-  active
-    .filter((p) => p.owner === "미배정" || !team.includes(p.owner))
-    .forEach((p) =>
-      todo.push({
-        id: "own-" + p.id,
-        label: `${p.client} 담당자 배정`,
-        why: p.owner === "미배정" ? `${p.stage} 단계 · 아직 맡은 사람이 없음` : `'${p.owner}'은(는) 팀 목록에 없음`,
-        href: "/ax/pipeline",
-        tone: "var(--ic-sales)",
-      }),
-    );
-  const stateOf = (id: string) => actionStates[id]?.state ?? "todo";
+  /* 오늘 할 일 — 규칙은 lib/todo.ts */
+  const stateOf = (id: string) => effectiveState(actionStates[id], todayIso).state;
   const doneCount = todo.filter((t) => stateOf(t.id) === "done").length;
+  const openCount = todo.filter((t) => !["done", "hold", "skip"].includes(stateOf(t.id))).length;
   const handledCount = todo.filter((t) => ["done", "hold", "skip"].includes(stateOf(t.id))).length;
 
   return (
@@ -158,10 +73,10 @@ export default function AxDashboard() {
         {role === "ceo" ? (
           <p className="text-sm text-muted">
             <b className="text-ink">{axOwner} 대표님</b>, 오늘의 샤인디자인입니다 — 확인이 필요한 항목{" "}
-            <b className="text-[var(--ic-risk)]">{risky.length + inquiries.length}건</b>
+            <b className="text-[var(--ink-risk)]">{openCount}건</b>
           </p>
         ) : (
-          <p className="text-sm text-muted">오늘의 샤인디자인 — 확인이 필요한 항목 <b className="text-[var(--ic-risk)]">{risky.length + inquiries.length}건</b></p>
+          <p className="text-sm text-muted">오늘의 샤인디자인 — 확인이 필요한 항목 <b className="text-[var(--ink-risk)]">{openCount}건</b></p>
         )}
         <Provenance />
       </div>
@@ -176,7 +91,7 @@ export default function AxDashboard() {
           <Link key={k.label} href={k.href} className="tap hover-lift group relative overflow-hidden rounded-xl border border-line bg-surface p-3.5 shadow-sm">
             <p className="text-[0.6875rem] font-medium text-muted">{k.label}</p>
             <p className="mt-1 text-lg font-black tabular-nums text-ink">{k.value}</p>
-            <p className={`mt-0.5 truncate text-[0.625rem] ${k.delta.startsWith("▼") || k.delta.includes("즉시") ? "text-[var(--ic-risk)]" : "text-secondary"}`}>{k.delta}</p>
+            <p className={`mt-0.5 line-clamp-2 text-[0.625rem] leading-snug ${k.delta.startsWith("▼") || k.delta.includes("즉시") ? "text-[var(--ink-risk)]" : "text-secondary"}`}>{k.delta}</p>
             {k.spark && <Sparkline data={k.spark} warn={k.warn} />}
           </Link>
         ))}
@@ -202,6 +117,7 @@ export default function AxDashboard() {
           {todo.map((t) => {
             const st = stateOf(t.id);
             const closed = st === "done" || st === "skip";
+            const again = effectiveState(actionStates[t.id], todayIso).reopened;
             return (
               /* 폰에서는 제목이 잘리지 않게 처리 버튼을 아랫줄로 내린다 (v16) */
               <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
@@ -209,10 +125,11 @@ export default function AxDashboard() {
                 <Link href={t.href} className="tap min-w-0 flex-1 basis-[calc(100%-1.75rem)] sm:basis-auto">
                   <p className={`text-sm font-semibold ${closed ? "text-muted line-through" : "text-ink"}`}>{t.label}</p>
                   <p className="truncate text-[0.6875rem] text-muted">{t.why}</p>
+                  {again && <p className="text-[0.6875rem] font-semibold text-[var(--ink-sales)]" data-testid="todo-again">↻ 전에 처리했지만 상황이 그대로라 다시 올라왔습니다</p>}
                 </Link>
                 {/* 추천됨 → 확인 → 실행중 → 완료 / 보류 / 무시 — 무엇을 했는지가 남는다 */}
                 <span className="ml-auto flex items-center">
-                  <ActionStateControl id={t.id} compact />
+                  <ActionStateControl id={t.id} label={t.label} compact />
                 </span>
               </li>
             );
@@ -224,7 +141,7 @@ export default function AxDashboard() {
           </p>
         )}
         {doneCount === todo.length && todo.length > 0 && (
-          <p className="mt-3 rounded-lg bg-[var(--ic-evidence)]/10 py-2.5 text-center text-sm font-semibold text-[var(--ic-evidence)]">
+          <p className="mt-3 rounded-lg bg-[var(--ic-evidence)]/10 py-2.5 text-center text-sm font-semibold text-[var(--ink-evidence)]">
             ✓ 오늘 확인할 항목을 모두 처리했습니다
           </p>
         )}
@@ -257,9 +174,10 @@ export default function AxDashboard() {
             </p>
           )}
           <ul className="mt-4 divide-y divide-line">
-            {active.slice(0, 5).map((p) => (
+            {/* 급한 것부터 — 납기 순, 날짜가 없으면 뒤로 */}
+            {[...active].sort((a, b) => (isDate(a.deadline) ? a.deadline : "9999").localeCompare(isDate(b.deadline) ? b.deadline : "9999")).slice(0, 5).map((p) => (
               <li key={p.id}>
-                <Link href="/ax/pipeline" className="tap flex items-center gap-3 py-2.5 hover:bg-canvas">
+                <Link href={openProject(p.id)} className="tap flex items-center gap-3 py-2.5 hover:bg-canvas">
                   <span
                     className="h-2 w-2 shrink-0 rounded-full"
                     style={{ background: p.risk === "높음" ? "var(--ic-risk)" : p.risk === "보통" ? "var(--ic-sales)" : "var(--ic-evidence)" }}
@@ -271,7 +189,7 @@ export default function AxDashboard() {
                     </p>
                     <p className="text-[0.6875rem] text-muted">{p.stage} · 납기 {p.deadline}{p.fromInquiry && " · 고객 문의 유입"}</p>
                   </div>
-                  <span className="text-[0.6875rem] font-medium tabular-nums text-ink-2">{p.budget ? fmtKRWshort(p.budget) : "견적 전"}</span>
+                  {canSeeMoney && <span className="text-[0.6875rem] font-medium tabular-nums text-ink-2">{p.budget ? fmtKRWshort(p.budget) : "견적 전"}</span>}
                 </Link>
               </li>
             ))}
@@ -360,7 +278,7 @@ export default function AxDashboard() {
                     <tr key={pt.name} className="border-t border-line hover:bg-canvas">
                       <td className="truncate py-2 pr-2 font-semibold text-ink" title={pt.name}>{pt.name}</td>
                       <td className="py-2 tabular-nums text-ink-2">{pt.active}건</td>
-                      <td className={`py-2 tabular-nums font-semibold ${pt.overdue ? "text-[var(--ic-risk)]" : "text-[var(--ic-evidence)]"}`}>{pt.overdue}건</td>
+                      <td className={`py-2 tabular-nums font-semibold ${pt.overdue ? "text-[var(--ink-risk)]" : "text-[var(--ink-evidence)]"}`}>{pt.overdue}건</td>
                       <td className="py-2 text-right text-xs tabular-nums text-muted">{pt.total}건</td>
                     </tr>
                   ))}

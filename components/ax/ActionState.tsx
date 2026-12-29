@@ -2,7 +2,10 @@
 
 import React, { useState } from "react";
 import { useApp, ACTION_LABELS, type ActionState } from "@/lib/store";
+import { effectiveState } from "@/lib/todo";
+import { localDate } from "@/lib/date";
 import { toast } from "../Toast";
+import { ink } from "./stage";
 
 /* ---------------------------------------------------------------------------
    Action Lifecycle (v3.0 inherited §22)
@@ -25,7 +28,7 @@ export function ActionStatePill({ state }: { state: ActionState }) {
   return (
     <span
       className="rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold"
-      style={{ color: TONE[state], background: `color-mix(in srgb, ${TONE[state]} 12%, transparent)` }}
+      style={{ color: ink(TONE[state]), background: `color-mix(in srgb, ${TONE[state]} 12%, transparent)` }}
     >
       {ACTION_LABELS[state]}
     </span>
@@ -33,14 +36,14 @@ export function ActionStatePill({ state }: { state: ActionState }) {
 }
 
 /** 한 Action의 상태를 바꾸는 컨트롤 — 목록 한 줄에 들어갈 만큼 작다 */
-export function ActionStateControl({ id, compact = false }: { id: string; compact?: boolean }) {
+export function ActionStateControl({ id, label, compact = false }: { id: string; /** 기록에 남길 사람이 읽는 이름 */ label?: string; compact?: boolean }) {
   const { actionStates, setActionState } = useApp();
   const rec = actionStates[id];
-  const state: ActionState = rec?.state ?? "todo";
+  const state: ActionState = effectiveState(rec, localDate()).state;
   const [more, setMore] = useState(false);
 
   const set = (s: ActionState, reason?: string) => {
-    setActionState(id, s, reason);
+    setActionState(id, s, reason, label);
     setMore(false);
     toast(`${ACTION_LABELS[s]} 처리됨`);
   };

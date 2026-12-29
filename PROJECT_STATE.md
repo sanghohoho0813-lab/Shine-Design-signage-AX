@@ -7,7 +7,7 @@
 |---|---|---|
 | PRIMARY CONSTRAINT STATUS | **LOCKED** | PROJECT_SPEC — 견적·승인 대기 / 원가 누락 / 문의 누락. 핵심기능 6/9 직결 |
 | MONEY KPI / BASELINE STATUS | **DEFINED · BASELINE UNKNOWN · 5/5 측정 가능** | `lib/kpi.ts` 5개 — v14부터 낙찰률(입찰 결과)·Margin 미달(원가 실입력)까지 입력 지점 있음. Baseline 스냅샷, DEMO에서는 변화량 숨김 |
-| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 8 Entity · schemaVersion 5 · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
+| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 8 Entity · schemaVersion 6 · 탭 동기화·복구 사본·백업 알림(v20) · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
 | AI / LOGIC STATUS | **RULE ×5 · LLM 0** | `lib/ai.ts` Method Matrix(+Schedule Guard) · L2 · 오류비용 · 승인 · AI Ready 모달 |
 | PROOF STATUS | **PREPARE NOW → PILOT 착수 가능** | Evidence Log 7 type(+BID·SCHEDULE) · CSV/복사 · Action Lifecycle · Baseline 스냅샷 · 인쇄 Evidence Pack · Event 21종 + sink · **PILOT 준비도 7관문 · PILOT 시작 이후만 집계(v19)** |
 | ADOPTION READINESS | **준비됨 · 온보딩 경로 있음** | AX Owner 필드 · 팀 목록(1인당 KPI 분모) · 담당자 빠른 배정 · PILOT 시작 마법사(백업 → 시드 처리 → 팀 → 시작) |
@@ -20,7 +20,16 @@
 - 「(주)샤인디자인 지명원_2026」 — `lib/company.ts` / `lib/records.ts` (337건)
 - 사업자등록증 · 실제 현장 사진 47장
 
-## v19 — PILOT 착수 키트: 실데이터 온보딩 (최신)
+## v20 — 4주 운영 키트: 데이터 안전 · 실수 복구 · 기록 (최신)
+- **저장**: 형식을 `lib/state.ts` 하나로 · 탭 간 동기화 · 동시 변경 합치기 · 저장 실패 배너 · 손상 원문 보존 · 복구 사본 3개 · 7일 백업 알림 ✅
+- **되돌리기**: 토스트(7초, Ctrl+Z) · 단계 바로 이동/되돌리기(사유) · 보관함 · CSV 묶음 되돌리기 · 발주·입찰 지우기 ✅
+- **기록**: 메모·통화·현장·회의 + 단계·납기·금액·발주 통합 타임라인 · 발주처 연락처 바로 전화 · 작성자 ✅
+- **할 일**: 규칙을 `lib/todo.ts`로 분리 · 멈춘 프로젝트(7일) · 완료 증빙 · 백업 · 다음 날 재노출 · 해당 프로젝트로 바로 열기 ✅
+- **정직성**: 완료 증빙은 체크한 것만 · 인쇄물에서 시연 건 제외 · 직원 역할 금액 숨김 · 근거 없는 문구 제거 ✅
+- schemaVersion 6 (actionLog · me · lastBackupAt · deletedIds + Project 기록·연락처·보관·증빙) ✅
+- QA 369/369 · 단위 102/102 · 회귀 0 ✅
+
+## v19 — PILOT 착수 키트: 실데이터 온보딩
 - **프로젝트 직접 등록·정보 수정·빠른 담당자 배정**: 필수 2칸(발주처·사업명), 폰 바텀시트, `/ax/pipeline?new=1` ✅
 - **CSV 가져오기**: 미리보기 후 적용 · 중복 건너뜀 · 한글 엑셀 EUC-KR / 셀 복사(탭) 자동 감지 · 4,500만·1.2억·2026. 11. 20.·'제작 중' 읽기 ✅
 - **팀 목록**: 담당자 선택지 = 1인당 KPI 분모 ✅

@@ -7,9 +7,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "qa": "node qa/qa.mjs",
-    "qa:full": "next build && (next start -p 3100 & SERVER=$!; sleep 4; node qa/qa.mjs; CODE=$?; kill $SERVER; exit $CODE)",
-    "qa:unit": "node qa/csv.unit.mjs"
+    "qa": "node qa/run.mjs",
+    "qa:full": "next build && (next start -p 3100 & SERVER=$!; sleep 4; node qa/run.mjs; CODE=$?; kill $SERVER; exit $CODE)",
+    "qa:unit": "node qa/csv.unit.mjs && node qa/core.unit.mjs",
+    "qa:serial": "node qa/qa.mjs"
   },
   "dependencies": {
     "next": "^15.4.6",

@@ -7,6 +7,9 @@
    · 행마다 검증해 결과를 ok / warn / error로 돌려준다 — 적용 전 미리보기가 원칙
 --------------------------------------------------------------------------- */
 import { STAGES, type Stage, type Risk, type CostBreakdown } from "./data";
+import { parseAmount } from "./amount";
+import { localDate } from "./date";
+export { parseAmount };
 
 /** 파일 바이트 → 텍스트. UTF-8로 읽다 깨지면 EUC-KR(한글 엑셀 'CSV (쉼표로 분리)' 기본값). */
 export function decodeCsvBytes(buf: ArrayBuffer): { text: string; encoding: "utf-8" | "euc-kr" } {
@@ -79,6 +82,10 @@ const HEADER: Record<string, string> = {
   transport: "transport", 운송비: "transport",
   install: "install", 설치비: "install",
   etc: "etc", 기타: "etc", 기타비용: "etc",
+  // v20 — 발주처 쪽 연락처. '담당자'는 우리 쪽 담당이라 섞지 않는다
+  contactname: "contactName", 발주처담당자: "contactName", 고객담당자: "contactName", 담당자명: "contactName", 담당공무원: "contactName", 감독관: "contactName",
+  phone: "contactPhone", 연락처: "contactPhone", 전화: "contactPhone", 전화번호: "contactPhone", 휴대폰: "contactPhone",
+  email: "contactEmail", 이메일: "contactEmail", 메일: "contactEmail",
 };
 const COST_KEYS: (keyof CostBreakdown)[] = ["design", "material", "oem", "direct", "transport", "install", "etc"];
 
@@ -97,23 +104,20 @@ export interface ImportRow {
     risk: Risk;
     riskNote?: string;
     costs?: CostBreakdown;
+    contact?: { name?: string; phone?: string; email?: string };
   };
 }
 
-/** 금액: 45,000,000 · 4500만 · 4,500만원 · 1.2억 · 1억 2천만 · 3억5000만 · ₩38,000,000 · '-'(빈칸) */
-export function parseAmount(v: string): number {
-  const t = v.replace(/[,\s원₩]/g, "");
-  if (!t || t === "-") return 0;
-  if (/^\d+(\.\d+)?$/.test(t)) return Math.round(Number(t));
-  const m = /^(?:(\d+(?:\.\d+)?)억)?(?:(\d+(?:\.\d+)?)(천만|백만|만))?$/.exec(t);
-  if (!m || (!m[1] && !m[2])) return NaN;
-  const unit = m[3] === "천만" ? 1e7 : m[3] === "백만" ? 1e6 : 1e4;
-  return Math.round((m[1] ? Number(m[1]) * 1e8 : 0) + (m[2] ? Number(m[2]) * unit : 0));
-}
 const num = parseAmount;
 
 /** 2026-11-30 · 2026.11.30 · 2026. 11. 30. · 2026/11/30 · 2026년 11월 30일 · 2026-11-30 00:00 → 2026-11-30 */
 export function normalizeDate(v: string): string | null {
+  // 엑셀 서식이 '일반'으로 바뀌면 날짜가 46346 같은 일련번호로 저장된다 (1899-12-30 + n일, 2000~2099년만)
+  const serial = /^(\d{5})(\.\d+)?$/.exec(v.trim());
+  if (serial) {
+    const n = Number(serial[1]);
+    return n >= 36526 && n < 73051 ? localDate(new Date(1899, 11, 30 + n)) : null;
+  }
   const m = /^(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})/.exec(v.trim());
   if (!m) return null;
   const [y, mo, d] = [+m[1], +m[2], +m[3]];
@@ -224,11 +228,15 @@ export function mapProjectRows(
       costs = c;
       if (!budget) { notes.push("원가는 있는데 견적금액이 없어 Margin을 계산할 수 없습니다"); status = "warn"; }
     }
+    const contact = { name: get("contactName") || undefined, phone: get("contactPhone") || undefined, email: get("contactEmail") || undefined };
     out.push({
       line,
       status,
       notes,
-      project: { client, name, category: get("category") || "미분류", stage, deadline, budget, owner, risk, riskNote: get("riskNote") || undefined, costs },
+      project: {
+        client, name, category: get("category") || "미분류", stage, deadline, budget, owner, risk, riskNote: get("riskNote") || undefined, costs,
+        ...(contact.name || contact.phone || contact.email ? { contact } : {}),
+      },
     });
   });
   return { rows: out, unknownHeaders, missingRequired };

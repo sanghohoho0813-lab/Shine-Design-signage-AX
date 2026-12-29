@@ -14,9 +14,13 @@ import { toast } from "@/components/Toast";
 import { buildEvidence, evidenceCsv, EVIDENCE_TYPES } from "@/lib/evidence";
 import { useBids, useOrders, useVisibleBidStates } from "@/lib/hooks";
 import { track } from "@/lib/events";
+import { saveCsv, copyText } from "@/lib/file";
+import { localDate } from "@/lib/date";
+import { CLOSEOUT_DOCS, isSeedProjectId } from "@/lib/data";
+import { ink } from "@/components/ax/stage";
 
 export default function EvidencePage() {
-  const { projects, hydrated, inquiries, actionStates, deliveryStage, baselines, captureBaseline, bidStates, orderStates, team, dataMode, pilotStartedAt } = useApp();
+  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout } = useApp();
   const allBids = useBids();
   const allOrders = useOrders();
   const visibleBidStates = useVisibleBidStates();
@@ -29,10 +33,12 @@ export default function EvidencePage() {
 
   /* Evidence Log — 사람이 무엇을 했는지가 남는다 (v3.0 §9 Evidence Type). 화면과 CSV가 같은 목록 */
   const evidenceAll = buildEvidence({
-    actionStates, inquiries, baselines, bidStates,
+    // 보관한 건의 이력도 증빙에는 남긴다 — 목록에서 치웠을 뿐 있었던 일이다
+    projects: [...projects, ...archivedProjects],
+    orders: allOrders,
+    inquiries, actionLog, actionStates, baselines,
+    bidStates: visibleBidStates,
     bidName: (id) => seedBids.find((b) => b.id === id)?.institution ?? id,
-    projects, orderStates,
-    orderName: (id) => { const o = allOrders.find((x) => x.id === id); return o ? `${o.partner} · ${o.item}` : id; },
   });
   const decidedBids = allBids.filter((b) => b.record?.result);
   /* v19 — 실데이터 모드에서는 PILOT 시작 이후 기록만 증빙으로 센다(시연 기록이 실증에 섞이지 않게) */
@@ -41,34 +47,23 @@ export default function EvidencePage() {
   const evidence = pilotCut ? evidenceAll.filter((e) => e.at >= pilotCut) : evidenceAll;
   const csv = () => evidenceCsv(evidence, MONEY_KPIS.map((k) => ({ name: k.name, value: now[k.id] ?? "—", stage: deliveryStage })));
   const downloadCsv = () => {
-    const blob = new Blob([csv()], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shine-evidence-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveCsv(`shine-evidence-${localDate()}.csv`, csv());
     track("export_evidence", { rows: evidence.length, how: "csv" });
     toast("Evidence Log를 CSV로 내려받았습니다");
   };
   const copyCsv = async () => {
-    const text = csv();
-    try {
-      await navigator.clipboard.writeText(text);
-      toast("Evidence Log를 복사했습니다 — 엑셀·시트에 붙여넣으세요");
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand("copy"); toast("Evidence Log를 복사했습니다"); } catch { toast("복사할 수 없습니다 — CSV 다운로드를 이용하세요", "info"); }
-      document.body.removeChild(ta);
-    }
+    const ok = await copyText(csv());
+    toast(ok ? "Evidence Log를 복사했습니다 — 엑셀·시트에 붙여넣으세요" : "복사할 수 없습니다 — CSV 다운로드를 이용하세요", ok ? "ok" : "info");
     track("export_evidence", { rows: evidence.length, how: "copy" });
   };
   const EV_TONE: Record<string, string> = { RESULT: "var(--ic-evidence)", ACTION: "var(--ic-overview)", RISK: "var(--ic-risk)", CUSTOMER: "var(--ic-crm)", BASELINE: "var(--ic-system)", BID: "var(--ic-sales)", SCHEDULE: "var(--ic-partner)" };
 
   const completed = projects.filter((p) => p.stage === "완료");
+  /* 제출용 인쇄물에는 시연 프로젝트를 넣지 않는다 — 실제 기관 이름이 붙은 가상 건이 실적으로 나가면 안 된다 (v20) */
+  const completedReal = completed.filter((p) => !isSeedProjectId(p.id));
+  const docsOf = (p: (typeof completed)[number]) => CLOSEOUT_DOCS.filter((d) => p.closeout?.[d]).length;
+  const withPhoto = completed.filter((p) => p.closeout?.["준공 사진"]).length;
+  const fullDocs = completed.filter((p) => docsOf(p) === CLOSEOUT_DOCS.length).length;
 
   const today = new Date().toLocaleDateString("ko-KR");
 
@@ -107,7 +102,7 @@ export default function EvidencePage() {
             </tr>
           </thead>
           <tbody>
-            {completed.map((p) => (
+            {completedReal.map((p) => (
               <tr key={p.id} className="print-block border-b border-gray-400">
                 <td className="py-2 pr-3 font-bold">{p.client}</td>
                 <td className="py-2 pr-3">{p.name}</td>
@@ -128,7 +123,7 @@ export default function EvidencePage() {
           </tbody>
         </table>
         <p className="print-block mt-5 text-xs">
-          사진 증빙 보유 {completed.length + portfolio.length}건 · 보유 자격:{" "}
+          사진 증빙 보유 {completedReal.filter((p) => p.closeout?.["준공 사진"]).length + portfolio.length}건 · 보유 자격:{" "}
           {CREDENTIALS.map((c) => c.label).join(" · ")}
         </p>
 
@@ -222,7 +217,7 @@ export default function EvidencePage() {
           <h3 className="font-bold text-ink">
             Money KPI 계약 <span className="text-xs font-normal text-muted">— Cost · Revenue · Scale</span>
           </h3>
-          <span className="rounded-full bg-[var(--ic-system)]/12 px-2.5 py-0.5 text-[0.6875rem] font-bold text-[var(--ic-system)]">
+          <span className="rounded-full bg-[var(--ic-system)]/12 px-2.5 py-0.5 text-[0.6875rem] font-bold text-[var(--ink-system)]">
             BASELINE: {baseline ? (baseline.stage === "DEMO" ? "DEMO 스냅샷 (실증 아님)" : `MEASURING · ${fmtTime(baseline.at)}`) : "UNKNOWN"}
           </span>
         </div>
@@ -254,7 +249,7 @@ export default function EvidencePage() {
                 <span className="text-[0.6875rem] tabular-nums text-muted">
                   현재값({deliveryStage === "DEMO" ? "Demo" : deliveryStage}) <b className="text-ink">{now[k.id] ?? "—"}</b>
                   {showDelta && baseline?.values[k.id] && baseline.values[k.id] !== "—" && (
-                    <span className="ml-1.5 text-[var(--ic-overview)]">Baseline {baseline.values[k.id]} → 측정 중</span>
+                    <span className="ml-1.5 text-[var(--ink-overview)]">Baseline {baseline.values[k.id]} → 측정 중</span>
                   )}
                 </span>
               </div>
@@ -275,7 +270,7 @@ export default function EvidencePage() {
           </h3>
           <div className="flex flex-wrap gap-1">
             {EVIDENCE_TYPES.map((t) => (
-              <span key={t} className="rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold" style={{ color: EV_TONE[t], background: `color-mix(in srgb, ${EV_TONE[t]} 12%, transparent)` }}>
+              <span key={t} className="rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold" style={{ color: ink(EV_TONE[t]), background: `color-mix(in srgb, ${EV_TONE[t]} 12%, transparent)` }}>
                 {t}
               </span>
             ))}
@@ -283,7 +278,7 @@ export default function EvidencePage() {
         </div>
         <p className="mt-1 text-xs text-muted">추천 → 사람의 결정 → 결과가 시간순으로 남습니다. 12주 실증 종료 시 Evidence Pack의 재료가 됩니다.</p>
         {pilotCut && (
-          <p className="mt-1 text-xs font-semibold text-[var(--ic-system)]" data-testid="pilot-cut">
+          <p className="mt-1 text-xs font-semibold text-[var(--ink-system)]" data-testid="pilot-cut">
             PILOT 시작({fmtTime(pilotCut)}) 이후 기록만 셉니다{hiddenBefore ? ` — 그 전 시연 기록 ${hiddenBefore}건은 숨김` : ""}.
           </p>
         )}
@@ -299,10 +294,10 @@ export default function EvidencePage() {
           <ul className="mt-3 max-h-72 divide-y divide-line overflow-y-auto scrollbar-thin">
             {evidence.slice(0, 50).map((e, i) => (
               <li key={i} className="flex items-center gap-3 py-2 text-xs">
-                <span className="w-16 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[0.625rem] font-bold" style={{ color: EV_TONE[e.type], background: `color-mix(in srgb, ${EV_TONE[e.type]} 12%, transparent)` }}>
+                <span className="w-16 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[0.625rem] font-bold" style={{ color: ink(EV_TONE[e.type]), background: `color-mix(in srgb, ${EV_TONE[e.type]} 12%, transparent)` }}>
                   {e.type}
                 </span>
-                <span className="min-w-0 flex-1 truncate text-ink-2">{e.note}</span>
+                <span className="min-w-0 flex-1 truncate text-ink-2" title={e.note}>{e.note}{e.by && <span className="ml-1.5 text-muted">— {e.by}</span>}</span>
                 <span className="shrink-0 tabular-nums text-muted">{fmtTime(e.at) ?? e.at}</span>
               </li>
             ))}
@@ -311,7 +306,7 @@ export default function EvidencePage() {
       </section>
 
       {/* Completed → evidence records */}
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+      <section id="closeout" className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-sm">
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-ink">완료 프로젝트 증빙 <span className="text-xs font-normal text-muted">({completed.length}건)</span></h3>
           <Link href="/ax/pipeline" className="tap tap-pad text-xs font-semibold text-muted hover:text-ink">파이프라인 →</Link>
@@ -329,17 +324,29 @@ export default function EvidencePage() {
                     <p className="font-bold text-ink">{p.client}</p>
                     <p className="text-sm text-ink-2">{p.name}</p>
                   </div>
-                  <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ic-evidence)]">완료</span>
+                  <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-evidence)]">완료</span>
                 </div>
-                <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem]">
-                  {["납품 확인서", "준공 사진", "검수 리포트", "유사실적 카드"].map((d) => (
-                    <span key={d} className="flex items-center gap-1.5 rounded-lg bg-canvas px-2.5 py-1.5 text-ink-2">
-                      <span className="text-[var(--ic-evidence)]" aria-hidden>✓</span>
-                      {d}
-                    </span>
-                  ))}
+                {/* 사람이 확인한 서류만 ✓ — 예전에는 완료하면 4종이 모두 있는 것처럼 표시됐다 (v20) */}
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem]" role="group" aria-label={`${p.client} 완료 증빙`}>
+                  {CLOSEOUT_DOCS.map((d) => {
+                    const at = p.closeout?.[d];
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={!!at}
+                        onClick={() => setCloseout(p.id, d, !at)}
+                        className={`tap flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left ${at ? "border-transparent bg-[var(--ic-evidence)]/10 font-semibold text-ink" : "border-line bg-surface text-muted hover:bg-soft"}`}
+                      >
+                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.625rem] font-black ${at ? "border-[var(--ic-evidence)] bg-[var(--ic-evidence)] text-white" : "border-line"}`} aria-hidden>{at ? "✓" : ""}</span>
+                        <span className="min-w-0">{d}</span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <p className="mt-2.5 text-[0.6875rem] text-muted">→ 고객 사이트 &lsquo;최근 완료된 프로젝트&rsquo;와 입찰 유사실적에 연결됨</p>
+                <p className="mt-2 text-[0.6875rem] text-muted">확인한 증빙 {docsOf(p)}/{CLOSEOUT_DOCS.length} — 실제로 받아 둔 것만 체크하세요</p>
+                <p className="mt-1 text-[0.6875rem] text-muted">→ 고객 사이트 &lsquo;최근 완료된 프로젝트&rsquo;와 입찰 유사실적에 연결됨</p>
               </li>
             ))}
           </ul>
@@ -355,8 +362,8 @@ export default function EvidencePage() {
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">사진 증빙 보유</p>
-          <p className="mt-1 text-xl font-black text-ink">{portfolio.length + completed.length}건</p>
-          <p className="text-[0.6875rem] text-secondary">공개 {portfolio.length} + 신규 완료 {completed.length}</p>
+          <p className="mt-1 text-xl font-black text-ink">{portfolio.length + withPhoto}건</p>
+          <p className="text-[0.6875rem] text-secondary">공개 {portfolio.length} + 준공 사진 확인 {withPhoto}</p>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">보유 자격·등록</p>
@@ -364,9 +371,9 @@ export default function EvidencePage() {
           <p className="text-[0.6875rem] text-secondary">직접생산확인 7개 품목 포함</p>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
-          <p className="text-xs text-muted">입찰 연결 가능 증빙</p>
-          <p className="mt-1 text-xl font-black text-ink">{4 + completed.length}건</p>
-          <p className="text-[0.6875rem] text-secondary">준비도 산정에 자동 반영 (데모)</p>
+          <p className="text-xs text-muted">증빙 4종 완비</p>
+          <p className="mt-1 text-xl font-black text-ink">{fullDocs}건</p>
+          <p className="text-[0.6875rem] text-secondary">완료 {completed.length}건 중 · 유사실적 제출 가능</p>
         </div>
       </section>
     </div>

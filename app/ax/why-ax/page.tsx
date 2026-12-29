@@ -198,7 +198,7 @@ export default function WhyAxPage() {
           <ul className="space-y-2">
             {BEFORE.map((b) => (
               <li key={b} className="flex gap-2.5 text-sm leading-relaxed text-ink-2">
-                <span className="mt-0.5 text-[var(--ic-risk)]" aria-hidden>✕</span>
+                <span className="mt-0.5 text-[var(--ink-risk)]" aria-hidden>✕</span>
                 {b}
               </li>
             ))}
@@ -219,7 +219,7 @@ export default function WhyAxPage() {
                 ["REVENUE LEAK · 문의 누락", "문의 브릿지 · 내 문의 현황 · 입찰 결과 기록 · Next Action", "문의→수주 전환율 · 낙찰률"],
               ].map(([c, f, k]) => (
                 <li key={c} className="rounded-lg bg-canvas p-3">
-                  <p className="text-[0.6875rem] font-bold text-[var(--ic-risk)]">{c}</p>
+                  <p className="text-[0.6875rem] font-bold text-[var(--ink-risk)]">{c}</p>
                   <p className="mt-1 text-sm text-ink">{f}</p>
                   <p className="mt-1 text-[0.6875rem] text-muted">측정: {k}</p>
                 </li>
@@ -261,7 +261,7 @@ export default function WhyAxPage() {
             {AFTER.map((a) => (
               <div key={a.t} className="rounded-xl border border-line bg-surface p-4">
                 <p className="flex items-center gap-2 text-sm font-bold text-ink">
-                  <span className="text-[var(--ic-evidence)]" aria-hidden>✓</span>
+                  <span className="text-[var(--ink-evidence)]" aria-hidden>✓</span>
                   {a.t}
                 </p>
                 <p className="mt-1 text-[0.8125rem] leading-relaxed text-ink-2">{a.d}</p>
@@ -331,7 +331,7 @@ export default function WhyAxPage() {
                   {g.stage}
                 </span>
                 <span className={`text-sm font-semibold ${g.vision ? "text-ink" : "text-ink-2"}`}>{g.label}</span>
-                {i === 0 && <span className="rounded bg-[var(--ic-evidence)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ic-evidence)]">운영 중</span>}
+                {i === 0 && <span className="rounded bg-[var(--ic-evidence)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-evidence)]">운영 중</span>}
                 {i > 0 && <span className="rounded bg-soft px-1.5 py-0.5 text-[0.625rem] font-bold text-muted">향후 확장</span>}
               </li>
             ))}
@@ -408,7 +408,7 @@ export default function WhyAxPage() {
                 <span className="rounded-md bg-soft px-1.5 py-0.5 text-[0.625rem] font-bold text-ink-2">{KPI_KIND_LABELS[k.kind]}</span>
                 <span className="text-sm font-bold text-ink">{k.name}</span>
                 <span className="text-xs text-muted">측정: {k.screen}</span>
-                <span className="ml-auto rounded-md bg-[var(--ic-system)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ic-system)]">BASELINE UNKNOWN</span>
+                <span className="ml-auto rounded-md bg-[var(--ic-system)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-system)]">BASELINE UNKNOWN</span>
               </li>
             ))}
           </ul>

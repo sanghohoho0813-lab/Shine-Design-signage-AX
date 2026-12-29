@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { useApp } from "@/lib/store";
 import { parseCsv, mapProjectRows, decodeCsvBytes } from "@/lib/csv";
 import { CSV_SAMPLES } from "@/lib/dictionary";
-import { toast } from "@/components/Toast";
+import { toast, toastUndo } from "@/components/Toast";
+import { ink } from "./stage";
 
 /* ---------------------------------------------------------------------------
    프로젝트 CSV 가져오기 (v19) — 대표가 쓰던 엑셀 목록을 한 번에.
@@ -17,9 +18,11 @@ const TONE = { ok: "var(--ic-evidence)", warn: "var(--ic-sales)", error: "var(--
 const MARK = { ok: "✓", warn: "!", error: "✕" } as const;
 
 export function CsvImport({ onDone }: { onDone?: () => void }) {
-  const { team, projects, importProjects } = useApp();
+  const { team, projects, importProjects, undoImport } = useApp();
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
+  /** 방금 가져온 묶음 — 토스트를 놓쳐도 이 화면에서 되돌릴 수 있게 */
+  const [last, setLast] = useState<string[] | null>(null);
   const [encoding, setEncoding] = useState<"utf-8" | "euc-kr" | null>(null);
 
   const result = useMemo(() => {
@@ -29,10 +32,16 @@ export function CsvImport({ onDone }: { onDone?: () => void }) {
   const good = result?.rows.filter((r) => r.project) ?? [];
   const bad = result?.rows.filter((r) => !r.project) ?? [];
 
+  const undo = (ids: string[]) => {
+    const n = undoImport(ids);
+    setLast(null);
+    toast(n === ids.length ? `가져온 ${n}건을 되돌렸습니다` : `${n}건을 되돌렸습니다 — 그 사이 손댄 ${ids.length - n}건은 남겼습니다`, "info");
+  };
   const apply = () => {
     if (!good.length) return;
-    const n = importProjects(good.map((r) => r.project!));
-    toast(`프로젝트 ${n}건을 가져왔습니다${bad.length ? ` — ${bad.length}건은 건너뜀` : ""}`);
+    const ids = importProjects(good.map((r) => r.project!));
+    setLast(ids);
+    toastUndo(`프로젝트 ${ids.length}건을 가져왔습니다${bad.length ? ` — ${bad.length}건은 건너뜀` : ""}`, () => undo(ids));
     setText("");
     setFileName(null);
     setEncoding(null);
@@ -94,14 +103,14 @@ export function CsvImport({ onDone }: { onDone?: () => void }) {
       {result && (
         <div className="rounded-xl border border-line bg-canvas p-3" aria-live="polite">
           {result.missingRequired.length > 0 ? (
-            <p className="text-sm font-semibold text-[var(--ic-risk)]">
+            <p className="text-sm font-semibold text-[var(--ink-risk)]">
               머리글에 발주처(client)·사업명(name) 열이 없습니다. 첫 줄을 확인하세요.
             </p>
           ) : (
             <>
               <p className="text-sm text-ink-2">
                 가져올 수 있음 <b className="tabular-nums text-ink">{good.length}건</b>
-                {bad.length > 0 && <> · 건너뜀 <b className="tabular-nums text-[var(--ic-risk)]">{bad.length}건</b></>}
+                {bad.length > 0 && <> · 건너뜀 <b className="tabular-nums text-[var(--ink-risk)]">{bad.length}건</b></>}
                 {result.unknownHeaders.length > 0 && <span className="text-xs text-muted"> · 모르는 열은 무시: {result.unknownHeaders.join(", ")}</span>}
               </p>
               <ul className="mt-2 max-h-64 space-y-1 overflow-y-auto scrollbar-thin" aria-label="가져오기 미리보기">
@@ -115,7 +124,7 @@ export function CsvImport({ onDone }: { onDone?: () => void }) {
                         {r.line}행 · {r.project ? `${r.project.client} · ${r.project.name}` : "—"}
                       </span>
                       {r.project && <span className="block text-muted">{r.project.stage} · 납기 {r.project.deadline} · {r.project.owner}{r.project.budget ? ` · ${r.project.budget.toLocaleString()}원` : ""}{r.project.costs ? " · 원가 포함" : ""}</span>}
-                      {r.notes.map((n, i) => <span key={i} className="block" style={{ color: TONE[r.status] }}>{n}</span>)}
+                      {r.notes.map((n, i) => <span key={i} className="block" style={{ color: ink(TONE[r.status]) }}>{n}</span>)}
                     </span>
                   </li>
                 ))}
@@ -125,6 +134,12 @@ export function CsvImport({ onDone }: { onDone?: () => void }) {
         </div>
       )}
 
+      {last && !result && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--ic-evidence)]/10 px-3.5 py-2.5 text-sm" data-testid="csv-last">
+          <span className="text-ink-2">방금 <b className="text-ink">{last.length}건</b>을 가져왔습니다.</span>
+          <button type="button" onClick={() => undo(last)} className="tap btn btn-ghost btn-sm">↩ 가져오기 되돌리기</button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[0.6875rem] text-muted">적용 전에는 아무것도 바뀌지 않습니다. 같은 발주처+사업명은 건너뜁니다.</p>
         <button type="button" onClick={apply} disabled={!good.length} className="tap btn btn-primary btn-sm disabled:opacity-40">

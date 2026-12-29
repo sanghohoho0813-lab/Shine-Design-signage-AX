@@ -1,0 +1,81 @@
+/* ---------------------------------------------------------------------------
+   활동 기록 (v20) — 흩어져 있던 이력(단계·납기·메모·금액·발주·입찰·문의·처리)을
+   한 줄기 시간순으로 모은다. 프로젝트 타임라인 · Evidence Log · 주간 점검이 같은 원천을 쓴다.
+   새로 저장하는 것은 없다. 이미 남은 기록을 읽기만 한다.
+--------------------------------------------------------------------------- */
+import type { Project } from "./data";
+import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, OrderRecord } from "./state";
+import { ACTION_LABELS } from "./state";
+
+export type ActivityKind =
+  | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout"
+  | "action" | "order" | "bid" | "inquiry" | "baseline";
+
+export interface Activity {
+  at: string;
+  kind: ActivityKind;
+  /** 한 줄 제목 — 타임라인 */
+  title: string;
+  /** 보조 설명(사유·메모 본문) */
+  detail?: string;
+  by?: string;
+  projectId?: string;
+  client?: string;
+}
+
+export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
+  create: "등록", stage: "단계", back: "되돌림", done: "완료", deadline: "납기", note: "기록", change: "변경", archive: "보관",
+  closeout: "증빙", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline",
+};
+
+/** 프로젝트 한 건에서 나온 활동 */
+export function projectActivity(p: Project): Activity[] {
+  const base = { projectId: p.id, client: p.client };
+  const out: Activity[] = [];
+  p.stageLog?.forEach((l, i) => {
+    if (i === 0) out.push({ ...base, at: l.at, by: l.by, kind: "create", title: p.fromInquiry ? "고객 문의로 등록" : p.isBid ? "낙찰로 등록" : `'${l.stage}' 단계로 등록` });
+    else if (l.back) out.push({ ...base, at: l.at, by: l.by, kind: "back", title: `'${l.stage}' 단계로 되돌림`, detail: l.reason });
+    else out.push({ ...base, at: l.at, by: l.by, kind: l.stage === "완료" ? "done" : "stage", title: l.stage === "완료" ? "완료 처리" : `'${l.stage}' 단계로 이동`, detail: l.reason });
+  });
+  p.deadlineLog?.forEach((l) => out.push({ ...base, at: l.at, by: l.by, kind: "deadline", title: `납기 ${l.from} → ${l.to}`, detail: l.reason }));
+  p.notes?.forEach((n) => out.push({ ...base, at: n.at, by: n.by, kind: "note", title: n.kind, detail: n.text }));
+  p.changeLog?.forEach((c) => out.push({ ...base, at: c.at, by: c.by, kind: "change", title: `${c.field} ${c.from} → ${c.to}` }));
+  if (p.archived) out.push({ ...base, at: p.archived.at, by: p.archived.by, kind: "archive", title: "보관함으로 옮김", detail: p.archived.reason });
+  Object.entries(p.closeout ?? {}).forEach(([doc, at]) => { if (at.length > 10) out.push({ ...base, at, kind: "closeout", title: `${doc} 확인` }); });
+  return out;
+}
+
+export function orderActivity(orders: { id: string; projectId: string; partner: string; item: string; record?: OrderRecord }[]): Activity[] {
+  return orders.flatMap((o) => (o.record?.log ?? []).map((l) => ({ at: l.at, by: l.by, kind: "order" as const, title: `발주 ${o.partner} · ${o.item} → ${l.status}`, projectId: o.projectId })));
+}
+export function inquiryActivity(qs: Inquiry[]): Activity[] {
+  return qs.flatMap((q) =>
+    (q.statusLog ?? [{ status: q.axStatus, at: q.createdAt }]).map((l) => ({
+      at: l.at, by: "by" in l ? l.by : undefined, kind: "inquiry" as const, title: `문의 ${q.id.toUpperCase()} · ${q.clientType} · ${l.status}`, projectId: "pi-" + q.id, client: q.org || undefined,
+    })),
+  );
+}
+export function bidActivity(states: Record<string, BidRecord>, name: (id: string) => string): Activity[] {
+  return Object.entries(states).flatMap(([id, b]) =>
+    b.log.map((l) => ({ at: l.at, by: l.by, kind: "bid" as const, title: `입찰 ${name(id)} → ${l.status}`, detail: l.status === b.result && b.note ? b.note : undefined })),
+  );
+}
+
+/** id만 남은 옛 처리 기록을 사람이 읽을 수 있게 */
+const legacyLabel = (id: string) =>
+  id.replace(/^engine-/, "엔진 ").replace(/^risk-/, "리스크 ").replace(/^mg-/, "Margin ").replace(/^qc-/, "검수 ").replace(/^inq-/, "문의 ").replace(/^bid-/, "입찰 ")
+    .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ");
+
+/** v20부터는 actionLog에 처리할 때마다 쌓인다. 그 전 기록은 actionStates의 마지막 상태로 채운다 */
+export function actionActivity(log: ActionLogItem[], states: Record<string, ActionRecord>): (Activity & { state: ActionRecord["state"] })[] {
+  const logged = new Set(log.map((l) => l.id));
+  const old = Object.entries(states).filter(([id]) => !logged.has(id)).map(([id, r]) => ({ id, ...r }) as ActionLogItem);
+  return [...old, ...log]
+    .filter((l) => l.state !== "todo")
+    .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, state: l.state, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
+}
+export function baselineActivity(bs: BaselineSnapshot[]): Activity[] {
+  return bs.map((b) => ({ at: b.at, kind: "baseline" as const, title: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).map(([k, v]) => `${k}=${v}`).join(", ")}` }));
+}
+
+export const newestFirst = <T extends { at: string }>(xs: T[]): T[] => [...xs].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));

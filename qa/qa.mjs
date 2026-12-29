@@ -14,12 +14,17 @@
    v1~v13 구간은 v18에서 리포에 편입하며 다시 썼고, v14~v17 블록은 원문 그대로다.
 --------------------------------------------------------------------------- */
 import { chromium } from "playwright-core";
-import { mkdirSync } from "fs";
+import { mkdirSync, readFileSync } from "fs";
 
 const BASE = process.env.QA_BASE ?? "http://localhost:3100";
 const OUT = process.env.QA_OUT ?? "qa/shots";
 mkdirSync(OUT, { recursive: true });
 const QA_TIME = new Date("2026-09-15T10:00:00");
+
+/* 블록 고르기 — QA_ONLY=v18,v19 처럼. 블록끼리는 상태를 나누지 않으므로 어떤 순서·조합으로도 돌 수 있다.
+   qa/run.mjs가 이 값을 써서 블록마다 프로세스를 띄워 동시에 돌린다. */
+const ONLY = (process.env.QA_ONLY ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const want = (name) => ONLY.length === 0 || ONLY.includes(name);
 
 const results = [];
 const ok = (name, cond, extra = "") => results.push(`${cond ? "PASS" : "FAIL"} — ${name}${extra ? " (" + extra + ")" : ""}`);
@@ -51,6 +56,7 @@ const exe = findChrome();
 const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ["--no-sandbox"] });
 async function newCtx(opts = {}) {
   const ctx = await browser.newContext(opts);
+  ctx.setDefaultTimeout(10000); // 못 찾으면 30초씩 기다리지 않는다
   await ctx.clock.setSystemTime(QA_TIME);
   return ctx;
 }
@@ -63,11 +69,20 @@ async function fresh(p, { tutorialSeen = true } = {}) {
   await p.goto(BASE + "/", { waitUntil: "networkidle" });
   await p.evaluate((seen) => { localStorage.clear(); if (seen) localStorage.setItem("shine-ax-tutorial-seen", "1"); }, tutorialSeen);
 }
+/** 저장값까지 읽어 화면이 자리 잡을 때까지 기다린다(data-ready). 고정된 시간을 기다리지 않아 훑기 검사가 빠르고, 느린 기계에서도 틀리지 않는다 */
+async function visit(p, path, settle = 60) {
+  await p.goto(BASE + path, { waitUntil: "load" });
+  await p.waitForFunction(() => document.documentElement.dataset.ready === "1");
+  await p.evaluate(() => document.fonts?.ready);
+  await p.waitForTimeout(settle);
+}
+/** 저장 형식 번호는 코드에서 읽는다 — 올릴 때마다 테스트를 고치지 않게 */
+const SCHEMA = Number(/SCHEMA_VERSION = (\d+)/.exec(readFileSync(new URL("../lib/state.ts", import.meta.url), "utf8"))[1]);
 const body = async (p) => (await p.textContent("body")) ?? "";
 const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hidden");
 
 /* ==================== B1. 고객 여정 → AX 브릿지 (데스크톱) ==================== */
-{
+if (want("b1-journey")) {
   const { ctx, p } = await page({ width: 1440, height: 900 });
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e)));
@@ -179,7 +194,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 }
 
 /* ==================== B2. 설정 — 테마 7 · 글자 · 역할 · Owner · 단계 · 백업 · 리셋 · 설치 ==================== */
-{
+if (want("b2-settings")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   p.on("dialog", (d) => d.accept("QA"));
   await fresh(p);
@@ -237,7 +252,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.waitForTimeout(400);
   ok("backup import: invalid file rejected, data unchanged", (await body(p)).includes("가져오기 실패") && (await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")).axOwner === "권유진 대표")));
   const exported = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("state schemaVersion 5 with v14+ keys", exported.schemaVersion === 5 && "bidStates" in exported && "customOrders" in exported);
+  ok("state schemaVersion current with v14+ keys", exported.schemaVersion === SCHEMA && "bidStates" in exported && "customOrders" in exported);
   const valid = { ...exported, axOwner: "가져온 대표", baselines: [] };
   await p.setInputFiles('input[aria-label="백업 JSON 가져오기"]', { name: "ok.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(valid)) });
   await p.waitForTimeout(400);
@@ -259,7 +274,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 }
 
 /* ==================== B3. AI · 증빙 · Why AX · 시연 · 팔레트 · 미리보기 · 오버레이 ==================== */
-{
+if (want("b3-ai-overlay")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   p.on("dialog", (d) => d.accept("PILOT 1주차"));
   await fresh(p);
@@ -283,7 +298,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.click('button:has-text("지금 값을 Baseline 스냅샷으로 저장")'); await p.waitForTimeout(400);
   ev = await body(p);
   ok("evidence: DEMO snapshot labeled 실증 아님 + BASELINE log", ev.includes("DEMO 스냅샷 (실증 아님)") && ev.includes("Baseline 스냅샷 (DEMO)"));
-  ok("evidence: action evidence from briefing", ev.includes("엔진 risk → 확인"));
+  ok("evidence: action evidence from briefing", ev.includes("AI Project Risk 브리핑 → 확인"));
   ok("evidence: print pack hidden on screen but contains 337 records", (await p.locator(".print-area").first().isHidden()) && (await p.locator(".print-area").first().innerText().catch(() => "")).length >= 0 && ev.includes("337"));
   ok("evidence: CSV export + copy buttons", (await p.locator('button:has-text("CSV 내보내기")').count()) === 1 && (await p.locator('button:has-text("복사 (KPI 현재값 포함)")').count()) === 1);
 
@@ -348,7 +363,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 }
 
 /* ==================== B4. 테마 스윕 7×5 · 반응형 8폭×9라우트 · 360+XL ==================== */
-{
+if (want("b4-themes")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   await fresh(p);
   const THEMES = ["shine", "navy-blue", "navy-gold", "emerald-gold", "forest-sage", "deep-teal", "steel-platinum"];
@@ -357,7 +372,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   for (const t of THEMES) {
     await p.evaluate((id) => { const s = JSON.parse(localStorage.getItem("shine-ax-state-v1") || "{}"); s.theme = id; localStorage.setItem("shine-ax-state-v1", JSON.stringify(s)); }, t);
     for (const r of ROUTES) {
-      await p.goto(BASE + r, { waitUntil: "networkidle" }); await p.waitForTimeout(200);
+      await visit(p, r);
       const res = await p.evaluate(() => {
         const el = document.querySelector("p.t-body, p.text-sm.text-ink-2, p.text-ink-2, .t-body");
         const pc = el ? getComputedStyle(el).color : getComputedStyle(document.body).color;
@@ -377,15 +392,18 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   ok("theme sweep: cards pure white", surfaceOk, bad.slice(0, 4).join(" | "));
   const residual = await p.evaluate(() => { const re = /\b(text|bg|border)-(red|rose|purple|blue|green|amber|indigo|violet|orange)-\d{3}\b/; return [...document.querySelectorAll("[class]")].filter((el) => re.test(el.className.toString())).length; });
   ok("theme sweep: residual hard-coded color utilities = 0", residual === 0, `found=${residual}`);
-  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("shine-ax-state-v1") || "{}"); s.theme = "shine"; localStorage.setItem("shine-ax-state-v1", JSON.stringify(s)); });
-
+  await ctx.close();
+}
+if (want("b4-widths")) {
+  const { ctx, p } = await page({ width: 1440, height: 1000 });
+  await fresh(p);
   const WIDTHS = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
   const RR = ["/", "/portfolio", "/inquiry", "/ax", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/settings", "/ax/why-ax"];
   const over = [];
   for (const w of WIDTHS) {
     await p.setViewportSize({ width: w, height: 900 });
     for (const r of RR) {
-      await p.goto(BASE + r, { waitUntil: "networkidle" }); await p.waitForTimeout(150);
+      await visit(p, r);
       const sw = await p.evaluate(() => document.documentElement.scrollWidth);
       if (sw > w) over.push(`${w}${r}=${sw}`);
     }
@@ -395,7 +413,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("shine-ax-state-v1") || "{}"); s.fontScale = "xl"; localStorage.setItem("shine-ax-state-v1", JSON.stringify(s)); });
   const overXl = [];
   for (const r of ["/", "/ax", "/ax/settings", "/ax/quotes", "/inquiry"]) {
-    await p.goto(BASE + r, { waitUntil: "networkidle" }); await p.waitForTimeout(200);
+    await visit(p, r);
     const sw = await p.evaluate(() => document.documentElement.scrollWidth);
     if (sw > 360) overXl.push(`${r}=${sw}`);
   }
@@ -405,7 +423,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 
 
 /* ==================== B5. 커버리지 보강 — 고객 페이지 · 404 · 사이트맵 · 이벤트 · 설정 데이터 · 소요일 KPI · 내보내기 · 보드 · 역할 ==================== */
-{
+if (want("b5-coverage")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   p.on("dialog", (d) => d.accept());
   await fresh(p);
@@ -454,7 +472,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.goto(BASE + "/ax/pipeline", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
   await p.click("text=신규 고객"); await p.waitForTimeout(300);
   for (let i = 0; i < 3; i++) { await p.click('button:has-text("다음 단계로 이동")'); await p.waitForTimeout(250); }
-  ok("pipeline: stage history recorded (stageLog)", (await p.locator("text=단계 이력").count()) >= 1 && (await body(p)).includes("견적"));
+  ok("pipeline: stage history recorded (stageLog)", (await p.locator('[data-testid="timeline"] li[data-kind="stage"]').count()) === 3 && (await p.textContent('[data-testid="timeline"]')).includes("'견적' 단계로 이동"));
   await p.keyboard.press("Escape");
   await p.goto(BASE + "/ax/evidence", { waitUntil: "networkidle" }); await p.waitForTimeout(500);
   ok("evidence: quote-lead KPI measured from stageLog (0.0일)", (await body(p)).includes("0.0일"));
@@ -485,7 +503,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 }
 
 /* ---------- v14: 입찰 결과 → 낙찰률 KPI / 원가 실입력 / 설치 일정 / Evidence CSV / 알림 읽음 저장 ---------- */
-{
+if (want("v14")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   const errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -500,7 +518,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   });
   await p.goto(BASE + "/ax/bids", { waitUntil: "networkidle" }); await p.waitForTimeout(700);
   const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("v14 migration: v2 state → schema 5 with empty bidStates/readAlerts, doneActions kept", mig.schemaVersion === 5 && typeof mig.bidStates === "object" && Array.isArray(mig.readAlerts) && mig.actionStates["risk-p1"]?.state === "done" && mig.theme === "navy-gold");
+  ok("v14 migration: v2 state → 현재 schema with empty bidStates/readAlerts, doneActions kept", mig.schemaVersion === SCHEMA && typeof mig.bidStates === "object" && Array.isArray(mig.readAlerts) && mig.actionStates["risk-p1"]?.state === "done" && mig.theme === "navy-gold");
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); });
 
   // 1) 입찰: 상태 진행 → 결과 입력 → 낙찰률 · 파이프라인 프로젝트
@@ -603,7 +621,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.setViewportSize({ width: 1440, height: 1000 });
   await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(600);
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("state: bidStates·readAlerts 저장 (schema 5)", st.schemaVersion === 5 && st.bidStates.b1?.result === "낙찰" && st.readAlerts.length > 0);
+  ok("state: bidStates·readAlerts 저장 (현재 schema)", st.schemaVersion === SCHEMA && st.bidStates.b1?.result === "낙찰" && st.readAlerts.length > 0);
   await p.evaluate(() => { localStorage.clear(); });
   ok("v14: no console page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
@@ -611,7 +629,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 
 
 /* ---------- v15: 입찰 등록·체크 저장 / 제작 발주 실입력 / 납기 변경 로그 / Schedule Guard / 오늘 할 일 확장 ---------- */
-{
+if (want("v15")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   const errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -625,7 +643,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   });
   await p.goto(BASE + "/ax/bids", { waitUntil: "networkidle" }); await p.waitForTimeout(700);
   const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("v15 migration: v3 → schema 5, bidStates/readAlerts 유지, 새 필드 빈 값", mig.schemaVersion === 5 && mig.bidStates.b1?.status === "제출" && mig.readAlerts.includes("x") && Array.isArray(mig.customBids) && Array.isArray(mig.customOrders));
+  ok("v15 migration: v3 → 현재 schema, bidStates/readAlerts 유지, 새 필드 빈 값", mig.schemaVersion === SCHEMA && mig.bidStates.b1?.status === "제출" && mig.readAlerts.includes("x") && Array.isArray(mig.customBids) && Array.isArray(mig.customOrders));
   ok("v15 migration: 시드 프로젝트 복원(빈 projects 배열은 그대로 = 데이터 존중)", Array.isArray(mig.projects));
   await p.evaluate(() => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); });
 
@@ -733,7 +751,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 
 
 /* ---------- v16: 테마 7종 정리 / 메뉴 그룹 톤 색 / 모바일 정보 순서 ---------- */
-{
+if (want("v16")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   const errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -827,10 +845,10 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 
 
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
-{
+for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
     "/ax", "/ax/briefing", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
-  for (const width of [360, 390]) {
+  {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
     const errs = [];
@@ -839,7 +857,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
     await p.evaluate(() => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); });
     const bad = { overflow: [], tap: [], text: [], unlabeled: [], hidden: [] };
     for (const r of ROUTES) {
-      await p.goto(BASE + r, { waitUntil: "networkidle" }); await p.waitForTimeout(500);
+      await visit(p, r, 300);
       const m = await p.evaluate(() => {
         const vis = (el) => { const s = getComputedStyle(el); const rc = el.getBoundingClientRect(); return s.visibility !== "hidden" && s.display !== "none" && rc.width > 0 && rc.height > 0; };
         const tap = [];
@@ -877,7 +895,8 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
     ok(`mobile@${width}: no page errors`, errs.length === 0, errs.join("; "));
     await ctx.close();
   }
-
+}
+if (want("v17-phone")) {
   // 폰 실제 조작: 제작 발주 카드에서 상태 처리 · DemoBar 축소 알약이 폼 버튼을 가리지 않음 · 문의 위저드 5단계 터치 완주
   const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const p = await ctx.newPage();
@@ -915,7 +934,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 
 
 /* ==================== B9. v18 — 현장 모바일: 시드 상대 날짜 · 일정 탭/주간 · 알림 규칙 · 바텀시트 · 폼 ==================== */
-{
+if (want("v18")) {
   // 시드가 '오늘' 기준이라 반년 뒤에도 같은 시나리오 — 2027-03-01로 시계를 옮겨 확인
   const ctxF = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
   await ctxF.clock.setSystemTime(new Date("2027-03-01T10:00:00"));
@@ -1001,7 +1020,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
 }
 
 /* ==================== B10. v19 — PILOT 착수 키트: 팀 · 등록 · 수정 · 배정 · CSV · 데이터 모드 · 마법사 · 준비도 ==================== */
-{
+if (want("v19")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   const errs = [];
   p.on("pageerror", (e) => errs.push(String(e)));
@@ -1012,7 +1031,7 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   await p.evaluate(() => localStorage.setItem("shine-ax-state-v1", JSON.stringify({ theme: "navy-gold", role: "ceo", axOwner: "기존 대표", customBids: [{ id: "bc-old", institution: "보령시", project: "기존 입찰", deadline: "2026-10-01", amount: 1, status: "발굴", createdAt: "2026-09-01T00:00:00Z" }], schemaVersion: 4 })));
   await p.goto(BASE + "/ax/settings", { waitUntil: "networkidle" }); await p.waitForTimeout(600);
   const mig = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-state-v1")));
-  ok("v19 migration: v4 → v5 keeps data, adds team/dataMode/pilotStartedAt", mig.schemaVersion === 5 && mig.axOwner === "기존 대표" && mig.customBids.length === 1 && mig.team.length === 3 && mig.dataMode === "demo" && mig.pilotStartedAt === null);
+  ok("v19 migration: v4 → 현재 schema keeps data, adds team/dataMode/pilotStartedAt", mig.schemaVersion === SCHEMA && mig.axOwner === "기존 대표" && mig.customBids.length === 1 && mig.team.length === 3 && mig.dataMode === "demo" && mig.pilotStartedAt === null);
   await fresh(p);
 
   // 1) 팀 — 추가·삭제 · 1인당 KPI 분모
@@ -1182,7 +1201,8 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   ok("Demo Reset returns to demo mode with default team", (rs.dataMode ?? "demo") === "demo" && (rs.team ?? ["권유진", "박실장", "이팀장"]).length === 3 && (rs.pilotStartedAt ?? null) === null);
   ok("v19 desktop: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
-
+}
+if (want("v19-clear")) {
   // 10) 마법사 '기록 지우기' 경로 — 확인 대화 후 비움, 시드는 남아 시연 모드로 돌아가면 보임
   const { ctx: c2, p: p2 } = await page({ width: 1280, height: 900 });
   p2.on("dialog", (dd) => dd.accept());
@@ -1213,6 +1233,8 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   ok("briefing: no seed names leak into Next Action in a clean PILOT", !brf.includes("한국도로교통공단 CI 개정판") && brf.includes("새로 접수된 고객 문의 없음"));
   await c2.close();
 
+}
+if (want("v19-phone")) {
   // 11) 폰 — 실데이터 빈 상태 · 바텀시트 등록 · CSV 시트 · 넘침 0 · 오류 0
   const m = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const mp = await m.newPage();
@@ -1251,6 +1273,343 @@ const overflowOk = (p) => p.evaluate(() => document.body.style.overflow !== "hid
   ok("mobile settings: PILOT + team controls ≥ 36px", tgt === 0, `small=${tgt}`);
   ok("v19 mobile: no page errors", merrs.length === 0, merrs.join("; "));
   await m.close();
+}
+
+/* ==================== B11. v20 — 데이터 안전: 두 탭 · 저장 실패 · 손상 복구 · 초기화 확인 · 백업 알림 · 팀 합치기 ==================== */
+const LS = "shine-ax-state-v1";
+const getState = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) || "{}"), LS);
+/** 상태를 심고 화면을 연다. 실데이터 모드 + 프로젝트 몇 건이 기본 */
+const qp = (id, extra = {}) => ({ id, client: "하남도서관", name: "층별 안내사인", category: "공공·행정", stage: "디자인", deadline: "2026-10-20", budget: 30000000, owner: "박실장", risk: "낮음", updatedAt: "2026-09-14T01:00:00.000Z", stageLog: [{ stage: "문의", at: "2026-09-10T01:00:00.000Z" }, { stage: "디자인", at: "2026-09-14T01:00:00.000Z" }], ...extra });
+async function seed(p, state, path = "/ax/pipeline") {
+  await visit(p, "/"); // 앱의 첫 저장이 끝난 뒤에 심는다
+  await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); localStorage.setItem(k, JSON.stringify({ dataMode: "real", deliveryStage: "PILOT", pilotStartedAt: "2026-09-14T00:00:00.000Z", schemaVersion: 6, ...s })); }, [LS, state]);
+  await visit(p, path);
+}
+const openRow = async (p, text) => { await p.locator(`tr:has-text("${text}")`).first().click(); await p.waitForSelector("#proj-title"); };
+const register = async (p, client, name) => {
+  await p.locator('button:has-text("＋ 새 프로젝트")').first().click();
+  await p.fill('input[aria-label="발주처"]', client); await p.fill('input[aria-label="사업명"]', name);
+  await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForSelector("#proj-title");
+  await p.keyboard.press("Escape"); await p.waitForSelector("#proj-title", { state: "detached" });
+};
+
+if (want("v20-safety")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { projects: [qp("pc-1")] });
+
+  // 1) 두 탭 — 한쪽에서 넣으면 다른 쪽에도 보이고, 서로 덮어쓰지 않는다
+  const p2 = await ctx.newPage(); p2.on("pageerror", (e) => errs.push(String(e)));
+  await visit(p2, "/ax/pipeline");
+  await register(p, "첫째탭기관", "A사업");
+  await p2.waitForFunction(() => document.body.textContent.includes("첫째탭기관"), null, { timeout: 5000 }).catch(() => {});
+  ok("two tabs: change in one shows up in the other without reload", (await body(p2)).includes("첫째탭기관"));
+  await register(p2, "둘째탭기관", "B사업");
+  await p.waitForFunction(() => document.body.textContent.includes("둘째탭기관"), null, { timeout: 5000 }).catch(() => {});
+  let st = await getState(p);
+  ok("two tabs: both tabs' projects saved (no clobbering)", ["첫째탭기관", "둘째탭기관", "하남도서관"].every((c) => st.projects.some((x) => x.client === c)), st.projects.map((x) => x.client).join(","));
+  await p2.close();
+
+  // 1-2) 처음 여는 순간 다른 탭이 먼저 저장했다 — 기본값으로 덮지 않는다
+  const fctx = await newCtx({ viewport: { width: 1280, height: 900 } });
+  const fp = await fctx.newPage();
+  await fp.addInitScript(([k, raw]) => {
+    // 첫 화면 스크립트(테마)가 한 번, 앱이 두 번째로 읽는다. 앱이 '저장된 것 없음'을 읽은 바로 다음,
+    // 첫 저장 전에 다른 탭이 쓴 상황을 그대로 재현한다
+    const get = Storage.prototype.getItem; window.__nullReads = 0;
+    Storage.prototype.getItem = function (key) { const v = get.call(this, key); if (key === k && v === null && ++window.__nullReads === 2) { this.setItem(k, raw); return null; } return v; };
+    localStorage.setItem("shine-ax-tutorial-seen", "1");
+  }, [LS, JSON.stringify({ dataMode: "real", schemaVersion: 6, projects: [qp("pc-first", { client: "먼저저장기관" })] })]);
+  await visit(fp, "/ax/pipeline"); await fp.waitForTimeout(100);
+  ok("first save: doesn't overwrite what another tab just saved", (await fp.evaluate(() => window.__nullReads)) === 2 && (await getState(fp)).projects.some((x) => x.client === "먼저저장기관") && (await body(fp)).includes("먼저저장기관"));
+  await fctx.close();
+
+  // 2) 잠들었던 탭 — 다른 탭이 쓴 걸 모르는 채 저장해도 합친다 (같은 문서의 쓰기는 storage 이벤트가 오지 않는다)
+  await p.evaluate(([k, np]) => { const s = JSON.parse(localStorage.getItem(k)); s.projects = [np, ...s.projects]; localStorage.setItem(k, JSON.stringify(s)); }, [LS, qp("pc-ghost", { client: "잠든사이기관" })]);
+  await register(p, "셋째기관", "C사업");
+  await p.waitForTimeout(200);
+  st = await getState(p);
+  ok("stale tab: writing merges instead of overwriting", st.projects.some((x) => x.client === "잠든사이기관") && st.projects.some((x) => x.client === "셋째기관"));
+
+  // 3) 저장 실패 — 조용히 넘기지 않는다
+  await p.evaluate((k) => { const orig = Storage.prototype.setItem; window.__orig = orig; Storage.prototype.setItem = function (key, v) { if (key === k) throw new DOMException("full", "QuotaExceededError"); return orig.call(this, key, v); }; }, LS);
+  await register(p, "저장안됨기관", "D사업");
+  await p.waitForSelector('[data-testid="save-error"]', { timeout: 4000 }).catch(() => {});
+  ok("save failure: banner appears with a backup button", (await p.locator('[data-testid="save-error"]').count()) === 1 && (await p.textContent('[data-testid="save-error"]')).includes("저장되지 않았습니다"));
+  const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+  await p.click('[data-testid="save-error"] button');
+  const file = await dl; const path = file ? await file.path() : null;
+  ok("save failure: backup still contains the unsaved project", !!path && readFileSync(path, "utf8").includes("저장안됨기관"));
+  await p.evaluate(() => { Storage.prototype.setItem = window.__orig; });
+  await register(p, "다시됨기관", "E사업"); await p.waitForTimeout(200);
+  ok("save failure: clears itself and nothing was lost once saving works", (await p.locator('[data-testid="save-error"]').count()) === 0 && (await getState(p)).projects.some((x) => x.client === "저장안됨기관"));
+
+  // 4) 실데이터 중 Demo Reset — 취소하면 그대로, 승인해도 되돌릴 수 있다
+  await visit(p, "/ax/settings");
+  let accept = false; let msg = "";
+  p.on("dialog", (d) => { msg = d.message(); return accept ? d.accept() : d.dismiss(); });
+  const before = (await getState(p)).projects.length;
+  await p.click('button:has-text("Demo Reset")'); await p.waitForTimeout(150);
+  ok("reset in real mode: asks first, cancel keeps everything", msg.includes("실제로 입력한") && (await getState(p)).projects.length === before);
+  accept = true;
+  await p.click('button:has-text("Demo Reset")'); await p.waitForTimeout(250);
+  ok("reset: goes back to demo state", (await getState(p)).dataMode === "demo");
+  await p.click('[data-testid="recovery"] li:has-text("Demo Reset 전") button:has-text("이 상태로")'); await p.waitForTimeout(250);
+  st = await getState(p);
+  ok("reset: recovery copy brings the real data back", st.dataMode === "real" && st.projects.length === before && st.projects.some((x) => x.client === "셋째기관"));
+
+  // 5) 깨진 저장값 — 덮어쓰지 않고 남긴다
+  await p.evaluate((k) => localStorage.setItem(k, '{"projects":[{"id":"pc-9","client":"깨진'), LS);
+  await visit(p, "/ax");
+  ok("corrupt storage: app opens and says so", (await p.locator('[data-testid="load-broken"]').count()) === 1);
+  const rec = await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-recovery-v1") || "[]"));
+  ok("corrupt storage: original text preserved for recovery", rec[0]?.reason === "저장값을 읽지 못함" && rec[0]?.raw.includes("깨진"));
+
+  // 6) 백업 알림 — 7일 지나면 오늘 할 일에, 받으면 사라진다
+  await seed(p, { projects: [qp("pc-1")], pilotStartedAt: "2026-09-05T00:00:00.000Z" }, "/ax");
+  ok("backup: reminder in today's list after 7 days", (await p.textContent('[data-tutorial="todo"]')).includes("데이터 백업 내려받기"));
+  await p.click('[data-tutorial="todo"] a:has-text("데이터 백업 내려받기")'); await p.waitForSelector('[data-testid="data-safety"]');
+  ok("backup: reminder leads to the backup panel", p.url().endsWith("/ax/settings#backup") && (await p.textContent('[data-testid="backup-status"]')).includes("아직 백업한 적이 없습니다"));
+  const d2 = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+  await p.click('button:has-text("전체 데이터 내보내기")');
+  const f2 = await d2;
+  ok("backup: file named with the local date", f2?.suggestedFilename() === "shine-ax-backup-2026-09-15.json", f2?.suggestedFilename());
+  ok("backup: status turns to 오늘 백업", (await p.textContent('[data-testid="backup-status"]')).includes("오늘 백업했습니다"));
+  await visit(p, "/ax");
+  ok("backup: reminder gone after backing up", !(await p.textContent('[data-tutorial="todo"]')).includes("데이터 백업 내려받기"));
+
+  // 7) 팀 데이터 합치기 — 박실장 기기에서 내보낸 파일
+  const teammate = { schemaVersion: 6, exportedBy: "박실장", exportedAt: "2026-09-15T00:30:00.000Z", dataMode: "real", team: ["박실장", "최기사"], projects: [
+    qp("pc-1", { budget: 33000000, updatedAt: "2026-09-15T00:10:00.000Z", changeLog: [{ at: "2026-09-15T00:10:00.000Z", field: "견적금액", from: "3,000만원", to: "3,300만원", by: "박실장" }], notes: [{ id: "nx", at: "2026-09-15T00:05:00.000Z", kind: "현장", text: "벽면 석재 확인", by: "박실장" }] }),
+    qp("pc-77", { client: "팀원등록기관", name: "외부사인" }),
+  ] };
+  await visit(p, "/ax/settings");
+  await p.setInputFiles('input[aria-label="합칠 팀 데이터 JSON"]', { name: "x.json", mimeType: "application/json", buffer: Buffer.from('{"hello":1}') }); await p.waitForTimeout(150);
+  ok("merge: foreign file refused, nothing changes", (await p.locator('[data-testid="merge-preview"]').count()) === 0 && (await getState(p)).projects.length === 1);
+  const up = () => p.setInputFiles('input[aria-label="합칠 팀 데이터 JSON"]', { name: "park.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(teammate)) });
+  await up(); await p.waitForSelector('[data-testid="merge-preview"]');
+  const pv = await p.textContent('[data-testid="merge-preview"]');
+  ok("merge: preview says who and what before applying", pv.includes("박실장") && /새 프로젝트\s*1건/.test(pv) && /바뀌는 프로젝트\s*1건/.test(pv) && (await getState(p)).projects.length === 1, pv.slice(0, 120));
+  await p.click('[data-testid="merge-preview"] button:has-text("합치기")'); await p.waitForTimeout(200);
+  st = await getState(p);
+  const m1 = st.projects.find((x) => x.id === "pc-1");
+  ok("merge: teammate's price edit, note and new project arrive", st.projects.length === 2 && m1.budget === 33000000 && m1.notes.length === 1 && st.team.includes("최기사") && st.team.includes("권유진"));
+  await up(); await p.waitForSelector('[data-testid="merge-preview"]');
+  ok("merge: same file twice adds nothing", (await p.textContent('[data-testid="merge-preview"]')).includes("이미 같은 내용입니다"));
+  ok("v20 safety: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B12. v20 — 실수 복구: 단계 · 보관 · CSV · 발주 · 입찰 ==================== */
+if (want("v20-undo")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  p.on("dialog", (d) => d.accept());
+  await seed(p, { projects: [qp("pc-1"), qp("pc-2", { client: "구리시립미술관", name: "외부 파사드", stage: "견적" })] });
+
+  await openRow(p, "하남도서관");
+  await p.click('button:has-text("다음 단계로 이동")'); await p.waitForSelector('[data-testid="toast-undo"]');
+  ok("undo: stage moved", (await getState(p)).projects.find((x) => x.id === "pc-1").stage === "견적");
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  let one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("undo: toast button restores stage and leaves no trace in history", one.stage === "디자인" && one.stageLog.length === 2);
+  await p.click('button:has-text("다음 단계로 이동")'); await p.waitForSelector('[data-testid="toast-undo"]');
+  await p.keyboard.press("Control+z"); await p.waitForTimeout(150);
+  ok("undo: Ctrl+Z does the same", (await getState(p)).projects.find((x) => x.id === "pc-1").stage === "디자인");
+
+  // 여러 단계 건너뛰기 · 되돌리기는 사유 필수
+  await p.click('[aria-label="바로 하기"] button:has-text("단계")');
+  await p.click('[data-testid="stage-panel"] button:has-text("승인")'); await p.waitForTimeout(150);
+  ok("stage: jump ahead several steps at once", (await getState(p)).projects.find((x) => x.id === "pc-1").stage === "승인");
+  await p.click('[aria-label="바로 하기"] button:has-text("단계")');
+  await p.click('[data-testid="stage-panel"] button:has-text("디자인")');
+  await p.click('form[aria-label="단계 되돌리기"] button[type="submit"]'); await p.waitForTimeout(120);
+  ok("stage: going back without a reason is refused", (await getState(p)).projects.find((x) => x.id === "pc-1").stage === "승인");
+  await p.fill('input[aria-label="되돌리는 사유"]', "발주처 시안 재요청"); await p.click('form[aria-label="단계 되돌리기"] button[type="submit"]'); await p.waitForTimeout(150);
+  one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("stage: going back keeps the reason in history", one.stage === "디자인" && one.stageLog.at(-1).back === true && one.stageLog.at(-1).reason === "발주처 시안 재요청" && (await p.textContent('[data-testid="timeline"]')).includes("발주처 시안 재요청"));
+
+  // 보관 → 목록·KPI에서 빠짐 → 보관함에서 복원
+  await p.click('button:has-text("목록에서 치우기")'); await p.click('[data-testid="archive-panel"] button:has-text("중복 등록")'); await p.waitForTimeout(200);
+  ok("archive: leaves the list, drawer closes, vault button appears", !(await p.locator('tr:has-text("하남도서관")').count()) && !(await p.locator("#proj-title").count()) && (await p.textContent('[data-testid="vault-open"]')).includes("1건"));
+  await visit(p, "/ax");
+  ok("archive: excluded from dashboard counts", (await p.textContent('[data-tutorial="kpi-row"]')).includes("1건") && !(await body(p)).includes("하남도서관"));
+  await visit(p, "/ax/pipeline?open=pc-1"); await p.waitForSelector('[data-testid="vault"]');
+  ok("archive: a link to an archived project opens the vault and explains", (await p.textContent('[data-testid="vault"]')).includes("중복 등록") && (await body(p)).includes("보관함에 있는 프로젝트입니다"));
+  await p.click('[data-testid="vault"] button:has-text("되돌리기")'); await p.waitForTimeout(150);
+  one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("archive: restore brings it back with full history", !one.archived && one.stageLog.length === 4);
+  await p.keyboard.press("Escape");
+  // 완전 삭제
+  await openRow(p, "구리시립미술관");
+  await p.click('button:has-text("목록에서 치우기")'); await p.fill('input[aria-label="보관 사유 직접 입력"]', "개인정보 삭제 요청"); await p.click('[data-testid="archive-panel"] button[type="submit"]'); await p.waitForTimeout(150);
+  await p.click('[data-testid="vault-open"]'); await p.click('[data-testid="vault"] button:has-text("완전 삭제")'); await p.waitForTimeout(150);
+  let st = await getState(p);
+  ok("delete: gone from storage, remembered so a merge can't bring it back", !st.projects.some((x) => x.id === "pc-2") && st.deletedIds.includes("pc-2"));
+  await p.keyboard.press("Escape");
+
+  // CSV 묶음 되돌리기 — 그 사이 손댄 건은 남긴다
+  await p.click('button[aria-label="CSV로 프로젝트 가져오기"]');
+  await p.fill('textarea[aria-label="CSV 붙여넣기"]', "발주처,사업명,연락처,발주처담당자\n가기관,가사업,031-111-2222,김주무관\n나기관,나사업,,\n다기관,다사업,,");
+  await p.click('[data-testid="csv-import"] button:has-text("3건 가져오기")'); await p.waitForTimeout(200);
+  ok("csv: client contact imported", (await getState(p)).projects.find((x) => x.client === "가기관")?.contact?.phone === "031-111-2222");
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  ok("csv: whole import undone from the toast", !(await getState(p)).projects.some((x) => ["가기관", "나기관", "다기관"].includes(x.client)));
+  await visit(p, "/ax/settings");
+  await p.fill('textarea[aria-label="CSV 붙여넣기"]', "발주처,사업명\n라기관,라사업\n마기관,마사업");
+  await p.click('[data-testid="csv-import"] button:has-text("2건 가져오기")'); await p.waitForTimeout(150);
+  await p.evaluate(() => { const s = document.querySelector('[data-testid="csv-last"]'); return !!s; });
+  const p3 = await ctx.newPage(); await visit(p3, "/ax/pipeline"); await openRow(p3, "라기관");
+  await p3.fill('textarea[aria-label="기록 내용"]', "벌써 통화함"); await p3.click('form[aria-label="기록 남기기"] button[type="submit"]'); await p3.waitForTimeout(200); await p3.close();
+  await p.click('[data-testid="csv-last"] button:has-text("가져오기 되돌리기")'); await p.waitForTimeout(150);
+  st = await getState(p);
+  ok("csv: undo keeps rows someone already worked on", st.projects.some((x) => x.client === "라기관") && !st.projects.some((x) => x.client === "마기관") && (await body(p)).includes("손댄 1건은 남겼습니다"));
+
+  // 발주 · 입찰
+  await visit(p, "/ax/production");
+  await p.locator('button:has-text("새 발주 등록")').first().click();
+  await p.fill('input[aria-label="파트너"]', " 빛나라사인 "); await p.fill('input[aria-label="제작 품목"]', "유도사인 10EA"); await p.fill('input[aria-label="납기"]', "2026-10-01"); await p.fill('input[aria-label="제작비"]', "820만");
+  await p.click('form[aria-label="새 발주 등록"] button[type="submit"]'); await p.waitForTimeout(150);
+  st = await getState(p);
+  ok("order: '820만' understood, partner trimmed", st.customOrders[0].cost === 8200000 && st.customOrders[0].partner === "빛나라사인");
+  await p.locator('table button[aria-label="유도사인 10EA 다음 상태"]').click(); await p.waitForTimeout(120);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
+  ok("order: status undo goes back to 발주 전", !(await getState(p)).orderStates[st.customOrders[0].id]);
+  await p.locator('table button[aria-label="유도사인 10EA 발주 지우기"]').click(); await p.waitForTimeout(120);
+  ok("order: mistaken order can be removed", (await getState(p)).customOrders.length === 0);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
+  st = await getState(p);
+  ok("order: and brought back", st.customOrders.length === 1 && st.deletedIds.length === 1);
+  await visit(p, "/ax/bids");
+  await p.locator('button:has-text("새 입찰 등록")').first().click();
+  await p.fill('input[aria-label="발주기관"]', "보령시"); await p.fill('input[aria-label="사업명"]', "시청사 안내사인"); await p.fill('input[aria-label="마감일"]', "2026-09-25"); await p.fill('input[aria-label="추정가격"]', "1.2억");
+  await p.click('form[aria-label="새 입찰 등록"] button[type="submit"]'); await p.waitForTimeout(150);
+  st = await getState(p); const bid = st.customBids[0];
+  ok("bid: '1.2억' is 120,000,000 (used to become 12)", bid.amount === 120000000, String(bid.amount));
+  for (let i = 0; i < 3; i++) { await p.click('button[aria-label="보령시 다음 단계"]'); await p.waitForTimeout(80); }
+  await p.click('[aria-label="보령시 결과 입력"] button:has-text("낙찰")'); await p.waitForTimeout(200);
+  ok("bid: win creates a project", (await getState(p)).projects.some((x) => x.id === "pb-" + bid.id));
+  await p.click('button[aria-label="보령시 결과 고치기"]'); await p.waitForTimeout(150);
+  st = await getState(p);
+  ok("bid: result can be corrected, untouched project removed with it", !st.bidStates[bid.id].result && st.bidStates[bid.id].status === "결과대기" && !st.projects.some((x) => x.id === "pb-" + bid.id), JSON.stringify(st.bidStates[bid.id]).slice(0, 120));
+  ok("v20 undo: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B13. v20 — 프로젝트 기록 · 연락처 · 완료 증빙 · 역할 · 할 일 재노출 · 현지 날짜 ==================== */
+if (want("v20-records")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 }, { timezoneId: "Asia/Seoul" });
+  await ctx.clock.setSystemTime(new Date("2026-09-15T08:05:00+09:00")); // UTC로는 아직 9월 14일
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  p.on("dialog", (d) => d.accept());
+  await seed(p, { projects: [qp("pc-1"), qp("pc-9", { client: "완료초등학교", name: "실명사인", stage: "완료", stageLog: [{ stage: "설치", at: "2026-09-01T01:00:00.000Z" }, { stage: "완료", at: "2026-09-12T01:00:00.000Z" }] }), qp("pc-5", { client: "조용한보건소", name: "외부간판", updatedAt: "2026-09-02T01:00:00.000Z", stageLog: [{ stage: "디자인", at: "2026-09-02T01:00:00.000Z" }] })] });
+
+  // 연락처 — 없으면 추가로 이끌고, 있으면 전화 링크
+  await openRow(p, "하남도서관");
+  await p.click('[aria-label="바로 하기"] button:has-text("전화")'); await p.waitForSelector('form[aria-label="프로젝트 정보 수정"]');
+  await p.click("summary:has-text('발주처 담당자 연락처')");
+  await p.fill('input[aria-label="발주처 담당자 이름"]', "김주무관"); await p.fill('input[aria-label="발주처 담당자 전화"]', "031-123-4567"); await p.fill('input[aria-label="견적금액"]', "1.2억");
+  ok("form: '1.2억' preview shows won", (await p.textContent('[data-testid="budget-hint"]')).includes("120,000,000원"));
+  await p.selectOption('select[aria-label="담당자"]', "이팀장");
+  await p.click('form[aria-label="프로젝트 정보 수정"] button[type="submit"]'); await p.waitForTimeout(150);
+  ok("contact: phone becomes a call link", (await p.getAttribute('[aria-label="바로 하기"] a', "href")) === "tel:0311234567" && (await p.textContent('[data-testid="contact-line"]')).includes("김주무관"));
+  let one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("change log: price and owner edits recorded, name/category not", one.budget === 120000000 && one.changeLog.map((c) => c.field).join() === "견적금액,담당");
+
+  // 기록 남기기 — 이름은 저장한 뒤에 한 번만 묻는다
+  await p.click('[aria-label="기록 종류"] button:has-text("통화")'); await p.fill('textarea[aria-label="기록 내용"]', "시안 2안 확정\n금요일까지 수정본"); await p.click('form[aria-label="기록 남기기"] button[type="submit"]'); await p.waitForTimeout(120);
+  ok("note: saved first, then asks who is writing", (await p.locator('[data-testid="ask-me"]').count()) === 1 && (await getState(p)).projects.find((x) => x.id === "pc-1").notes.length === 1);
+  await p.click('[data-testid="ask-me"] button:has-text("박실장")');
+  await p.fill('textarea[aria-label="기록 내용"]', "두 번째 메모"); await p.keyboard.press("Control+Enter"); await p.waitForTimeout(120);
+  one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("note: later notes carry the name, not asked again", one.notes[1].by === "박실장" && (await p.locator('[data-testid="ask-me"]').count()) === 0);
+  const first = await p.locator('[data-testid="timeline"] li').first().textContent();
+  ok("timeline: newest first, with kind and author", first.includes("두 번째 메모") && first.includes("박실장"));
+  ok("timeline: stage, change and note in one stream", (await p.locator('[data-testid="timeline"] li').evaluateAll((xs) => new Set(xs.map((x) => x.dataset.kind)).size)) >= 3);
+  await p.click('button[aria-label="통화 기록 지우기"]'); await p.waitForTimeout(100); await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
+  ok("note: delete and undo", (await getState(p)).projects.find((x) => x.id === "pc-1").notes.length === 2);
+  await p.keyboard.press("Escape");
+
+  // 직원 역할 — 금액이 새지 않는다
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
+  await visit(p, "/ax/pipeline"); await openRow(p, "하남도서관");
+  const staffView = await body(p);
+  ok("staff: no amounts in list, drawer or history", !/1\.2억|120,000,000|3,000만원/.test(staffView) && !staffView.includes("예상 Margin") && staffView.includes("담당 박실장 → 이팀장"));
+  await visit(p, "/ax"); const staffDash = await body(p);
+  ok("staff: dashboard hides amounts and finance to-dos", !/1\.2억/.test(staffDash) && !(await p.textContent('[data-tutorial="todo"]')).includes("원가 입력"));
+  await visit(p, "/ax/briefing");
+  ok("staff: briefing shows no margin figures", (await body(p)).includes("금액 지표는 대표 역할에서만"));
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "ceo"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
+
+  // 할 일 → 그 프로젝트로 바로 · 멈춘 프로젝트 · 다음 날 다시
+  await visit(p, "/ax");
+  const todo = p.locator('[data-tutorial="todo"]');
+  ok("todo: quiet project surfaced with days", (await todo.textContent()).includes("조용한보건소 진행 상황 확인") && (await todo.textContent()).includes("13일째 기록 없음"));
+  ok("todo: missing completion documents surfaced", (await todo.textContent()).includes("완료초등학교 완료 증빙 챙기기"));
+  await todo.locator('a:has-text("조용한보건소 진행")').click(); await p.waitForSelector("#proj-title");
+  ok("todo: opens that very project, address cleaned", (await p.textContent("#proj-title")) === "조용한보건소" && p.url().endsWith("/ax/pipeline"));
+  await visit(p, "/ax");
+  const item = todo.locator('li:has-text("조용한보건소 진행")');
+  for (const s of ["확인", "실행중", "완료"]) { await item.locator(`button[aria-label="${s}(으)로 변경"]`).click(); await p.waitForTimeout(80); }
+  ok("todo: done today", (await item.textContent()).includes("완료"));
+  await ctx.clock.setSystemTime(new Date("2026-09-16T09:00:00+09:00")); await visit(p, "/ax");
+  ok("todo: back the next day because nothing changed", (await item.textContent()).includes("추천됨") && (await item.locator('[data-testid="todo-again"]').count()) === 1);
+  const st = await getState(p);
+  ok("todo: every step kept in the log with a readable name", st.actionLog.length === 3 && st.actionLog[2].label === "조용한보건소 진행 상황 확인");
+  await ctx.clock.setSystemTime(new Date("2026-09-15T08:10:00+09:00"));
+
+  // 완료 증빙 — 확인한 것만
+  await visit(p, "/ax/evidence");
+  const docs = p.locator('[aria-label="완료초등학교 완료 증빙"]');
+  ok("closeout: nothing pre-ticked", (await docs.locator('[aria-checked="true"]').count()) === 0);
+  await docs.locator('button:has-text("준공 사진")').click(); await p.waitForTimeout(100);
+  ok("closeout: ticking records it and counts", (await docs.locator('[aria-checked="true"]').count()) === 1 && (await body(p)).includes("준공 사진 확인 1") && !!(await getState(p)).projects.find((x) => x.id === "pc-9").closeout["준공 사진"]);
+  const evText = await body(p);
+  ok("evidence: stage move and note logged, note text not", evText.includes("하남도서관 통화 기록") && !evText.includes("시안 2안 확정"));
+
+  // 오전 9시 전(한국) — 어제 날짜가 찍히지 않는다
+  await visit(p, "/ax/production");
+  await p.locator('button:has-text("새 발주 등록")').first().click();
+  await p.fill('input[aria-label="파트너"]', "화성 공장"); await p.fill('input[aria-label="제작 품목"]', "파일론"); await p.fill('input[aria-label="납기"]', "2026-10-01");
+  await p.click('form[aria-label="새 발주 등록"] button[type="submit"]'); await p.waitForTimeout(120);
+  ok("8am in Korea: order date is today, not yesterday", (await getState(p)).customOrders[0].orderDate === "2026-09-15", (await getState(p)).customOrders[0].orderDate);
+  ok("v20 records: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+
+  // 인쇄물 — 시연 프로젝트가 실적으로 나가지 않는다
+  const { ctx: c2, p: q } = await page({ width: 1280, height: 900 });
+  await fresh(q); await visit(q, "/ax/evidence");
+  ok("print: demo projects never listed as performance", !(await q.textContent(".print-area")).includes("캠퍼스 유도사인 2차") && (await body(q)).includes("캠퍼스 유도사인 2차"));
+  await c2.close();
+}
+
+/* ==================== B14. v20 — 폰: 상세 시트 · 엄지 버튼 · 되돌리기 · 360+매우 크게 ==================== */
+if (want("v20-phone")) {
+  for (const [w, font] of [[390, "md"], [360, "xl"]]) {
+    const ctx = await newCtx({ viewport: { width: w, height: 844 }, isMobile: true, hasTouch: true });
+    const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+    await seed(p, { fontScale: font, me: "박실장", projects: [qp("pc-1", { client: "아주긴이름의공공기관중앙행정복합청사관리본부", contact: { name: "김주무관", phone: "010-1234-5678", email: "long.email.address@example-agency.go.kr" }, notes: [{ id: "n1", at: "2026-09-14T02:00:00.000Z", kind: "현장", text: "https://example.com/아주-긴-주소-줄바꿈-없는-글자가-들어와도-넘치지-않아야-한다-abcdefghijklmnopqrstuvwxyz", by: "박실장" }] })] });
+    await p.locator("tbody tr").first().tap(); await p.waitForSelector("#proj-title"); await p.waitForTimeout(250);
+    const m = await p.evaluate(() => {
+      const panel = document.querySelector(".ov-panel"); const scroller = panel.firstElementChild;
+      const small = [...panel.querySelectorAll("a, button")].filter((b) => b.offsetParent && !b.classList.contains("tap-pad")).map((b) => ({ r: b.getBoundingClientRect(), t: b.textContent.trim().slice(0, 12) })).filter(({ r }) => r.height < 36 || r.width < 36).map((x) => x.t);
+      return { doc: document.documentElement.scrollWidth, inner: scroller.scrollWidth - scroller.clientWidth, small, quick: [...panel.querySelectorAll('[aria-label="바로 하기"] > *')].map((b) => Math.round(b.getBoundingClientRect().height)) };
+    });
+    ok(`phone ${w}/${font}: drawer doesn't overflow sideways`, m.doc <= w && m.inner <= 1, JSON.stringify(m));
+    ok(`phone ${w}/${font}: thumb-size targets`, m.small.length === 0 && m.quick.every((h) => h >= 44), m.small.join(","));
+    await p.locator('button:has-text("다음 단계로 이동")').tap(); await p.waitForSelector('[data-testid="toast-undo"]');
+    const t = await p.locator('[data-testid="toast-undo"]').boundingBox();
+    ok(`phone ${w}/${font}: undo toast fits the screen`, t.x >= 0 && t.x + t.width <= w, JSON.stringify(t));
+    await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(150);
+    ok(`phone ${w}/${font}: undo by thumb`, (await getState(p)).projects[0].stage === "디자인");
+    await visit(p, "/ax/settings");
+    const sw = await p.evaluate(() => document.documentElement.scrollWidth);
+    await p.locator('nav[aria-label="설정 바로가기"] a:has-text("데이터·백업")').tap(); await p.waitForTimeout(400);
+    const top = await p.evaluate(() => document.querySelector("#data").getBoundingClientRect().top);
+    ok(`phone ${w}/${font}: settings shortcut lands on data, no overflow`, sw <= w && top >= 0 && top < 420, `${sw} top=${Math.round(top)}`);
+    ok(`phone ${w}/${font}: no page errors`, errs.length === 0, errs.join("; "));
+    await ctx.close();
+  }
 }
 
 await browser.close();

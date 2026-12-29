@@ -28,7 +28,7 @@ export function AiReadyBadge({
         className={`tap inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6875rem] font-bold ${
           dark
             ? "bg-white/10 text-accent hover:bg-white/15"
-            : "bg-[var(--ic-ai)]/12 text-[var(--ic-ai)] hover:bg-[var(--ic-ai)]/18"
+            : "bg-[var(--ic-ai)]/12 text-[var(--ink-ai)] hover:bg-[var(--ic-ai)]/18"
         }`}
         aria-haspopup="dialog"
         title="이 기능의 AI 연결 상태 보기"
@@ -47,7 +47,7 @@ export function AiReadyModal({ engine, onClose }: { engine?: AiEngine; onClose: 
     <Overlay onClose={onClose} align="bottom" labelledBy="ai-ready-title">
       <div className="anim-sheet max-h-[88dvh] w-screen max-w-2xl overflow-y-auto rounded-t-2xl bg-surface p-6 pb-8 shadow-2xl sm:mx-4 sm:rounded-2xl sm:p-8">
         <div className="mb-3 flex items-start justify-between gap-3">
-          <span className="rounded-full bg-[var(--ic-ai)]/12 px-2.5 py-0.5 text-[0.6875rem] font-bold text-[var(--ic-ai)]">
+          <span className="rounded-full bg-[var(--ic-ai)]/12 px-2.5 py-0.5 text-[0.6875rem] font-bold text-[var(--ink-ai)]">
             ✦ AI READY
           </span>
           <button onClick={onClose} className="tap -m-2 rounded-lg p-2 text-muted hover:bg-soft hover:text-ink" aria-label="닫기">
@@ -88,11 +88,11 @@ export function AiReadyModal({ engine, onClose }: { engine?: AiEngine; onClose: 
 
               <div className="mt-3 grid gap-2 rounded-lg bg-surface p-3 text-xs sm:grid-cols-2">
                 <p>
-                  <span className="font-bold text-[var(--ic-evidence)]">현재 MVP</span>
+                  <span className="font-bold text-[var(--ink-evidence)]">현재 MVP</span>
                   <span className="mt-0.5 block text-ink-2">{e.now}</span>
                 </p>
                 <p>
-                  <span className="font-bold text-[var(--ic-ai)]">향후</span>
+                  <span className="font-bold text-[var(--ink-ai)]">향후</span>
                   <span className="mt-0.5 block text-ink-2">{e.next}</span>
                 </p>
               </div>

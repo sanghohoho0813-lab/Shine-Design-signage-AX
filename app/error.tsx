@@ -10,7 +10,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-canvas px-6 text-center">
-      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--ic-risk)]/12 text-2xl text-[var(--ic-risk)]" aria-hidden>
+      <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--ic-risk)]/12 text-2xl text-[var(--ink-risk)]" aria-hidden>
         !
       </span>
       <h1 className="t-h2 mt-5 text-ink">화면을 불러오지 못했습니다</h1>

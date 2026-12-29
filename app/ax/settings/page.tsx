@@ -7,12 +7,15 @@ import { toast } from "@/components/Toast";
 import { InstallCard } from "@/components/ax/InstallCard";
 import { TeamEditor, PilotReadiness, PilotWizard } from "@/components/ax/Pilot";
 import { CsvImport } from "@/components/ax/CsvImport";
+import { DataSafety } from "@/components/ax/DataSafety";
+import { WhoAmI } from "@/components/ax/Timeline";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
 import { AI_ENGINES, AI_SUMMARY, METHOD_LABELS, LEVEL_LABELS, ERROR_COST_LABELS } from "@/lib/ai";
 import { ENTITIES, CSV_SAMPLES } from "@/lib/dictionary";
 import { CREDENTIALS, DIRECT_PRODUCTION } from "@/lib/company";
+import { saveCsv } from "@/lib/file";
 import { readEvents, clearEvents, EVENT_LABELS, type TrackedEvent } from "@/lib/events";
 
 /* ---------------------------------------------------------------------------
@@ -54,13 +57,7 @@ export default function SettingsPage() {
   if (!app.hydrated) return <AxSkeleton variant="cards" />;
 
   const download = (name: string, text: string) => {
-    const blob = new Blob(["﻿" + text], { type: "text/csv;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `shine-${name}-sample.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveCsv(`shine-${name}-sample.csv`, text);
     toast(`${name} 샘플 CSV를 내려받았습니다`);
   };
 
@@ -72,9 +69,15 @@ export default function SettingsPage() {
         <h2 className="text-lg font-black text-ink">설정</h2>
         <Provenance />
       </div>
+      {/* 바로가기 — 설정이 길어 폰에서 백업·팀까지 한참 내려가야 했다 (v20) */}
+      <nav className="sticky top-[var(--ax-topbar-h,3.5rem)] z-20 -mx-4 flex gap-1.5 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur scrollbar-thin sm:-mx-6 sm:px-6" aria-label="설정 바로가기">
+        {([["pilot", "PILOT"], ["people", "사용자·팀"], ["data", "데이터·백업"], ["look", "화면"], ["demo", "데모"], ["ai", "AI"]] as const).map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="tap flex min-h-9 shrink-0 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink-2 hover:bg-soft">{label}</a>
+        ))}
+      </nav>
 
       {/* ------------------------------- 화면 ------------------------------- */}
-      <Card title="화면" desc="Theme · Font Scale · Motion — PC와 모바일, 미리보기 안까지 동일하게 적용됩니다.">
+      <Card id="look" title="화면" desc="Theme · Font Scale · Motion — PC와 모바일, 미리보기 안까지 동일하게 적용됩니다.">
         <p className="text-xs font-semibold text-ink-2">
           Theme <span className="text-muted">— Canonical {THEMES.length}종 · 각 6개 토큰</span>
         </p>
@@ -152,7 +155,7 @@ export default function SettingsPage() {
       </Card>
 
       {/* --------------------------- 사용자 / 권한 -------------------------- */}
-      <Card title="사용자 · 권한" desc="역할을 바꾸면 메뉴·금액 지표·AX 진입점이 실제로 달라집니다.">
+      <Card id="people" title="사용자 · 권한" desc="역할을 바꾸면 메뉴·금액 지표·AX 진입점이 실제로 달라집니다.">
         <div className="grid grid-cols-3 gap-2">
           {(Object.keys(ROLE_LABELS) as Role[]).map((r) => (
             <button
@@ -213,6 +216,10 @@ export default function SettingsPage() {
           팀 <span className="font-normal text-muted">— 프로젝트 담당자로 고를 수 있는 사람</span>
         </p>
         <div className="mt-2"><TeamEditor /></div>
+        <div className="mt-3 rounded-xl bg-canvas p-3.5">
+          <WhoAmI label="이 기기를 쓰는 사람" />
+          <p className="mt-1.5 text-[0.6875rem] text-muted">고르면 단계 이동·기록·납기 변경에 이름이 남습니다. 로그인이 아니라 표시이므로, 기기를 함께 쓰면 바꿔 주세요.</p>
+        </div>
 
         {/* AX Owner */}
         <p className="mt-5 text-xs font-semibold text-ink-2">
@@ -240,11 +247,11 @@ export default function SettingsPage() {
       </Card>
 
       {/* -------------------------------- 데모 ------------------------------ */}
-      <Card title="데모" desc="현재 단계와 시연 도구입니다.">
+      <Card id="demo" title="데모" desc="현재 단계와 시연 도구입니다.">
         <div className="mb-3 rounded-xl bg-canvas px-3.5 py-3">
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="text-ink-2">현재 단계</span>
-            <span className="rounded-full bg-[var(--ic-sales)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--ic-sales)]">{app.deliveryStage}</span>
+            <span className="rounded-full bg-[var(--ic-sales)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--ink-sales)]">{app.deliveryStage}</span>
             <span className="text-xs text-muted">{STAGE_LABELS[app.deliveryStage]}</span>
           </div>
           {/* Delivery Stage 선언 — DEMO에서는 Baseline 대비 변화를 숨겨 시연 값으로 개선율을 만들지 않는다 */}
@@ -284,6 +291,8 @@ export default function SettingsPage() {
           </button>
           <button
             onClick={() => {
+              // 실데이터를 쓰는 중이면 한 번 더 묻는다 — 예전에는 한 번 누르면 전부 사라졌다 (v20)
+              if ((app.dataMode === "real" || app.pilotStartedAt) && !window.confirm("실제로 입력한 프로젝트·문의·기록까지 모두 시연 초기 상태로 바뀝니다.\n지금 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
               app.resetDemo();
               try {
                 localStorage.removeItem("shine-ax-tutorial-seen");
@@ -294,7 +303,7 @@ export default function SettingsPage() {
             }}
             className="tap hover-lift rounded-xl border border-[var(--ic-risk)]/30 p-4 text-left hover:bg-[var(--ic-risk)]/5"
           >
-            <span className="block text-sm font-bold text-[var(--ic-risk)]">{resetDone ? "초기화 완료 ✓" : "Demo Reset"}</span>
+            <span className="block text-sm font-bold text-[var(--ink-risk)]">{resetDone ? "초기화 완료 ✓" : "Demo Reset"}</span>
             <span className="text-xs text-muted">문의·진행 상태·Action 기록·테마를 초기 데모 상태로 복원</span>
           </button>
         </div>
@@ -333,12 +342,14 @@ export default function SettingsPage() {
       {wizard && <PilotWizard onClose={() => setWizard(false)} />}
 
       {/* ------------------------------- 데이터 ----------------------------- */}
-      <Card title="데이터" desc="이 화면의 숫자가 어디서 오는지, 어떤 형식으로 들어오는지입니다.">
+      <Card id="data" title="데이터" desc="백업·합치기부터, 숫자가 어디서 오는지까지입니다.">
+        <DataSafety />
+        <p className="mb-2 mt-6 text-xs font-semibold text-ink-2">지금 상태</p>
         <ul className="space-y-2 text-sm">
           <Row k="데이터 소스" v={`${app.deliveryStage === "DEMO" ? "Demo Repository" : app.deliveryStage + " Repository"} — 브라우저 localStorage (shine-ax-state-v1 · schema v${SCHEMA_VERSION})`} />
           <Row k="마지막 업데이트" v={fmtTime(app.updatedAt) ?? "시드 상태 (변경 없음)"} />
           <Row k="데이터 모드" v={app.dataMode === "real" ? "실데이터만 (시연 시드 숨김)" : "시연 데이터 포함"} />
-          <Row k="교체 지점" v="CSV 가져오기(프로젝트, v19) → Supabase → 외부 API — 같은 필드 구조" />
+          <Row k="교체 지점" v="파일로 합치기(지금) → Supabase 실시간 공유 → 외부 API — 같은 필드 구조" />
         </ul>
 
         {/* 쌓이는 데이터 — 12개월 뒤 자산이 되는 것들의 현재 양 */}
@@ -349,7 +360,7 @@ export default function SettingsPage() {
           {[
             ["프로젝트", app.projects.length, `문의 유입 ${app.projects.filter((p) => p.fromInquiry).length}`],
             ["단계 이력", app.projects.reduce((n, p) => n + (p.stageLog?.length ?? 0), 0), "stageLog 건"],
-            ["Action 기록", Object.keys(app.actionStates).length, `완료 ${app.doneActions.length}`],
+            ["처리 기록", Math.max(app.actionLog.length, Object.keys(app.actionStates).length), `메모·통화 ${app.projects.reduce((n, p) => n + (p.notes?.length ?? 0), 0)}`],
             ["행동 이벤트", events.length, "최근 200건 보관"],
           ].map(([k, v, sub]) => (
             <li key={String(k)} className="rounded-xl border border-line p-3">
@@ -360,48 +371,6 @@ export default function SettingsPage() {
           ))}
         </ul>
         <p className="mt-1.5 text-[0.6875rem] text-muted">수행 실적 {RECORD_TOTAL}건(지명원)은 코드에 고정된 공개 자료라 여기에 세지 않습니다.</p>
-
-        {/* 백업 · 이관 — 데이터가 날아가지 않게 */}
-        <p className="mt-5 text-xs font-semibold text-ink-2">
-          백업 · 이관 <span className="font-normal text-muted">— 브라우저를 바꾸거나 지워도 되찾을 수 있게</span>
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <button
-            onClick={() => {
-              const json = app.exportState();
-              const blob = new Blob([json], { type: "application/json" });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `shine-ax-backup-${new Date().toISOString().slice(0, 10)}.json`;
-              a.click();
-              URL.revokeObjectURL(url);
-              toast("전체 데이터를 JSON으로 내려받았습니다");
-            }}
-            className="tap btn btn-primary btn-sm"
-          >
-            ⬇ 전체 데이터 내보내기 (JSON)
-          </button>
-          <label className="tap btn btn-ghost btn-sm cursor-pointer">
-            ⬆ 가져오기
-            <input
-              type="file"
-              accept="application/json,.json"
-              className="sr-only"
-              aria-label="백업 JSON 가져오기"
-              onChange={async (e) => {
-                const f = e.target.files?.[0];
-                if (!f) return;
-                const text = await f.text();
-                if (!window.confirm("현재 브라우저의 데이터를 이 파일 내용으로 바꿉니다. 계속할까요?")) return;
-                const ok = app.importState(text);
-                toast(ok ? "가져오기 완료 — 화면을 새로고침해도 유지됩니다" : "가져오기 실패 — 형식이 맞지 않습니다. 기존 데이터는 그대로입니다");
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </div>
-        <p className="mt-1.5 text-[0.6875rem] text-muted">가져오기는 형식을 검증한 뒤 적용합니다. 실패하면 아무것도 바뀌지 않습니다.</p>
 
         <p className="mt-5 text-xs font-semibold text-ink-2">
           프로젝트 CSV 가져오기 <span className="font-normal text-muted">— 쓰던 엑셀 목록을 한 번에. 적용 전 미리보기</span>
@@ -489,7 +458,7 @@ export default function SettingsPage() {
       </Card>
 
       {/* --------------------------------- AI ------------------------------- */}
-      <Card title="AI" desc="AI가 어디에, 어떤 방식으로, 어느 수준까지 들어가는지입니다.">
+      <Card id="ai" title="AI" desc="AI가 어디에, 어떤 방식으로, 어느 수준까지 들어가는지입니다.">
         <div className="flex flex-wrap items-center gap-2">
           <AiReadyBadge />
           <span className="text-xs text-muted">
@@ -558,9 +527,9 @@ export default function SettingsPage() {
   );
 }
 
-function Card({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
+function Card({ id, title, desc, children }: { id?: string; title: string; desc: string; children: React.ReactNode }) {
   return (
-    <section className="min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
+    <section id={id} className="scroll-mt-32 min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
       <h2 className="font-bold text-ink">{title}</h2>
       <p className="mt-0.5 text-xs text-muted">{desc}</p>
       <div className="mt-4">{children}</div>

@@ -10,7 +10,10 @@ import { EmptyState } from "@/components/ax/EmptyState";
 import { Overlay } from "@/components/Overlay";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
-import { toast } from "@/components/Toast";
+import { toast, toastUndo } from "@/components/Toast";
+import { amountHint, parseAmount } from "@/lib/amount";
+import { openProject } from "@/lib/todo";
+import { ink } from "@/components/ax/stage";
 
 /* ---------------------------------------------------------------------------
    입찰·제안 관리 — v14부터 상태와 결과가 저장된다.
@@ -32,7 +35,9 @@ function NewBidForm({ onDone }: { onDone: () => void }) {
       onSubmit={(e) => {
         e.preventDefault();
         if (!f.institution.trim() || !f.project.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.deadline)) { toast("발주기관·사업명·마감일(YYYY-MM-DD)을 입력하세요", "info"); return; }
-        addBid({ institution: f.institution.trim(), project: f.project.trim(), deadline: f.deadline, amount: Math.max(0, Number(f.amount.replace(/[^\d]/g, "")) || 0) });
+        const amount = parseAmount(f.amount);
+        if (Number.isNaN(amount)) { toast("추정가격을 읽지 못했습니다 — 예: 45,000,000 또는 4,500만", "info"); return; }
+        addBid({ institution: f.institution.trim(), project: f.project.trim(), deadline: f.deadline, amount });
         toast("입찰을 등록했습니다 — 체크리스트에서 서류를 확인하세요");
         onDone();
       }}
@@ -52,7 +57,8 @@ function NewBidForm({ onDone }: { onDone: () => void }) {
           <input type="date" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} className="input mt-1" aria-label="마감일" />
         </label>
         <label className="text-xs text-ink-2">추정가격 (원)
-          <input inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} className="input mt-1 tabular-nums" aria-label="추정가격" placeholder="예: 45000000" />
+          <input inputMode="text" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} className="input mt-1 tabular-nums" aria-label="추정가격" placeholder="예: 45,000,000 또는 4,500만" />
+          {amountHint(f.amount) && <span className={`mt-1 block ${amountHint(f.amount)!.bad ? "text-[var(--ink-risk)]" : "text-muted"}`}>{amountHint(f.amount)!.text}</span>}
         </label>
       </div>
       {sim && (
@@ -71,7 +77,7 @@ function NewBidForm({ onDone }: { onDone: () => void }) {
 }
 
 export default function BidsPage() {
-  const { hydrated, bidStates, setBidStatus, setBidResult, setBidCheck } = useApp();
+  const { hydrated, bidStates, setBidStatus, setBidResult, undoRecord, removeBid, setBidCheck } = useApp();
   const bids = useBids();
   const [selId, setSelId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -91,14 +97,16 @@ export default function BidsPage() {
     const cur = statusOf(b);
     const i = BID_STATUSES.indexOf(cur);
     if (i >= BID_STATUSES.length - 1) return;
+    const prev = bidStates[b.id];
     setBidStatus(b.id, BID_STATUSES[i + 1], b.status);
-    toast(`${b.institution} → ${BID_STATUSES[i + 1]}`);
+    toastUndo(`${b.institution} → ${BID_STATUSES[i + 1]}`, () => undoRecord("bid", b.id, prev));
   };
   const record = (b: Bid, r: BidResult) => {
     const note = window.prompt(`${r} 사유·메모 (선택)`, "");
     if (note === null) return;
+    const prev = bidStates[b.id];
     setBidResult(b.id, r, { status: statusOf(b), institution: b.institution, project: b.project, amount: b.amount, deadline: b.deadline }, note.trim() || undefined);
-    toast(r === "낙찰" ? `낙찰 기록 — 파이프라인 '승인' 단계에 프로젝트로 추가됐습니다` : `${r} 기록 — 낙찰률 KPI에 반영됩니다`);
+    toastUndo(r === "낙찰" ? `낙찰 기록 — 파이프라인 '승인' 단계에 프로젝트로 추가됐습니다` : `${r} 기록 — 낙찰률 KPI에 반영됩니다`, () => undoRecord("bid", b.id, prev));
   };
 
   return (
@@ -145,7 +153,7 @@ export default function BidsPage() {
                     <span className="rounded-full bg-soft px-2 py-0.5 text-[0.625rem] font-bold text-ink-2">{st}</span>
                     {b.custom && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[0.625rem] font-bold text-accent">직접 등록</span>}
                     {rs && (
-                      <span className="rounded-full px-2 py-0.5 text-[0.625rem] font-black" style={{ color: RESULT_TONE[rs], background: `color-mix(in srgb, ${RESULT_TONE[rs]} 12%, transparent)` }}>
+                      <span className="rounded-full px-2 py-0.5 text-[0.625rem] font-black" style={{ color: ink(RESULT_TONE[rs]), background: `color-mix(in srgb, ${RESULT_TONE[rs]} 12%, transparent)` }}>
                         {rs}{rec?.resultAt ? ` · ${fmtTime(rec.resultAt)}` : ""}
                       </span>
                     )}
@@ -156,7 +164,7 @@ export default function BidsPage() {
                 </div>
                 <div className="shrink-0 text-right">
                   <p className="text-[0.625rem] text-muted">입찰 준비도</p>
-                  <p className={`text-2xl font-black tabular-nums ${b.readiness >= 70 ? "text-[var(--ic-evidence)]" : b.readiness >= 55 ? "text-[var(--ic-sales)]" : "text-[var(--ic-risk)]"}`}>
+                  <p className={`text-2xl font-black tabular-nums ${b.readiness >= 70 ? "text-[var(--ink-evidence)]" : b.readiness >= 55 ? "text-[var(--ink-sales)]" : "text-[var(--ink-risk)]"}`}>
                     {b.readiness}%
                   </p>
                 </div>
@@ -174,7 +182,7 @@ export default function BidsPage() {
 
               <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                 <span>예상 규모 <b className="tabular-nums text-ink-2">{b.amount.toLocaleString()}원</b></span>
-                <span>Portfolio Match <b className={b.portfolioMatch === "높음" ? "text-[var(--ic-evidence)]" : "text-ink-2"}>{b.portfolioMatch}</b> <span className="text-muted">(유사실적 {b.similar}건)</span></span>
+                <span>Portfolio Match <b className={b.portfolioMatch === "높음" ? "text-[var(--ink-evidence)]" : "text-ink-2"}>{b.portfolioMatch}</b> <span className="text-muted">(유사실적 {b.similar}건)</span></span>
                 <span>서류 <b className="tabular-nums text-ink-2">{b.checklist.filter((c) => c.done).length}/{b.checklist.length}</b></span>
               </div>
 
@@ -193,7 +201,7 @@ export default function BidsPage() {
               </ol>
 
               <div className="mt-3 rounded-xl bg-canvas p-3.5 text-[0.8125rem] leading-relaxed text-ink-2">
-                <b className="mr-1 rounded bg-[var(--ic-ai)]/15 px-1.5 py-0.5 text-[0.625rem] font-black text-[var(--ic-ai)]">규칙</b>
+                <b className="mr-1 rounded bg-[var(--ic-ai)]/15 px-1.5 py-0.5 text-[0.625rem] font-black text-[var(--ink-ai)]">규칙</b>
                 {b.insight}
               </div>
 
@@ -214,7 +222,7 @@ export default function BidsPage() {
                         key={r}
                         onClick={() => record(b, r)}
                         className="tap rounded-lg border px-2.5 py-1.5 text-xs font-bold"
-                        style={{ color: RESULT_TONE[r], borderColor: `color-mix(in srgb, ${RESULT_TONE[r]} 40%, transparent)` }}
+                        style={{ color: ink(RESULT_TONE[r]), borderColor: `color-mix(in srgb, ${RESULT_TONE[r]} 40%, transparent)` }}
                       >
                         {r}
                       </button>
@@ -222,12 +230,37 @@ export default function BidsPage() {
                   </span>
                 )}
                 {rs === "낙찰" && (
-                  <Link href="/ax/pipeline" className="tap btn btn-ghost btn-sm">
+                  <Link href={openProject("pb-" + b.id)} className="tap btn btn-ghost btn-sm">
                     파이프라인에서 보기 →
                   </Link>
                 )}
               </div>
               {rec?.note && <p className="mt-2 text-[0.6875rem] text-muted">메모: {rec.note}</p>}
+              {/* 결과를 잘못 넣었을 때 — 토스트를 놓쳐도 고칠 수 있게 (v20) */}
+              {(rs || (b.custom && !rs)) && (
+                <div className="mt-2 flex justify-end">
+                  {rs ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const before = bidStates[b.id]!;
+                        const log = before.log.slice(0, before.log.map((l) => l.status).lastIndexOf(rs));
+                        const { result: _r, resultAt: _a, note: _n, ...rest } = before; void _r; void _a; void _n;
+                        undoRecord("bid", b.id, { ...rest, log });
+                        toastUndo(rs === "낙찰" ? "낙찰 기록을 지웠습니다 — 손대지 않은 연결 프로젝트도 함께 뺐습니다" : `${rs} 기록을 지웠습니다`, () => setBidResult(b.id, rs, { status: b.status, institution: b.institution, project: b.project, amount: b.amount, deadline: b.deadline }, before.note));
+                      }}
+                      className="tap tap-pad text-[0.6875rem] font-semibold text-muted hover:text-ink"
+                      aria-label={`${b.institution} 결과 고치기`}
+                    >
+                      결과 다시 입력
+                    </button>
+                  ) : (
+                    <button type="button" onClick={() => { const undo = removeBid(b.id); toastUndo(`${b.institution} 입찰을 지웠습니다`, undo); }} className="tap tap-pad text-[0.6875rem] font-semibold text-muted hover:text-ink" aria-label={`${b.institution} 입찰 지우기`}>
+                      잘못 등록했으면 지우기
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
@@ -237,7 +270,7 @@ export default function BidsPage() {
       {sel && (
         <Overlay onClose={() => setSel(null)} align="right" labelledBy="bid-title">
           <div className="anim-drawer-r flex h-dvh w-[min(94vw,400px)] flex-col overflow-y-auto bg-surface shadow-2xl">
-            <div className="flex items-start justify-between border-b border-line p-5">
+            <div className="sheet-head flex items-start justify-between border-b border-line p-5">
               <div>
                 <p className="text-[0.6875rem] font-bold text-accent">준비도 {sel.readiness}% · {statusOf(sel)}</p>
                 <h3 id="bid-title" className="mt-1 font-black text-ink">{sel.institution}</h3>
@@ -263,7 +296,7 @@ export default function BidsPage() {
                     />
                     <span className="flex-1 font-medium">{c.label}</span>
                     {c.demo && <span className="rounded bg-soft px-1.5 py-0.5 text-[0.625rem] font-bold text-muted">DEMO</span>}
-                    {!c.done && <span className="text-[0.6875rem] font-semibold text-[var(--ic-risk)]">미확인</span>}
+                    {!c.done && <span className="text-[0.6875rem] font-semibold text-[var(--ink-risk)]">미확인</span>}
                   </label>
                 </li>
               ))}

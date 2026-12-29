@@ -5,8 +5,10 @@ import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES } from "@/lib/data";
 import { useOrders } from "@/lib/hooks";
+import { openProject } from "@/lib/todo";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
+import { ink } from "@/components/ax/stage";
 
 /* ---------------------------------------------------------------------------
    설치 일정 — v14. 향후 확장 NEXT 1순위였던 '설치 일정·배차'의 기본 월 캘린더.
@@ -54,7 +56,7 @@ export default function SchedulePage() {
     projects.forEach((p) => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(p.deadline) || p.stage === "완료") return;
       const late = STAGES.indexOf(p.stage) >= 0 && p.deadline < todayIso;
-      out.push({ date: p.deadline, kind: "설치·납기", title: p.client, sub: `${p.name} · ${p.stage}`, href: "/ax/pipeline", overdue: late });
+      out.push({ date: p.deadline, kind: "설치·납기", title: p.client, sub: `${p.name} · ${p.stage}`, href: openProject(p.id), overdue: late });
     });
     seedProduction.forEach((o) => {
       if (o.status === "완료" || o.status === "설치대기") return;
@@ -182,7 +184,7 @@ export default function SchedulePage() {
                     <span className={`inline-flex min-w-[4.5rem] items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-bold tabular-nums ${isToday ? "bg-accent" : "text-ink-2"}`} style={isToday ? { color: "var(--on-accent)" } : undefined}>
                       {fmtK(d)}
                     </span>
-                    {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1.5 text-[0.625rem] font-black text-[var(--ic-sales)]">겹침</span>}
+                    {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1.5 text-[0.625rem] font-black text-[var(--ink-sales)]">겹침</span>}
                     {es.length === 0 && <span className="text-xs text-muted">일정 없음</span>}
                   </div>
                   {es.length > 0 && <ul className="ml-1 mt-1 divide-y divide-line/60">{es.map((e, i) => <EventRow key={i} e={e} />)}</ul>}
@@ -196,7 +198,7 @@ export default function SchedulePage() {
           <>
             <div className="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-line bg-line" role="grid" aria-label={`${cur.y}년 ${cur.m + 1}월 일정`} onKeyDown={onGridKey}>
               {DAYS.map((d, i) => (
-                <div key={d} role="columnheader" className={`bg-canvas py-1.5 text-center text-[0.625rem] font-bold ${i === 0 ? "text-[var(--ic-risk)]" : i === 6 ? "text-[var(--ic-overview)]" : "text-muted"}`}>{d}</div>
+                <div key={d} role="columnheader" className={`bg-canvas py-1.5 text-center text-[0.625rem] font-bold ${i === 0 ? "text-[var(--ink-risk)]" : i === 6 ? "text-[var(--ink-overview)]" : "text-muted"}`}>{d}</div>
               ))}
               {cells.map((d, i) => {
                 const key = d ? iso(cur.y, cur.m, d) : "";
@@ -219,7 +221,7 @@ export default function SchedulePage() {
                   >
                     <div className="flex items-center justify-between">
                       <span className={`inline-flex h-5 w-5 items-center justify-center rounded-full text-[0.6875rem] tabular-nums ${isToday ? "bg-accent font-black" : "text-ink-2"}`} style={isToday ? { color: "var(--on-accent)" } : undefined}>{d}</span>
-                      {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1 text-[0.625rem] font-black text-[var(--ic-sales)]" title="같은 날 설치·납기 2건 이상">겹침</span>}
+                      {clash && <span className="rounded bg-[var(--ic-sales)]/15 px-1 text-[0.625rem] font-black text-[var(--ink-sales)]" title="같은 날 설치·납기 2건 이상">겹침</span>}
                     </div>
                     {/* 모바일: 점 · 데스크톱: 칩 */}
                     <div className="mt-1 flex flex-wrap gap-0.5 sm:hidden">
@@ -229,7 +231,7 @@ export default function SchedulePage() {
                     </div>
                     <ul className="mt-1 hidden space-y-0.5 sm:block">
                       {es.slice(0, 3).map((e, j) => (
-                        <li key={j} className="truncate rounded px-1 py-0.5 text-[0.625rem] font-semibold leading-tight" style={{ color: e.overdue ? "var(--ic-risk)" : TONE[e.kind], background: `color-mix(in srgb, ${e.overdue ? "var(--ic-risk)" : TONE[e.kind]} 12%, transparent)` }} title={`${e.title} — ${e.sub}`}>
+                        <li key={j} className="truncate rounded px-1 py-0.5 text-[0.625rem] font-semibold leading-tight" style={{ color: ink(e.overdue ? "var(--ic-risk)" : TONE[e.kind]), background: `color-mix(in srgb, ${e.overdue ? "var(--ic-risk)" : TONE[e.kind]} 12%, transparent)` }} title={`${e.title} — ${e.sub}`}>
                           {e.title}
                         </li>
                       ))}
@@ -280,7 +282,7 @@ export default function SchedulePage() {
           )}
           {overdue.length > 0 && (
             <>
-              <h4 className="mt-5 text-sm font-bold text-[var(--ic-risk)]">지난 납기 · 미완료 {overdue.length}건</h4>
+              <h4 className="mt-5 text-sm font-bold text-[var(--ink-risk)]">지난 납기 · 미완료 {overdue.length}건</h4>
               <ul className="mt-2 space-y-1.5 text-xs">
                 {overdue.map((e, i) => (
                   <li key={i} className="flex items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2">

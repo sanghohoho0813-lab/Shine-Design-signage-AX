@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useApp, THEMES } from "@/lib/store";
 import { portfolio } from "@/lib/data";
+import { openProject } from "@/lib/todo";
 import { AX_MENU_GROUPS } from "./ax/menu";
 import { AX_FUTURE } from "./ax/future";
 import { FUTURE_MENUS } from "./customer/FuturePreview";
@@ -110,8 +111,8 @@ export function CommandPalette() {
           group: "진행 프로젝트",
           title: `${p.client} · ${p.name}`,
           sub: `${p.stage} · 납기 ${p.deadline}`,
-          keywords: p.category + p.owner,
-          run: go("/ax/pipeline"),
+          keywords: p.category + p.owner + (p.contact?.name ?? ""),
+          run: go(openProject(p.id)),
         }),
       );
     }

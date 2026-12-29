@@ -26,6 +26,12 @@ export type EventName =
   | "ax_project_create"
   | "ax_data_mode"
   | "ax_pilot_start"
+  | "ax_stage_back"
+  | "ax_undo"
+  | "ax_project_archive"
+  | "ax_project_note"
+  | "ax_closeout"
+  | "ax_merge"
   | "export_evidence"
   | "theme_change"
   | "demo_reset";
@@ -91,6 +97,12 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_project_create: "AX · 프로젝트 직접 등록 / CSV 가져오기",
   ax_data_mode: "AX · 데이터 모드 전환(시연 ↔ 실데이터)",
   ax_pilot_start: "AX · PILOT 시작",
+  ax_stage_back: "AX · 단계 되돌리기(사유)",
+  ax_undo: "AX · 실행 취소 · 복원",
+  ax_project_archive: "AX · 프로젝트 보관 · 삭제",
+  ax_project_note: "AX · 프로젝트 기록 남기기",
+  ax_closeout: "AX · 완료 증빙 확인",
+  ax_merge: "AX · 팀 데이터 합치기",
   export_evidence: "AX · Evidence Log 내보내기",
   theme_change: "테마 변경",
   demo_reset: "Demo Reset",

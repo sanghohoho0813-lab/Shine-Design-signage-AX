@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { marginOf } from "@/lib/data";
 import { useBids, useOrders } from "@/lib/hooks";
+import { localDate } from "@/lib/date";
+import { openProject } from "@/lib/todo";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { ActionStateControl } from "@/components/ax/ActionState";
 import { AiReadyBadge } from "@/components/ax/AiReady";
@@ -20,13 +22,15 @@ interface Engine {
 }
 
 export default function BriefingPage() {
-  const { projects, hydrated, inquiries, team } = useApp();
+  const { projects, hydrated, inquiries, team, role } = useApp();
   const bidsAll = useBids();
   const ordersAll = useOrders();
   if (!hydrated) return <AxSkeleton variant="cards" />;
   const seedBids = bidsAll.filter((b) => !b.record?.result);
   const seedProduction = ordersAll;
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = localDate();
+  const canSeeMoney = role !== "staff";
+  const costedCount = projects.filter((p) => p.stage !== "완료" && marginOf(p) !== null).length;
   const late = projects.filter((p) => p.stage !== "완료" && /^\d{4}-\d{2}-\d{2}$/.test(p.deadline) && p.deadline < todayIso);
   const byDate = new Map<string, string[]>();
   projects.filter((p) => p.stage !== "완료" && /^\d{4}-\d{2}-\d{2}$/.test(p.deadline)).forEach((p) => byDate.set(p.deadline, [...(byDate.get(p.deadline) ?? []), p.client]));
@@ -36,7 +40,7 @@ export default function BriefingPage() {
     return proj && o.status !== "완료" && o.status !== "설치대기" && /^\d{4}-\d{2}-\d{2}$/.test(proj.deadline) && o.due > proj.deadline;
   });
 
-  const risky = projects.filter((p) => p.risk === "높음");
+  const risky = projects.filter((p) => p.risk === "높음" && p.stage !== "완료");
   const lowMargin = projects.filter((p) => {
     const m = marginOf(p);
     return m !== null && m < 30 && p.stage !== "완료";
@@ -52,9 +56,9 @@ export default function BriefingPage() {
       what: risky.length ? `설치·납기 리스크 ${risky.length}건 — ${risky.map((p) => p.client).join(", ")}` : "현재 높은 리스크 프로젝트 없음",
       why: risky.length
         ? risky.map((p) => `${p.client}: ${p.riskNote ?? "납기 " + p.deadline}`)
-        : ["모든 진행 프로젝트의 납기·승인·제작 일정이 계획 범위 내에 있습니다."],
+        : [late.length ? `사람이 '높음'으로 표시한 건은 없지만 납기가 지난 프로젝트가 ${late.length}건 있습니다 — Schedule Guard를 보세요.` : "'높음'으로 표시된 프로젝트가 없고 지난 납기도 없습니다."],
       actions: [
-        { label: "승인 독촉", href: "/ax/pipeline" },
+        { label: "승인 독촉", href: risky.length === 1 ? openProject(risky[0].id) : "/ax/pipeline" },
         { label: "파트너 일정 확인", href: "/ax/production" },
       ],
     },
@@ -62,10 +66,13 @@ export default function BriefingPage() {
       id: "margin",
       name: "Margin Guard",
       color: "var(--ic-sales)",
-      what: lowMargin.length ? `목표 Margin(30%) 미달 ${lowMargin.length}건` : "모든 견적이 목표 Margin 이상",
-      why: lowMargin.length
-        ? lowMargin.map((p) => `${p.client}: 예상 Margin ${marginOf(p)!.toFixed(1)}% · OEM 비중 확인 필요`)
-        : ["진행 중 견적의 예상 Margin이 모두 30% 이상입니다."],
+      /* 원가가 하나도 없는데 '모두 목표 이상'이라고 말하지 않는다 · 직원 역할에는 금액 비율을 보이지 않는다 (v20) */
+      what: !canSeeMoney ? "금액 지표는 대표 역할에서만 표시됩니다" : lowMargin.length ? `목표 Margin(30%) 미달 ${lowMargin.length}건` : costedCount ? "원가를 넣은 견적은 모두 목표 Margin 이상" : "원가를 넣은 진행 견적이 없습니다",
+      why: !canSeeMoney
+        ? ["견적·원가 관리는 대표가 확인합니다."]
+        : lowMargin.length
+          ? lowMargin.map((p) => `${p.client}: 예상 Margin ${marginOf(p)!.toFixed(1)}% · OEM 비중 확인 필요`)
+          : [costedCount ? `원가가 입력된 진행 견적 ${costedCount}건의 예상 Margin이 모두 30% 이상입니다.` : "견적·원가 관리에서 원가 7항목을 넣으면 Margin을 계산합니다."],
       actions: [
         { label: "견적 재검토", href: "/ax/quotes" },
         { label: "원가 구성 보기", href: "/ax/quotes" },
@@ -75,11 +82,10 @@ export default function BriefingPage() {
       id: "bid",
       name: "Bid Readiness",
       color: "var(--ic-crm)",
-      what: `${topBid.institution} 준비도 ${topBid.readiness}% — 마감 ${topBid.deadline}`,
-      why: [
-        topBid.insight,
-        `미확인 서류 ${topBid.checklist.filter((c) => !c.done).length}건이 준비도를 낮추고 있습니다.`,
-      ],
+      what: seedBids.length ? `${topBid.institution} 준비도 ${topBid.readiness}% — 마감 ${topBid.deadline}` : "진행 중인 입찰이 없습니다",
+      why: seedBids.length
+        ? [topBid.insight, `미확인 서류 ${topBid.checklist.filter((c) => !c.done).length}건이 준비도를 낮추고 있습니다.`]
+        : ["입찰·제안 관리에서 입찰을 등록하면 서류 준비도와 유사실적을 계산합니다."],
       actions: [
         { label: "준비항목 보기", href: "/ax/bids" },
         { label: "유사실적 연결", href: "/ax/evidence" },
@@ -180,7 +186,7 @@ export default function BriefingPage() {
             {/* 이 추천을 어떻게 처리했는지 — 추천 → 확인 → 실행중 → 완료 / 보류 / 무시 */}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
               <span className="text-[0.6875rem] font-bold tracking-wide text-muted">처리 상태</span>
-              <ActionStateControl id={`engine-${e.id}`} />
+              <ActionStateControl id={`engine-${e.id}`} label={`${e.name} 브리핑`} />
             </div>
           </section>
         ))}
