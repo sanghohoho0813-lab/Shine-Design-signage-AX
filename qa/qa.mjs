@@ -2807,6 +2807,31 @@ if (want("v32-proof")) {
   await ctx.close();
 }
 
+/* ==================== B30. v33 — 다듬기 ==================== */
+if (want("v33-polish")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "박실장", projects: [qp("pc-1", { client: "하남도서관", risk: "높음", riskNote: "도장 재작업", budget: 142000000, costs: { design: 1000000, material: 60000000, oem: 30000000, direct: 0, transport: 0, install: 4500000, etc: 0 } })] }, "/ax");
+  const row = p.locator('[data-tutorial="todo"] li').first(), check = row.locator('[role="checkbox"]');
+  const box = await check.boundingBox(); ok("to-do: the circle is big enough for a thumb", box.width >= 40 && box.height >= 40, `${Math.round(box.width)}×${Math.round(box.height)}`);
+  await check.tap(); await p.waitForTimeout(80); let s = await getState(p);
+  ok("to-do: one tap finishes it, and what was done is recorded", (await check.getAttribute("aria-checked")) === "true" && s.actionLog.length === 1 && s.actionLog[0].state === "done" && s.actionLog[0].by === "박실장");
+  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80); ok("to-do: undo puts it back", (await check.getAttribute("aria-checked")) === "false");
+  await row.locator('button[aria-label="보류 / 무시"]').tap(); ok("to-do: hold, skip and the steps between are still there", (await row.textContent()).includes("보류") && (await row.textContent()).includes("실행중")); await p.keyboard.press("Escape");
+  await visit(p, "/ax/quotes"); ok("quotes: totals fit their tiles on a phone", await p.evaluate(() => [...document.querySelectorAll("main p.text-lg")].every((e) => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 45)));
+  await p.setViewportSize({ width: 1440, height: 760 }); await visit(p, "/ax/settings"); await p.waitForTimeout(150);
+  ok("sidebar: on a low screen the current menu is in view", await p.evaluate(() => { const n = document.querySelector('aside nav[aria-label="AX 메뉴"]').getBoundingClientRect(), a = document.querySelector('aside [aria-current="page"]').getBoundingClientRect(); return a.top >= n.top && a.bottom <= n.bottom + 1; }));
+  ok("v33 polish: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+  /* PC 표는 PC로 잰다 — 폰 흉내에서는 손가락용으로 버튼이 커진다 */
+  for (const w of [1440, 1280]) {
+    const d = await page({ width: w, height: 800 });
+    await seed(d.p, { projects: [qp("pc-1", { client: "하남도서관" })], customOrders: [{ id: "mc-1", projectId: "pc-1", partner: "대성금속", item: "외부 채널간판 1식", due: "2026-09-18", orderDate: "2026-09-09", status: "발주 전", qc: "-", cost: 6200000, installLink: "미정" }] }, "/ax/production");
+    ok(`orders table ${w}: every action is on screen without scrolling sideways, dates on one line`, await d.p.evaluate(() => { const b = [...document.querySelectorAll("table tbody button, table tbody a")].map((x) => x.getBoundingClientRect().right), w = document.querySelector("table").parentElement; return Math.max(...b) <= innerWidth - 16 && w.scrollWidth <= w.clientWidth + 1 && document.querySelector("tbody td:nth-child(3)").firstChild.nodeType === 3 && document.querySelector("tbody tr").getBoundingClientRect().height < 110; }));
+    await d.ctx.close();
+  }
+}
+
 await browser.close();
 console.log(results.join("\n"));
 const fails = results.filter((r) => r.startsWith("FAIL"));

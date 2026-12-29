@@ -27,10 +27,19 @@ function NavList({ onNavigate, onFuture }: { onNavigate?: () => void; onFuture: 
   /* 향후 확장은 기본으로 접어 둔다 — 실제 메뉴가 스크롤 밖으로 밀리지 않게 */
   const [openFuture, setOpenFuture] = useState(false);
   const nextCount = AX_FUTURE.filter((m) => m.tier === "NEXT").length;
+  /* 메뉴가 열세 개로 늘어 낮은 화면에서는 아래가 잘린다 — 지금 화면의 메뉴는 늘 보이게 옮겨 둔다 (v33) */
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = box.current, on = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !on) return;
+    const n = nav.getBoundingClientRect(), r = on.getBoundingClientRect();
+    if (r.bottom > n.bottom - 8) nav.scrollTop += r.bottom - n.bottom + 24;
+    else if (r.top < n.top + 36) nav.scrollTop -= n.top + 48 - r.top; // 위에 붙은 목차 이름에 가리지 않게
+  }, [here]);
 
   return (
     /* min-h-0 + overflow: 메뉴가 길어져도 하단의 시연 모드·고객 사이트 링크가 밀려나지 않는다 */
-    <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2 scrollbar-thin" aria-label="AX 메뉴">
+    <nav ref={box} className="ax-menu min-h-0 flex-1 overflow-y-auto px-3 py-2 scrollbar-thin" aria-label="AX 메뉴">
       {AX_MENU_GROUPS.map((group) => {
         const items = group.items.filter((m) => !m.ceoOnly || role !== "staff");
         if (items.length === 0) return null;

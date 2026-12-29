@@ -11,7 +11,7 @@ import { WhatsNew } from "@/components/ax/WhatsNew";
 import { addDays, isDate } from "@/lib/date";
 import { PilotReadiness, usePilotGates } from "@/components/ax/Pilot";
 import { AxSkeleton } from "@/components/ax/Skeleton";
-import { ActionStateControl } from "@/components/ax/ActionState";
+import { ActionStateControl, TodoCheck } from "@/components/ax/ActionState";
 import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
 
@@ -136,8 +136,8 @@ export default function AxDashboard() {
             const again = effectiveState(actionStates[t.id], todayIso).reopened;
             return (
               /* 폰: 제목은 줄을 바꿔 다 보이고, 처리 버튼은 오른쪽 끝에 엄지 닿는 곳에 (v25 — 한 건이 네 줄이던 것을 두 줄로) */
-              <li key={t.id} className="flex items-center gap-2.5 py-2 sm:gap-3 sm:py-2.5">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: closed ? "var(--line)" : t.tone }} aria-hidden />
+              <li key={t.id} className="flex items-center gap-2 py-1.5 sm:gap-2.5 sm:py-2">
+                <TodoCheck id={t.id} label={t.label} log={t.log ?? t.label} tone={t.tone} />
                 <Link href={t.href} className="tap min-w-0 flex-1">
                   <p className={`text-sm font-semibold ${closed ? "text-muted line-through" : "text-ink"}`}>{t.label}</p>
                   <p className="line-clamp-2 text-[0.6875rem] text-muted sm:truncate">{t.why}</p>

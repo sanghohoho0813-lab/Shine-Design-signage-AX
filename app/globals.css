@@ -902,3 +902,10 @@ a {
   body:has(.contact-bar) .back-top { display: none !important; }
   body:has(.contact-bar) [data-testid="demo-bar"] { bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)) !important; }
 }
+
+/* 노트북처럼 낮은 화면에서는 사이드바를 촘촘하게 — 열세 개 메뉴가 되도록 한 번에 보이게 (v33) */
+@media (min-width: 1024px) and (max-height: 960px) {
+  .ax-menu a { padding-block: 0.0625rem !important; }
+  .ax-menu a > span[aria-hidden] { height: 1.75rem !important; width: 1.75rem !important; }
+  .ax-menu p { padding-top: 0.5rem !important; }
+}

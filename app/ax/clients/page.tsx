@@ -67,7 +67,7 @@ export default function ClientsPage() {
           <label className="relative block">
             <span className="sr-only">거래처 검색</span>
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted [&>svg]:h-4 [&>svg]:w-4" aria-hidden>{Icons.search}</span>
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="거래처 검색" placeholder="기관 · 담당자 · 전화 (초성도 됩니다)" enterKeyHint="search" autoComplete="off" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="거래처 검색" placeholder="기관·담당자·전화·초성" enterKeyHint="search" autoComplete="off" />
           </label>
 
           <ul className="space-y-2" data-testid="client-list">

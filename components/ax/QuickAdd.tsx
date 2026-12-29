@@ -60,7 +60,7 @@ function Pick({ onPick, onClose }: { onPick: (id: string) => void; onClose: () =
   return (
     <>
       <label className="block text-xs font-semibold text-ink-2">어느 프로젝트인가요?
-        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && list.length === 1) { e.preventDefault(); onPick(list[0].id); } }} className="input mt-1 font-normal" placeholder="발주처·사업명·담당 (초성도 됩니다)" aria-label="프로젝트 찾기" enterKeyHint="search" autoComplete="off" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && list.length === 1) { e.preventDefault(); onPick(list[0].id); } }} className="input mt-1 font-normal" placeholder="발주처·사업명·담당·초성" aria-label="프로젝트 찾기" enterKeyHint="search" autoComplete="off" />
       </label>
       {list.length === 0 ? (
         <p className="rounded-xl bg-canvas p-4 text-center text-sm text-muted">{q.trim() ? `'${q.trim()}'에 맞는 프로젝트가 없습니다.` : "아직 등록한 프로젝트가 없습니다."}</p>

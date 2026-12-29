@@ -21,8 +21,8 @@ ok("when: the first day mentioned is the one offered", L.parseWhen("내일 통�
 const todo = (ps, today = T, x = {}) => L.buildTodo({ projects: ps, inquiries: [], bids: [], orders: [], team: ["박실장", "이팀장"], today, ...x });
 const due = P("1", { notes: [N("n1", "김주무관 010-1234-5678 다시 전화\n둘째 줄", { due: T })] });
 const t1 = todo([due]).find((t) => t.id === "do-n1");
-ok("to-do: appears on the day, first line only, owned by whoever wrote it", t1 && t1.label.startsWith("기관1 — 김주무관") && !t1.label.includes("둘째") && t1.owner === "이팀장" && t1.weight === 88);
-ok("to-do: what goes into the evidence log never carries the note's words", t1.log === "기관1 다시 보기");
+ok("to-do: appears on the day, first line only, owned by whoever wrote it", t1 && t1.label === "기관1 다시 보기" && t1.why.startsWith("김주무관") && !t1.why.includes("둘째") && t1.owner === "이팀장" && t1.weight === 88);
+ok("to-do: what goes into the evidence log never carries the note's words", (t1.log ?? t1.label) === "기관1 다시 보기");
 ok("to-do: not before the day; still there, and says how late, after it", !todo([due], "2026-09-14").some((t) => t.id === "do-n1") && todo([due], "2026-09-18").find((t) => t.id === "do-n1").why.includes("3일 지남"));
 const doneP = P("1", { notes: [N("n1", "전화", { due: T, done: true, dueAt: at(T) })] });
 ok("to-do: finished ones stay visible today and never come back tomorrow", todo([doneP]).some((t) => t.id === "do-n1") && !todo([doneP], "2026-09-16").some((t) => t.id === "do-n1"));

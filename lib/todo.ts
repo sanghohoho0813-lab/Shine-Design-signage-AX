@@ -25,7 +25,7 @@ export interface TodoItem {
   weight: number;
   /** 이 일을 맡은 사람(프로젝트 담당). '내 담당만' 보기에 쓴다 */
   owner?: string;
-  /** 처리 기록에 남길 이름 — 제목에 메모 글이 들어간 일은 따로 정한다(증빙에는 메모를 싣지 않는다) */
+  /** 처리 기록에 남길 이름이 제목과 달라야 할 때 — 제목에는 메모 글을 넣지 않는다(증빙에 그대로 남는다). 글은 why에만 */
   log?: string;
 }
 
@@ -180,7 +180,7 @@ export function buildTodo(input: {
   projects.forEach((p) => p.notes?.forEach((n) => {
     if (!n.due || n.due > today || (n.done && dayOf(n.dueAt ?? n.at) !== today)) return;
     const late = daysBetween(n.due, today);
-    out.push({ id: "do-" + n.id, label: `${p.client} — ${gist(n.text)}`, log: `${p.client} 다시 보기`, why: `${dateLabel(n.due)}에 보기로 한 일${late ? ` · ${late}일 지남` : ""}${n.by ? ` · ${n.by}` : ""}`, href: openProject(p.id), tone: "var(--ic-ai)", owner: n.by ?? p.owner });
+    out.push({ id: "do-" + n.id, label: `${p.client} 다시 보기`, why: `${gist(n.text, 70)} · ${dateLabel(n.due)}${late ? ` · ${late}일 지남` : ""}${n.by ? ` · ${n.by}` : ""}`, href: openProject(p.id), tone: "var(--ic-ai)", owner: n.by ?? p.owner });
   }));
   if (input.review)
     out.push({

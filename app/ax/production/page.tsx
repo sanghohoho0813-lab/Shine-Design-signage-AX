@@ -181,7 +181,7 @@ export default function ProductionPage() {
       )}
 
       {/* Filter */}
-      <div className="flex gap-2 overflow-x-auto pb-1 scrollbar-thin" role="tablist" aria-label="제작 상태 필터">
+      <div className="chip-row [&>*]:shrink-0" role="tablist" aria-label="제작 상태 필터">
         {(["전체", ...PRODUCTION_STATUSES] as const).map((s) => (
           <button
             key={s}
@@ -222,11 +222,11 @@ export default function ProductionPage() {
             </div>
             <div className="mt-3 flex flex-wrap gap-2">
               <button onClick={() => toggleQc(o)} className={`tap rounded-lg border px-3 py-1.5 text-xs font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ink-evidence)]" : "border-line text-ink-2"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
-                {o.qc === "완료" ? "✓ 검수 완료" : o.qc === "대기" ? "검수 대기 → 완료" : "검수 기록"}
+                {o.qc === "완료" ? "✓ 검수 완료" : o.qc === "대기" ? "검수 통과로" : "검수 기록"}
               </button>
               {nextOrderStatus(o.status) && (
                 <button onClick={() => advance(o)} className="tap rounded-lg bg-shell px-3 py-1.5 text-xs font-bold text-white" aria-label={`${o.item} 다음 상태`}>
-                  → {nextOrderStatus(o.status)}
+                  상태를 &lsquo;{nextOrderStatus(o.status)}&rsquo;로
                 </button>
               )}
               <Link href={orderHref(o.id)} className="tap flex min-h-9 items-center rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink-2" aria-label={`${o.item} ${orderTitle(o)}`}>{orderTitle(o)}</Link>
@@ -240,49 +240,42 @@ export default function ProductionPage() {
 
       {/* Orders table — sm 이상 */}
       <div className="hidden overflow-x-auto rounded-2xl border border-line bg-surface shadow-sm sm:block">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-line text-left text-[0.6875rem] text-muted">
-              <th className="px-4 py-3 font-medium">프로젝트</th>
-              <th className="px-4 py-3 font-medium">제작 품목</th>
-              <th className="px-4 py-3 font-medium">파트너</th>
-              <th className="px-4 py-3 font-medium">납기</th>
-              <th className="px-4 py-3 text-right font-medium">제작비</th>
-              <th className="px-4 py-3 font-medium">상태</th>
-              <th className="px-4 py-3 font-medium">QC</th>
-              <th className="px-4 py-3 font-medium">설치 연결</th>
-              <th className="px-4 py-3 font-medium">처리</th>
+              <th className="px-3 py-3 font-medium">제작 품목</th>
+              <th className="px-3 py-3 font-medium">파트너</th>
+              <th className="px-3 py-3 font-medium">납기 · 설치</th>
+              <th className="px-3 py-3 text-right font-medium">제작비</th>
+              <th className="px-3 py-3 font-medium">상태 · 검수</th>
+              <th className="px-3 py-3 font-medium">처리</th>
             </tr>
           </thead>
           <tbody>
             {orders.map((o) => (
               <tr key={o.id} className="border-b border-line last:border-0 hover:bg-canvas">
-                <td className="px-4 py-3 font-semibold text-ink">
-                  {projectName(o.projectId)}
-                  {o.custom && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent">신규</span>}
-                </td>
-                <td className="px-4 py-3 text-ink-2">
-                  {o.item}
+                {/* 프로젝트와 품목을 한 칸에 — 아홉 칸이던 표가 노트북에서 옆으로 밀려 '처리' 버튼이 안 보였다 (v33) */}
+                <td className="min-w-[10.5rem] px-3 py-3">
+                  <span className="block text-xs text-muted">{projectName(o.projectId)}{o.custom && <span className="ml-1.5 rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent">신규</span>}</span>
+                  <span className="font-semibold text-ink">{o.item}</span>
                   {o.risk && <span className="ml-2 rounded bg-[var(--ic-risk)]/12 px-1.5 py-0.5 text-[0.625rem] font-bold text-[var(--ink-risk)]">{o.risk}</span>}
                 </td>
-                <td className="px-4 py-3 text-ink-2">{o.partner}</td>
-                <td className="px-4 py-3 tabular-nums text-ink-2">{o.due}</td>
-                <td className="px-4 py-3 text-right tabular-nums text-ink-2">{o.cost.toLocaleString()}원</td>
-                <td className="px-4 py-3">
+                <td className="min-w-[6rem] px-3 py-3 text-ink-2">{o.partner}</td>
+                <td className="whitespace-nowrap px-3 py-3 tabular-nums text-ink-2">{o.due}<span className="block text-[0.6875rem] text-muted">{o.installLink.startsWith("설치") ? o.installLink : `설치 ${o.installLink}`}</span></td>
+                <td className="whitespace-nowrap px-3 py-3 text-right tabular-nums text-ink-2">{o.cost.toLocaleString()}원</td>
+                <td className="px-3 py-3">
                   <span
-                    className="rounded-full px-2 py-0.5 text-[0.6875rem] font-bold"
+                    className="whitespace-nowrap rounded-full px-2 py-0.5 text-[0.6875rem] font-bold"
                     style={{ color: ink(STATUS_COLORS[o.status]), background: `color-mix(in srgb, ${STATUS_COLORS[o.status]} 12%, transparent)` }}
                   >
                     {o.status}
                   </span>
-                </td>
-                <td className="px-4 py-3 text-ink-2">
-                  <button onClick={() => toggleQc(o)} className={`tap rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ink-evidence)]" : "border-line text-ink-2 hover:bg-soft"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
-                    {o.qc === "완료" ? "✓ 완료" : o.qc === "대기" ? "대기 → 완료" : "검수 기록"}
+                  <button onClick={() => toggleQc(o)} className={`tap mt-1.5 block whitespace-nowrap rounded-md border px-2 py-0.5 text-[0.6875rem] font-semibold ${o.qc === "완료" ? "border-[var(--ic-evidence)]/40 text-[var(--ink-evidence)]" : "border-line text-ink-2 hover:bg-soft"}`} aria-label={`${o.item} 검수 ${o.qc === "완료" ? "완료 취소" : "완료 처리"}`}>
+                    {o.qc === "완료" ? "✓ 완료" : o.qc === "대기" ? "검수 통과로" : "검수 기록"}
                   </button>
                 </td>
-                <td className="px-4 py-3 text-xs text-muted">{o.installLink}</td>
-                <td className="px-4 py-3">
+                <td className="px-3 py-3">
+                  <div className="flex min-w-[8.75rem] flex-wrap items-center gap-1">
                   {nextOrderStatus(o.status) ? (
                     <button onClick={() => advance(o)} className="tap whitespace-nowrap rounded-md bg-shell px-2.5 py-1 text-[0.6875rem] font-bold text-white hover:bg-shell-2" aria-label={`${o.item} 다음 상태`}>
                       → {nextOrderStatus(o.status)}
@@ -290,10 +283,11 @@ export default function ProductionPage() {
                   ) : (
                     <span className="text-[0.6875rem] text-muted">{o.record ? fmtTime(o.record.at) : "—"}</span>
                   )}
-                  <Link href={orderHref(o.id)} className="tap ml-1 inline-block whitespace-nowrap rounded-md border border-line px-2 py-1 text-[0.6875rem] font-semibold text-ink-2 hover:bg-soft" aria-label={`${o.item} ${orderTitle(o)}`}>{orderTitle(o)}</Link>
+                  <Link href={orderHref(o.id)} className="tap inline-block whitespace-nowrap rounded-md border border-line px-2 py-1 text-[0.6875rem] font-semibold text-ink-2 hover:bg-soft" aria-label={`${o.item} ${orderTitle(o)}`}>{orderTitle(o)}</Link>
                   {o.custom && o.status === "발주 전" && (
-                    <button onClick={() => drop(o)} className="tap ml-1 rounded-md px-2 py-1 text-[0.6875rem] font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
+                    <button onClick={() => drop(o)} className="tap rounded-md px-2 py-1 text-[0.6875rem] font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
                   )}
+                  </div>
                 </td>
               </tr>
             ))}

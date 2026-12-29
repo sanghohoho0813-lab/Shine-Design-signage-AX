@@ -111,7 +111,7 @@ export default function PipelinePage() {
           <label className="relative min-w-0 flex-1 basis-56">
             <span className="sr-only">프로젝트 검색</span>
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted [&>svg]:h-4 [&>svg]:w-4" aria-hidden>{Icons.search}</span>
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="프로젝트 검색" placeholder="발주처·사업명·메모 (초성 ㅎㄴㅅ도 됩니다)" enterKeyHint="search" autoComplete="off" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="프로젝트 검색" placeholder="발주처·사업명·메모·초성(ㅎㄴㅅ)" enterKeyHint="search" autoComplete="off" />
           </label>
           <div className="flex w-full items-center gap-3 sm:w-auto">
           <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted sm:flex-none">

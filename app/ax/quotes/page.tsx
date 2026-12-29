@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useApp } from "@/lib/store";
-import { costTotal, marginOf, Project, CostBreakdown } from "@/lib/data";
+import { costTotal, fmtKRWshort, marginOf, Project, CostBreakdown } from "@/lib/data";
 import { Stat } from "@/components/ax/Stat";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -135,8 +135,8 @@ export default function QuotesPage() {
       <h3 className="pt-1 font-bold text-ink">원가 · Margin</h3>
       {/* Summary — 컬러 스탯 타일 */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <Stat label="견적 합계" value={totalQuote.toLocaleString() + "원"} bar="var(--ic-overview)" sub={`${quoted.length}개 프로젝트`} />
-        <Stat label="예상 원가 합계" value={totalCost.toLocaleString() + "원"} bar="var(--ic-partner)" sub={`OEM 비중 ${totalCost ? ((quoted.reduce((s, p) => s + (p.costs?.oem ?? 0), 0) / totalCost) * 100).toFixed(0) : 0}%`} />
+        <Stat label="견적 합계" value={fmtKRWshort(totalQuote)} bar="var(--ic-overview)" sub={`${quoted.length}개 프로젝트`} />
+        <Stat label="예상 원가 합계" value={fmtKRWshort(totalCost)} bar="var(--ic-partner)" sub={`OEM 비중 ${totalCost ? ((quoted.reduce((s, p) => s + (p.costs?.oem ?? 0), 0) / totalCost) * 100).toFixed(0) : 0}%`} />
         <Stat label="예상 Margin" value={quoted.length ? totalMargin.toFixed(1) + "%" : "—"} bar={quoted.length ? marginColor(totalMargin) : "var(--line)"} sub={quoted.length ? (totalQuote - totalCost).toLocaleString() + "원" : "원가 입력 전"} accent />
         <Stat label="Margin 미달 건" value={`${lowCount}건`} bar={lowCount ? "var(--ic-risk)" : "var(--ic-evidence)"} sub="목표 30% 기준" />
       </div>

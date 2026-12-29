@@ -190,6 +190,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             aria-activedescendant={filtered.length ? `pal-${active}` : undefined}
             autoComplete="off"
             enterKeyHint="go"
+            style={{ outline: "none", boxShadow: "none" }} // 창이 열리면 늘 이 칸에 있다 — 테두리가 위로 잘려 보이기만 한다
             className="min-w-0 flex-1 bg-transparent py-4 text-base text-ink outline-none placeholder:text-muted sm:text-[0.9375rem]"
           />
           {q && <button type="button" onClick={() => setQ("")} className="tap shrink-0 rounded-lg px-2 py-2 text-xs font-semibold text-muted hover:bg-soft sm:hidden">지우기</button>}

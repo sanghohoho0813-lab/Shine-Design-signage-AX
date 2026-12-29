@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { useApp, ACTION_LABELS, type ActionState } from "@/lib/store";
 import { effectiveState } from "@/lib/todo";
 import { localDate } from "@/lib/date";
-import { toast } from "../Toast";
+import { toast, toastUndo } from "../Toast";
 import { ink } from "./stage";
 
 /* ---------------------------------------------------------------------------
@@ -32,6 +32,23 @@ export function ActionStatePill({ state }: { state: ActionState }) {
     >
       {ACTION_LABELS[state]}
     </span>
+  );
+}
+
+/** 할 일 앞의 동그라미 (v33) — 누르면 끝. '확인 → 실행중 → 완료'를 세 번 눌러야 끝나던 것을 한 번으로 줄인다.
+    중간 상태와 보류·무시는 오른쪽 ⋯에 그대로 있고, 무엇으로 처리했는지가 남는 것도 같다 */
+export function TodoCheck({ id, label, log, tone }: { id: string; label: string; log?: string; tone: string }) {
+  const { actionStates, setActionState } = useApp();
+  const rec = actionStates[id], state = effectiveState(rec, localDate()).state, done = state === "done", skip = state === "skip";
+  const flip = () => {
+    if (done) { setActionState(id, "todo", undefined, log); return; }
+    setActionState(id, "done", undefined, log);
+    toastUndo("완료로 표시했습니다", () => setActionState(id, state, state === "todo" ? undefined : rec?.reason, log));
+  };
+  return (
+    <button type="button" role="checkbox" aria-checked={done} aria-label={`${label} 완료`} onClick={flip} className="tap group -my-1 -ml-2.5 -mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
+      <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 text-xs font-black text-white group-hover:bg-soft" style={{ borderColor: skip ? "var(--line)" : done ? "var(--ic-evidence)" : tone, ...(done ? { background: "var(--ic-evidence)" } : {}) }} aria-hidden>{done ? "✓" : ""}</span>
+    </button>
   );
 }
 
@@ -70,7 +87,7 @@ export function ActionStateControl({ id, label, compact = false }: { id: string;
       {next && (
         <button
           onClick={() => set(next)}
-          className="tap rounded-md border border-line px-2 py-0.5 text-[0.6875rem] font-semibold text-ink-2 hover:bg-soft"
+          className={`tap rounded-md border border-line px-2 py-0.5 text-[0.6875rem] font-semibold text-ink-2 hover:bg-soft ${compact ? "hidden sm:inline-flex" : ""}`}
           aria-label={`${ACTION_LABELS[next]}(으)로 변경`}
         >
           {compact ? "→" : `→ ${ACTION_LABELS[next]}`}
