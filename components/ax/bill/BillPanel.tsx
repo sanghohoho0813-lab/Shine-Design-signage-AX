@@ -9,7 +9,7 @@ import { isDate, localDate, shortDate } from "@/lib/date";
 import { copyText } from "@/lib/file";
 import { dateLabel } from "@/lib/note";
 import { lastSent } from "@/lib/quote";
-import { PLANS, billMessage, billState, contractTotal, planFromTerms, planLabel, receivedOf, splitAmount, type BillState, type Part } from "@/lib/bill";
+import { PLANS, billConflict, billMessage, billState, contractTotal, planFromTerms, planLabel, receivedOf, splitAmount, type BillState, type Part } from "@/lib/bill";
 import { toast, toastUndo } from "@/components/Toast";
 
 /* ---------------------------------------------------------------------------
@@ -22,7 +22,7 @@ const INK: Record<BillState, string> = { 입금: "var(--ink-evidence)", 지남: 
 export const StateChip = ({ s }: { s: BillState }) => <span className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold" style={{ color: INK[s], background: `color-mix(in srgb, ${TONE[s]} 12%, transparent)` }}>{s}</span>;
 
 export function BillPanel({ project: p, focus }: { project: Project; focus?: string }) {
-  const { addBills, saveBill, restoreProject } = useApp();
+  const { addBills, saveBill, removeBill, restoreProject } = useApp();
   const today = localDate();
   const bills = [...(p.bills ?? [])].sort((a, b) => (a.due ?? a.paid ?? "9999").localeCompare(b.due ?? b.paid ?? "9999"));
   const total = contractTotal(p);
@@ -35,14 +35,34 @@ export function BillPanel({ project: p, focus }: { project: Project; focus?: str
     const prev = addBills(p.id, splitAmount(total!.amount, parts));
     if (prev) toastUndo(`${p.client} — 받을 돈을 ${parts.length}줄로 나눴습니다`, () => restoreProject(prev));
   };
+  const clash = billConflict(p);
+  const drop = (ids: string[], msg: string) => { const prev = removeBill(p.id, ...ids); if (prev) toastUndo(msg, () => restoreProject(prev)); };
   return (
     <div className="space-y-3" data-testid="bill-panel">
+      {clash && (
+        <section className="rounded-xl border border-[var(--ic-risk)]/40 bg-[var(--ic-risk)]/6 p-3.5" aria-label="겹친 기록" data-testid="bill-clash">
+          <p className="text-sm font-bold text-ink">{clash.kind === "plan" ? "두 기기에서 따로 나눈 것이 함께 있습니다" : `'${clash.name}'의 나머지가 겹칩니다`}</p>
+          <p className="mt-0.5 text-xs leading-relaxed text-ink-2">{clash.kind === "plan" ? "합이 계약금액보다 큽니다. 남길 쪽을 고르세요. 입금 기록은 저절로 지우지 않습니다." : "같은 입금을 두 번 적었거나, 되돌린 입금의 나머지가 남았습니다. 맞지 않는 줄을 지우세요."}</p>
+          <ul className="mt-2.5 space-y-2">
+            {clash.kind === "plan"
+              ? clash.sets.map((set, i) => (
+                  <li key={set[0].plan} className="rounded-lg border border-line bg-surface p-3">
+                    <ul className="space-y-0.5 text-xs">{set.map((b) => <li key={b.id} className="flex justify-between gap-3"><span className="min-w-0 truncate text-ink-2">{b.name}{b.paid ? <b className="text-[var(--ink-evidence)]"> · {shortDate(b.paid)} 입금</b> : b.issued ? " · 계산서 냄" : ""}</span><span className="shrink-0 tabular-nums text-ink">{won(b.amount)}</span></li>)}</ul>
+                    <button type="button" onClick={() => drop(clash.sets.filter((_, k) => k !== i).flat().map((b) => b.id), "한 벌만 남겼습니다")} className="tap btn btn-ghost btn-sm mt-2 w-full">이 쪽만 남기기</button>
+                  </li>
+                ))
+              : clash.rows.map((b) => (
+                  <li key={b.id} className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface py-1.5 pl-3 pr-1.5 text-xs"><span className="min-w-0 truncate text-ink-2">{b.name} <b className="tabular-nums text-ink">{won(b.amount)}</b></span><button type="button" onClick={() => drop([b.id], "겹친 줄을 지웠습니다")} className="tap btn btn-ghost btn-sm shrink-0">지우기</button></li>
+                ))}
+          </ul>
+        </section>
+      )}
       {bills.length > 0 && (
         <div className="rounded-xl bg-canvas p-3.5">
           <p className="flex items-baseline justify-between gap-3 text-sm"><span className="text-ink-2">들어온 돈</span><b className="tabular-nums text-ink">{won(got)}</b></p>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-soft" role="img" aria-label={`받을 돈 ${won(sum)} 중 ${won(got)} 입금`}><div className="h-full rounded-full bg-[var(--ic-evidence)]" style={{ width: `${sum ? Math.min(100, (got / sum) * 100) : 0}%` }} /></div>
           <p className="mt-1.5 flex justify-between gap-3 text-xs tabular-nums text-muted"><span>남은 돈 {won(bills.filter((b) => !b.paid).reduce((n, b) => n + b.amount, 0))}</span><span>전체 {won(sum)}</span></p>
-          {total && total.amount !== sum && <p className="mt-1.5 text-[0.6875rem] leading-relaxed text-[var(--ink-sales)]" data-testid="bill-gap">{total.from} 합계(부가세 포함) {won(total.amount)}보다 {won(Math.abs(total.amount - sum))} {sum > total.amount ? "많습니다" : "적습니다"}. 변경 계약이면 그대로 두세요.</p>}
+          {total && total.amount !== sum && !clash && <p className="mt-1.5 text-[0.6875rem] leading-relaxed text-[var(--ink-sales)]" data-testid="bill-gap">{total.from} 합계(부가세 포함) {won(total.amount)}보다 {won(Math.abs(total.amount - sum))} {sum > total.amount ? "많습니다" : "적습니다"}. 변경 계약이면 그대로 두세요.</p>}
         </div>
       )}
       {bills.length > 0 ? (

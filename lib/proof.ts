@@ -15,8 +15,9 @@ export const PROOF_DAYS = 3;
 
 export type ProofState = "답 기다림" | "승인" | "수정 요청";
 export const proofState = (x: Pick<Proof, "answer">): ProofState => (!x.answer ? "답 기다림" : x.answer.ok ? "승인" : "수정 요청");
-/** 높은 차수가 앞. 같은 차수가 둘이면 나중에 보낸 것이 앞 */
-export const byRev = (p: Pick<Project, "proofs">): Proof[] => [...(p.proofs ?? [])].sort((a, b) => b.rev - a.rev || (a.on < b.on ? 1 : -1));
+/** 높은 차수가 앞. 같은 차수가 둘이면(두 기기에서 따로 적음) 승인 → 답 받은 것 → 나중에 보낸 것 — 이미 승인된 차수를 '답 기다림'이라고 하지 않게 */
+const rank = (x: Proof) => (x.answer?.ok ? 0 : x.answer ? 1 : 2);
+export const byRev = (p: Pick<Project, "proofs">): Proof[] => [...(p.proofs ?? [])].sort((a, b) => b.rev - a.rev || rank(a) - rank(b) || (a.on !== b.on ? (a.on < b.on ? 1 : -1) : a.id < b.id ? -1 : 1));
 export const lastProof = (p: Pick<Project, "proofs">): Proof | null => byRev(p)[0] ?? null;
 export const approvedProof = (p: Pick<Project, "proofs">): Proof | null => byRev(p).find((x) => x.answer?.ok) ?? null;
 export const nextRev = (p: Pick<Project, "proofs">) => (lastProof(p)?.rev ?? 0) + 1;
@@ -71,21 +72,14 @@ export function normalizeProof(raw: unknown): Proof | null {
     ...(a && isDate(a.on) ? { answer: { ok: a.ok === true, on: a.on, at: time(a.at) || at, ...(s(a.who) ? { who: s(a.who) } : {}), ...(s(a.note) ? { note: s(a.note) } : {}), ...(s(a.by) ? { by: s(a.by) } : {}) } } : {}),
   };
 }
-/** 합치기 — 같은 줄은 나중에 고친 것. 두 기기에서 같은 차수를 같은 날 보냈다고 적었으면 같은 시안이다: 한 줄로 모으고, 받은 답·바뀐 점·그림은 어느 쪽 것이든 살린다.
-    날짜가 다르면 다른 시안일 수 있으니 둘 다 둔다 — 승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다 */
-export function mergeProofs(a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): { rows: Proof[] | undefined; dead: string[] } {
-  if (!a && !b) return { rows: undefined, dead };
+/** 합치기 — 같은 줄은 나중에 고친 것, 사람이 지운 줄만 뺀다. 두 기기에서 같은 차수를 따로 적었으면 둘 다 둔다:
+    승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다(twinRevs가 찾아 화면이 알린다) */
+export function mergeProofs(a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): Proof[] | undefined {
+  if (!a && !b) return undefined;
   const m = new Map((a ?? []).map((x) => [x.id, x]));
   for (const x of b ?? []) { const cur = m.get(x.id); if (!cur || x.at > cur.at) m.set(x.id, x); }
-  const drop: string[] = [], by = new Map<string, Proof>();
-  for (const x of [...m.values()].filter((y) => !dead.includes(y.id)).sort((p, q) => Number(!!q.answer) - Number(!!p.answer) || (p.at !== q.at ? (p.at < q.at ? 1 : -1) : p.id < q.id ? -1 : 1))) {
-    const k = `${x.rev}|${x.on}`, base = by.get(k);
-    if (!base) { by.set(k, x); continue; }
-    const id = base.id < x.id ? base.id : x.id, photos = [...new Set([...(base.photos ?? []), ...(x.photos ?? [])])], note = base.note ?? x.note;
-    drop.push(id === base.id ? x.id : base.id);
-    // 모은 줄이 원래 어느 줄보다도 나중이어야, 상대 기기가 다시 합칠 때 이 줄로 바뀐다
-    by.set(k, { ...base, id, at: new Date(Date.parse(base.at > x.at ? base.at : x.at) + 1).toISOString(), ...(note ? { note } : {}), ...(photos.length ? { photos } : {}) });
-  }
-  const rows = [...by.values()].sort((x, y) => x.rev - y.rev || (x.on !== y.on ? (x.on < y.on ? -1 : 1) : x.id < y.id ? -1 : 1));
-  return { rows: rows.length ? rows : undefined, dead: [...dead, ...drop] };
+  const out = [...m.values()].filter((x) => !dead.includes(x.id));
+  return out.length ? out : undefined;
 }
+/** 두 줄 이상인 차수들 */
+export const twinRevs = (p: Pick<Project, "proofs">): number[] => { const n = new Map<number, number>(); p.proofs?.forEach((x) => n.set(x.rev, (n.get(x.rev) ?? 0) + 1)); return [...n].filter(([, c]) => c > 1).map(([r]) => r); };

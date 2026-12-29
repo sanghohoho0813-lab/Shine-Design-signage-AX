@@ -8,7 +8,7 @@ import { fmtKRWshort, type Project } from "@/lib/data";
 import { localDate } from "@/lib/date";
 import { dateLabel } from "@/lib/note";
 import { saveCsv } from "@/lib/file";
-import { billRows, billsCsv, contractTotal, doubled, monthFlow, moneySummary, receivedOf, unplanned, type BillRow } from "@/lib/bill";
+import { billRows, billsCsv, conflicted, contractTotal, monthFlow, moneySummary, receivedOf, unplanned, type BillRow } from "@/lib/bill";
 import { openProject } from "@/lib/todo";
 import { Overlay } from "@/components/Overlay";
 import { toast } from "@/components/Toast";
@@ -48,7 +48,7 @@ function Money() {
     ["받을 날 미정", open.filter((r) => !r.b.due), "날을 정해 두면 지났을 때 알려 드립니다"],
   ];
   const paid = rows.filter((r) => r.state === "입금").sort((a, b) => (a.b.paid! < b.b.paid! ? 1 : -1));
-  const flow = monthFlow(rows, today), twice = doubled(projects);
+  const flow = monthFlow(rows, today), twice = conflicted(projects, archivedProjects);
   const p = sel ? [...projects, ...archivedProjects].find((x) => x.id === sel.id) : undefined;
   const csv = () => { saveCsv(`shine-receivables-${today}.csv`, billsCsv(rows)); toast("받을 돈 목록을 엑셀용 CSV로 내려받았습니다"); };
 
@@ -73,8 +73,8 @@ function Money() {
 
       {twice.length > 0 && (
         <section className="rounded-2xl border border-[var(--ic-risk)]/40 bg-[var(--ic-risk)]/6 p-4" aria-label="겹친 기록" data-testid="money-doubled">
-          <p className="text-sm font-bold text-ink">받을 돈이 두 벌 적힌 프로젝트 <span className="tabular-nums text-[var(--ink-risk)]">{twice.length}</span></p>
-          <p className="mt-0.5 text-xs text-ink-2">두 기기에서 따로 나눈 것을 합치면서 남았습니다. 양쪽 다 입금이나 날짜가 적혀 있어 저절로 고르지 않았습니다. 열어서 한 벌을 지워 주세요.</p>
+          <p className="text-sm font-bold text-ink">기록이 겹친 프로젝트 <span className="tabular-nums text-[var(--ink-risk)]">{twice.length}</span></p>
+          <p className="mt-0.5 text-xs text-ink-2">두 기기에서 따로 적은 것을 합치면서 겹쳤습니다. 위의 합계가 실제보다 큽니다. 입금 기록은 저절로 지우지 않으니, 열어서 남길 쪽을 골라 주세요.</p>
           <div className="mt-2 flex flex-wrap gap-1.5">{twice.map((x) => <button key={x.id} type="button" onClick={() => setSel({ id: x.id })} className="tap btn btn-ghost btn-sm">{x.client} 열기</button>)}</div>
         </section>
       )}

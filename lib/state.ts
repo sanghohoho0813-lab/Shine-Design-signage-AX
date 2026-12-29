@@ -169,8 +169,9 @@ export type DataMode = "demo" | "real";
     v10: reportNote (없으면 기본값)
     v11: ProjectNote.due · done · dueAt (전부 선택)
     v12: Project.bills · deletedBills
-    v13: Project.proofs · deletedProofs, 사진 종류 '시안' */
-export const SCHEMA_VERSION = 13;
+    v13: Project.proofs · deletedProofs, 사진 종류 '시안'
+    v14: Bill.moneyAt · issuedAt · plan · from · whole (전부 선택) */
+export const SCHEMA_VERSION = 14;
 
 /* v21 — 주간 점검 한 번. 그 주의 숫자를 함께 고정한다: 지난주의 '지금 상태'는 나중에 다시 계산할 수 없다 */
 export interface WeeklyReview {

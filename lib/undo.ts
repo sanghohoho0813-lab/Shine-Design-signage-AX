@@ -46,7 +46,13 @@ export function settleUndo<T extends object>(next: T, was: T, at: string): T {
     if (!gone.length && !(rows ?? []).some(changed)) continue;
     const dead = new Set([...((before[deadKey] ?? []) as string[]), ...((out[deadKey] ?? []) as string[]), ...gone]), used = new Set([...kept, ...old.keys(), ...dead]);
     const fresh = (id: string) => { let k = id; while (used.has(k)) k += "r"; used.add(k); return k; };
-    const list = rows?.map((r) => (!changed(r) ? r : { ...r, at, ...(dead.has(r.id) ? { id: fresh(r.id) } : {}) }));
+    const list = rows?.map((r) => {
+      if (!changed(r)) return r;
+      // 받을 돈은 입금과 계산서를 따로 견준다(mergeBill) — 되돌린 쪽의 시각을 새로 적는다
+      const o = (old.get(r.id) ?? {}) as Record<string, unknown>, n = r as unknown as Record<string, unknown>;
+      const money = key === "bills" && ["amount", "paid", "received"].some((k) => !same(o[k], n[k])), paper = key === "bills" && !same(o.issued, n.issued);
+      return { ...r, at, ...(money ? { moneyAt: at } : {}), ...(paper ? { issuedAt: at } : {}), ...(dead.has(r.id) ? { id: fresh(r.id) } : {}) };
+    });
     out = { ...out, ...(list ? { [key]: list } : {}), ...(dead.size ? { [deadKey]: [...dead] } : {}) };
   }
   return out as T;

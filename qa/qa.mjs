@@ -2724,6 +2724,15 @@ if (want("v30-money-phone")) {
   await p.locator('form[aria-label="계약금 입금 적기"] button[type="submit"]').tap(); await p.waitForTimeout(80); await p.keyboard.press("Escape"); await p.waitForSelector('[data-testid="money-sheet"]', { state: "detached" });
   ok("money phone: two taps to record it", (await p.locator('[data-group="지난 것"]').count()) === 0 && (await getState(p)).projects.find((x) => x.id === "pc-1").bills.find((x) => x.id === "b1").paid === "2026-09-15");
   ok("money phone: long 'not split' list is folded", (await p.locator('[data-testid="money-unplanned"] li').count()) === 4 && (await p.textContent('[data-testid="money-unplanned"]')).includes("나머지 2건"));
+  /* 두 기기에서 따로 나눈 것이 함께 있을 때 — 화면이 알리고, 한 번에 고르고, 되돌릴 수 있다 */
+  const two = [["a", { paid: "2026-09-10" }], ["b", {}]].flatMap(([k, x]) => [{ id: k + "0", at: "2026-09-10T01:00:00.000Z", plan: k, name: "계약금", amount: 9900000, ...x }, { id: k + "1", at: "2026-09-10T01:00:00.000Z", plan: k, name: "잔금", amount: 23100000 }]);
+  await seed(p, { projects: [qp("pc-9", { client: "구리보건소", stage: "제작", budget: 30000000, bills: two })] }, "/ax/money");
+  ok("money: doubled records are said on the page, not hidden in a total", (await p.textContent('[data-testid="money-doubled"]')).includes("구리보건소"));
+  await p.locator('[data-testid="money-doubled"] button').tap(); await p.waitForSelector('[data-testid="bill-clash"]');
+  ok("money: shows both sets side by side, with the payment marked", (await p.textContent('[data-testid="bill-clash"]')).includes("9.10 입금") && (await p.locator('[data-testid="bill-clash"] button:has-text("이 쪽만 남기기")').count()) === 2 && await p.evaluate(() => { const s = document.querySelector('[data-testid="money-sheet"]'); return s.scrollWidth <= s.clientWidth; }));
+  await p.locator('[data-testid="bill-clash"] button:has-text("이 쪽만 남기기")').first().tap(); await p.waitForTimeout(80); let left = (await getState(p)).projects.find((x) => x.id === "pc-9").bills;
+  ok("money: one tap keeps the chosen set and the notice goes away", left.map((b) => b.id).join() === "a0,a1" && (await p.locator('[data-testid="bill-clash"]').count()) === 0);
+  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80); ok("money: and it can be undone", (await getState(p)).projects.find((x) => x.id === "pc-9").bills.length === 4);
   ok("v30 money phone: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }

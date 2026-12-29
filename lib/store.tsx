@@ -91,7 +91,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   /** v30 — 받을 돈. 셋 다 되돌리기용 직전 모습을 돌려준다 */
   addBills: (id: string, rows: { name: string; amount: number; due?: string }[]) => Project | null;
   saveBill: (id: string, b: Omit<Bill, "at" | "by">) => Project | null;
-  removeBill: (id: string, billId: string) => Project | null;
+  removeBill: (id: string, ...billIds: string[]) => Project | null;
   /** 들어온 돈을 적는다. 적게 들어왔으면 나머지를 새 줄로 남긴다 */
   receiveBill: (id: string, billId: string, on: string, amount: number) => Project | null;
   setCloseout: (id: string, doc: (typeof CLOSEOUT_DOCS)[number], done: boolean) => void;
@@ -515,21 +515,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const prev = find(id);
         if (!prev || !list.length) return null;
         // id를 밖에서 정한다 — 안에서 만들면 되돌리기용 사본과 저장값의 id가 달라 되돌려지지 않는다
-        const ids = list.map(() => uid("b")), tag = Math.random().toString(36).slice(2, 7);
-        mutProject(id, (p, at) => ({ ...p, bills: [...(p.bills ?? []), ...list.map((x, i) => ({ id: ids[i], at, ...by, plan: `${at}~${tag}`, name: x.name, amount: x.amount, ...(x.due ? { due: x.due } : {}) }))] }));
+        const tag = uid("s"), ids = list.map((_, i) => `${uid("b")}${i}`); // 같은 순간에 여러 줄 — 차례를 붙여 겹치지 않게
+        mutProject(id, (p, at) => ({ ...p, bills: [...(p.bills ?? []), ...list.map((x, i) => ({ id: ids[i], at, ...by, plan: tag, name: x.name, amount: x.amount, ...(x.due ? { due: x.due } : {}) }))] }));
         track("ax_bill_plan", { id, parts: list.length });
         return prev;
       },
       saveBill: (id, b) => {
         const prev = find(id);
         if (!prev) return null;
-        mutProject(id, (p, at) => ({ ...p, bills: p.bills?.some((x) => x.id === b.id) ? p.bills.map((x) => (x.id === b.id ? { ...b, at, ...by } : x)) : [...(p.bills ?? []), { ...b, at, ...by }] }));
+        mutProject(id, (p, at) => ({ ...p, bills: p.bills?.some((x) => x.id === b.id)
+          ? p.bills.map((x) => {
+              if (x.id !== b.id) return x;
+              // 폼은 보이는 칸만 돌려준다 — 나눈 묶음 표시 같은 안 보이는 것은 이어받고, 무엇을 바꿨는지에 따라 시각을 적는다
+              const money = x.amount !== b.amount || x.paid !== b.paid || x.received !== b.received, paper = x.issued !== b.issued;
+              const keep = { ...(x.plan ? { plan: x.plan } : {}), ...(x.from ? { from: x.from, whole: x.whole } : {}), ...(x.moneyAt ? { moneyAt: x.moneyAt } : {}), ...(x.issuedAt ? { issuedAt: x.issuedAt } : {}) };
+              return { ...keep, ...b, at, ...by, ...(money ? { moneyAt: at } : {}), ...(paper ? { issuedAt: at } : {}) };
+            })
+          : [...(p.bills ?? []), { ...b, at, ...by }] }));
         return prev;
       },
-      removeBill: (id, billId) => {
+      removeBill: (id, ...ids) => {
         const prev = find(id);
-        if (!prev?.bills?.some((b) => b.id === billId)) return null;
-        mutProject(id, (p) => { const { bills = [], ...rest } = p; const left = bills.filter((b) => b.id !== billId); return { ...rest, ...(left.length ? { bills: left } : {}), deletedBills: [...(p.deletedBills ?? []), billId] }; });
+        if (!prev?.bills?.some((b) => ids.includes(b.id))) return null;
+        mutProject(id, (p) => { const { bills = [], ...rest } = p; const left = bills.filter((b) => !ids.includes(b.id)); return { ...rest, ...(left.length ? { bills: left } : {}), deletedBills: [...(p.deletedBills ?? []), ...ids] }; });
         return prev;
       },
       receiveBill: (id, billId, on, amount) => {

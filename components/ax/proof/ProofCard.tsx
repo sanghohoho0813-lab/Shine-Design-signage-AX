@@ -8,7 +8,7 @@ import { COMPANY } from "@/lib/company";
 import { isDate, localDate } from "@/lib/date";
 import { copyText } from "@/lib/file";
 import { dateLabel } from "@/lib/note";
-import { PROOF_DAYS, PROOF_HOW, byRev, lastProof, nextRev, proofLine, proofMessage, proofState, proofWait, type ProofState } from "@/lib/proof";
+import { PROOF_DAYS, PROOF_HOW, byRev, lastProof, nextRev, proofLine, proofMessage, proofState, proofWait, twinRevs, type ProofState } from "@/lib/proof";
 import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
 import { PhotoImg } from "../photo/PhotoImg";
@@ -78,6 +78,7 @@ function ProofSheet({ project: p, onClose }: { project: Project; onClose: () => 
           {last && (form === "ok" || form === "fix") && (
             <AnswerForm key={form} ok={form === "ok"} proof={last} who={p.contact?.name ?? ""} onCancel={() => setForm(null)} onSave={(a) => { undo(a.ok ? `${last.rev}차 시안 승인을 적었습니다` : `${last.rev}차 수정 요청을 적었습니다`, answerProof(p.id, last.id, a)); setForm(null); }} />
           )}
+          {twinRevs(p).length > 0 && <p className="rounded-xl bg-[var(--ic-sales)]/8 px-3.5 py-2.5 text-xs leading-relaxed text-ink-2" data-testid="proof-twin">{twinRevs(p).join("·")}차가 두 줄입니다. 두 기기에서 따로 적은 것입니다. 같은 시안이면 ⋯에서 한 줄을 지우세요.</p>}
           {list.length > 0 && (
             <ol className="space-y-2" aria-label="차수별 시안">
               {list.map((x) => <Item key={x.id} p={p} x={x} onReset={() => undo(`${x.rev}차의 답을 지웠습니다`, answerProof(p.id, x.id, null))} onRemove={() => undo(`${x.rev}차 시안 기록을 지웠습니다`, removeProof(p.id, x.id))} />)}
