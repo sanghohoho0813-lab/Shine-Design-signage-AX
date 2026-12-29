@@ -804,9 +804,54 @@ a {
 /* 글자를 키우면 상단 인라인 메뉴는 서랍(더보기)으로 넘긴다 — 줄바꿈 깨짐 방지 */
 /* 글자 확대 + 좁은 화면: 로고 글자를 줄여 헤더가 한 줄에 들어가게 */
 @media (max-width: 480px) {
-  [data-font="xl"] .logo-text { font-size: 0.75rem; letter-spacing: 0.02em; }
+  [data-font="xl"] .logo-text { font-size: 0.6875rem; letter-spacing: 0; }
+  [data-font="xl"] .logo-mark { height: 1.5rem; width: 1.5rem; }
   [data-font="xl"] .logo-sub { display: none; }
   [data-font="lg"] .logo-text { font-size: 0.8125rem; }
+}
+/* v34 — 글자를 키운 폰·태블릿: 상단바가 두 줄로 꺾여 화면 위쪽을 다 차지하던 것.
+   폰은 원래 시계가 있으니 시계부터 접고, 태블릿은 초까지 쓰는 긴 시계 대신 짧은 것을 쓴다 */
+@media (max-width: 640px) {
+  [data-font="xl"] .top-clock, [data-font="lg"] .top-clock { display: none; }
+  [data-font="xl"] .top-row, [data-font="lg"] .top-row,
+  [data-font="xl"] .top-row > :last-child, [data-font="lg"] .top-row > :last-child { flex-wrap: nowrap; flex-shrink: 0; }
+  [data-font="xl"] .top-row > :first-child, [data-font="lg"] .top-row > :first-child { min-width: 0; }
+  /* 최소 폭이 글자와 함께 커져(61px) 버튼 셋이 두 줄이 됐다. 엄지 크기 44px은 지킨다 */
+  [data-font="xl"] .top-row .tap, [data-font="lg"] .top-row .tap { min-width: 44px !important; padding-inline: 0.3rem; }
+  [data-font="xl"] .top-row h1, [data-font="lg"] .top-row h1 { font-size: 0.8125rem; }
+  [data-font="xl"] .top-row a.tap.rounded-full, [data-font="lg"] .top-row a.tap.rounded-full { padding: 0; }
+}
+@media (max-width: 1100px) {
+  [data-font="lg"] .clock-full, [data-font="xl"] .clock-full { display: none !important; }
+  [data-font="lg"] .clock-short, [data-font="xl"] .clock-short { display: block !important; }
+  [data-font="lg"] .stage-badge, [data-font="xl"] .stage-badge { display: none !important; }
+}
+/* 숫자 타일 넷 — 글자를 키우면 '9,944만 / 원'으로 끊어진다. 두 칸씩 */
+@media (max-width: 1100px) { [data-font="lg"] .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1500px) {
+  [data-font="xl"] .stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-font="xl"] .clock-full, [data-font="xl"] .stage-badge, [data-font="xl"] .top-preview { display: none !important; }
+  [data-font="xl"] .clock-short { display: block !important; }
+}
+/* 폰에서는 두 칸도 좁다 — 한 줄에 하나씩, 이름 왼쪽 · 숫자 오른쪽 */
+@media (max-width: 480px) {
+  [data-font="lg"] .stat-row, [data-font="xl"] .stat-row { grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
+  /* 목록의 이름은 자르지 않고 줄을 바꾼다 — '○○…'만 보이면 누구 일인지 알 수 없다. 금액은 이름 아래로 */
+  [data-font="lg"] main li .truncate, [data-font="xl"] main li .truncate { white-space: normal !important; overflow: visible !important; overflow-wrap: anywhere; }
+  [data-font="lg"] .row-stack, [data-font="xl"] .row-stack { flex-wrap: wrap; row-gap: 0.25rem !important; }
+  [data-font="lg"] .row-stack > :first-child, [data-font="xl"] .row-stack > :first-child { flex: 1 0 100%; }
+  [data-font="lg"] .row-stack > :last-child, [data-font="xl"] .row-stack > :last-child { display: flex; flex: 1 0 100%; align-items: center; justify-content: space-between; }
+  [data-font="xl"] .stat-tile > .stat-value { font-size: 1rem; }
+  [data-font="xl"] main li .tap[role="checkbox"], [data-font="lg"] main li .tap[role="checkbox"] { width: 48px !important; }
+  [data-font="lg"] .stat-tile, [data-font="xl"] .stat-tile { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 0.5rem; align-items: center; }
+  [data-font="lg"] .stat-tile > .stat-value, [data-font="xl"] .stat-tile > .stat-value { grid-column: 2; grid-row: 1 / span 2; margin: 0; white-space: nowrap; }
+}
+/* 바로 하기 다섯 칸 — 최소 폭이 글자와 함께 커져 서로 겹쳤다. 칸 폭(44px 이상)을 그대로 쓴다 */
+.quick-row > .tap { min-width: 0 !important; }
+/* 가로로 눕힌 폰 — 위아래 막대가 화면 절반을 차지했다. 낮고 넓은 화면에서는 아이콘과 이름을 한 줄로 */
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 1023px) {
+  .tabbar .tap { flex-direction: row !important; justify-content: center; gap: 0.4rem !important; padding-block: 0.25rem !important; min-height: 2.75rem; }
+  .top-row { min-height: 2.75rem !important; padding-block: 0 !important; }
 }
 [data-font="lg"] .nav-inline,
 [data-font="xl"] .nav-inline {

@@ -30,7 +30,7 @@ const NAV_GROUPS = [
 export function Logo({ dark = false }: { dark?: boolean }) {
   return (
     <Link href="/" className="tap flex min-w-0 items-center gap-2.5" aria-label="샤인디자인 홈">
-      <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-shell text-lg font-black text-accent">
+      <span className="logo-mark flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-shell text-lg font-black text-accent">
         S
       </span>
       <span className="leading-tight">
@@ -67,7 +67,7 @@ export default function CustomerHeader() {
         scrolled ? "border-transparent shadow-[0_2px_16px_rgba(0,0,0,0.08)]" : "border-line"
       }`}
     >
-      <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
+      <div className="top-row mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <Logo />
 
         {/* Desktop nav */}

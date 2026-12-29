@@ -83,7 +83,7 @@ export function ProjectDrawer({ project, view, onViewed, onClose }: { project: P
           <>
             <div className="flex-1 space-y-4 p-5">
               {/* 바로 할 일 — 현장에서 엄지로 */}
-              <div className="grid grid-cols-5 gap-1.5 sm:gap-2" role="group" aria-label="바로 하기">
+              <div className="quick-row grid grid-cols-5 gap-1.5 sm:gap-2" role="group" aria-label="바로 하기">
                 <Quick icon={Icons.phone} label="전화" href={contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined} onClick={contact.phone ? undefined : () => { setEditing(true); toast("발주처 연락처를 먼저 넣어 주세요", "info"); }} dim={!contact.phone} title={contact.phone ? `${contact.name ?? ""} ${contact.phone}` : "연락처 없음 — 눌러서 추가"} />
                 <Quick icon={Icons.note} label="기록" onClick={() => { noteRef.current?.scrollIntoView({ block: "center" }); noteRef.current?.querySelector("textarea")?.focus(); }} />
                 <Quick icon={Icons.camera} label="사진" onClick={() => { photoRef.current?.scrollIntoView({ block: "center" }); photoRef.current?.querySelector<HTMLElement>('[data-testid="photo-add"]')?.click(); }} />

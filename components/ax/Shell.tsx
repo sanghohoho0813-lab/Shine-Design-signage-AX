@@ -276,20 +276,20 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
         {/* Topbar */}
         <header ref={topbarRef} className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
           {/* 글자 확대 시 잘리지 않도록 가변 높이 + 줄바꿈 허용 */}
-          <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
+          <div className="top-row flex min-h-14 flex-wrap items-center justify-between gap-x-2 gap-y-1 px-3 py-1.5 sm:px-5">
             <div className="flex min-w-[6rem] flex-1 items-center gap-1 sm:min-w-[8rem] sm:gap-1.5">
               <button onClick={() => setDrawer(true)} className="tap rounded-lg p-2 text-ink-2 hover:bg-soft lg:hidden" aria-label="AX 메뉴 열기">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
               <h1 className="truncate text-[0.9375rem] font-bold text-ink">{(current?.label ?? "Business AX").replace(/ 관리$/, "")}{/ 관리$/.test(current?.label ?? "") && <span className="hidden sm:inline"> 관리</span>}</h1>
-              <span className="ml-1 hidden rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent sm:block" title="현재 단계 — 설정 > 데모에서 변경">{deliveryStage}{dataMode === "real" ? " · 실데이터" : ""}</span>
+              <span className="stage-badge ml-1 hidden whitespace-nowrap rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent sm:block" title="현재 단계 — 설정 > 데모에서 변경">{deliveryStage}{dataMode === "real" ? " · 실데이터" : ""}</span>
             </div>
 
             <div className="flex min-w-0 flex-wrap items-center justify-end gap-1 sm:gap-2">
-              <div className="whitespace-nowrap text-right leading-tight" data-tutorial="clock" aria-label="현재 날짜와 시각">
-                <span className="hidden text-[0.8125rem] font-medium tabular-nums text-ink-2 md:block">{clock.full}</span>
+              <div className="top-clock whitespace-nowrap text-right leading-tight" data-tutorial="clock" aria-label="현재 날짜와 시각">
+                <span className="clock-full hidden text-[0.8125rem] font-medium tabular-nums text-ink-2 md:block">{clock.full}</span>
                 {/* 폰에서는 날짜·시각을 두 줄로 쌓아 상단바가 한 줄에 들어간다 (v20) */}
-                <span className="block pr-1 text-[0.6875rem] font-medium leading-[1.25] text-muted md:hidden">
+                <span className="clock-short block pr-1 text-[0.6875rem] font-medium leading-[1.25] text-muted md:hidden">
                   <span className="block">{clock.compact}</span>
                   <span className="block tabular-nums text-ink-2">{clock.time.slice(0, 5)}</span>
                 </span>
@@ -308,7 +308,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
               </button>
               <button type="button" onClick={() => openQuick()} className="tap hidden items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft lg:flex"><span aria-hidden>＋</span> 기록</button>
               <PaletteButton compact />
-              <span className="hidden sm:block">
+              <span className="top-preview hidden sm:block">
                 <DevicePreviewButton />
               </span>
               <Link
@@ -335,7 +335,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Mobile bottom nav */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-shell pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="AX 하단 메뉴">
+      <nav className="tabbar fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-shell pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="AX 하단 메뉴">
         <div className="grid grid-cols-5">
           {["/ax", "/ax/pipeline", "quick", "/ax/briefing"].map((href) => AX_MENU_FLAT.find((m) => m.href === href) ?? null).map((m) => m === null ? (
             /* 가운데 — 엄지가 가장 편한 자리에 가장 자주 할 일 (v29) */

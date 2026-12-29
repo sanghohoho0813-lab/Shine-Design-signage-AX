@@ -109,7 +109,7 @@ export default function SchedulePage() {
       {exporting && <CalendarExport events={events} onClose={() => setExporting(false)} />}
 
       {/* 요약 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="schedule-summary">
+      <div className="stat-row grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="schedule-summary">
         <Stat label="30일 내 일정" value={`${in30.length}건`} bar="var(--ic-overview)" />
         <Stat label="겹치는 날 (이번 달)" value={`${clashDays.length}일`} sub="같은 날 설치·납기 2건 이상" bar={clashDays.length ? "var(--ic-sales)" : "var(--ic-evidence)"} accent={!!clashDays.length} />
         <Stat label="지난 납기 (미완료)" value={`${overdue.length}건`} sub="완료 처리 또는 납기 조정 필요" bar={overdue.length ? "var(--ic-risk)" : "var(--ic-evidence)"} accent={!!overdue.length} />

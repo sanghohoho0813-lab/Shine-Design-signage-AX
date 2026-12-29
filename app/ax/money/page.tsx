@@ -59,7 +59,7 @@ function Money() {
       </PageHeader>
 
       {rows.length > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="money-summary">
+        <div className="stat-row grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="money-summary">
           <Stat label="받을 돈" value={fmtKRWshort(s.open)} sub={s.undated ? `날짜 미정 ${fmtKRWshort(s.undated)}` : `${open.length}건`} bar="var(--ic-overview)" />
           <Stat label="지난 것" value={s.lateN ? fmtKRWshort(s.late) : "없음"} sub={s.lateN ? `${s.lateN}건` : "약속한 날을 넘긴 건"} bar={s.lateN ? "var(--ic-risk)" : "var(--ic-evidence)"} accent={!!s.lateN} />
           <Stat label="이번 달 예정" value={s.month ? fmtKRWshort(s.month) : "—"} sub="아직 안 들어온 것" bar="var(--ic-sales)" />
@@ -87,7 +87,7 @@ function Money() {
           <p className="mt-0.5 text-xs text-ink-2">승인까지 간 프로젝트입니다. 견적서 금액에서 저절로 나눠 드립니다.</p>
           <ul className="mt-2 space-y-1.5">
             {todo.slice(0, more ? undefined : 4).map((x) => (
-              <li key={x.id}><button type="button" onClick={() => setSel({ id: x.id })} className="tap flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left hover:bg-soft">
+              <li key={x.id}><button type="button" onClick={() => setSel({ id: x.id })} className="row-stack tap flex w-full items-center gap-3 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-left hover:bg-soft">
                 <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-ink">{x.client}</span><span className="block truncate text-xs text-muted">{x.name} · {x.stage}</span></span>
                 <span className="shrink-0 text-right"><b className="block text-sm tabular-nums text-ink">{fmtKRWshort(contractTotal(x)!.amount)}</b><span className="text-xs font-semibold text-ink-2">나누기 →</span></span>
               </button></li>
@@ -136,7 +136,7 @@ function Group({ g: [name, xs, hint], onOpen }: { g: [string, BillRow[], string]
 function Item({ r, onOpen }: { r: BillRow; onOpen: () => void }) {
   const { p, b, state, late } = r;
   return (
-    <li><button type="button" onClick={onOpen} className="tap flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-soft">
+    <li><button type="button" onClick={onOpen} className="row-stack tap flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-soft">
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold text-ink">{p.client} <span className="font-semibold text-ink-2">{b.name}</span></span>
         <span className="block truncate text-xs text-muted">{b.paid ? `${dateLabel(b.paid)} 입금` : b.due ? `${dateLabel(b.due)}까지${late ? ` · ${late}일 지남` : ""}` : "받을 날 미정"}{(state === "지남" || state === "입금") && !b.issued && " · 계산서 전"}{state === "지남" && b.issued && " · 계산서 냄"} · {p.name}</span>

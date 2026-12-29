@@ -124,7 +124,7 @@ export default function BidsPage() {
       {adding && <NewBidForm onDone={() => setAdding(false)} />}
 
       {/* 결과 집계 — 낙찰률 KPI의 현재값. 결과가 없으면 "—" */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="bid-summary">
+      <div className="stat-row grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="bid-summary">
         <Stat label="낙찰률 (기록 기준)" value={winRate} sub={won + lost ? `낙찰 ${won} ÷ 결과 ${won + lost}` : "결과 입력 전"} bar="var(--ic-crm)" accent />
         <Stat label="낙찰" value={`${won}건`} bar="var(--ic-evidence)" />
         <Stat label="유찰" value={`${lost}건`} bar="var(--ic-risk)" />

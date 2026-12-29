@@ -2861,6 +2861,29 @@ if (want("v34-demo")) {
   await r.ctx.close();
 }
 
+/* 글자를 키운 폰·태블릿, 가로로 눕힌 폰 (v34) — 상단바는 한 줄, 숫자는 끊기지 않고, 막대가 화면을 다 차지하지 않는다 */
+if (want("v34-bigfont")) {
+  const bill = (id, name, amount, d) => ({ id, at: "2026-09-14T01:00:00.000Z", name, amount, ...d });
+  const data = { projects: [qp("pc-1", { client: "하남도서관", stage: "설치", budget: 90400000, bills: [bill("b1", "계약금", 49720000, { due: "2026-09-08" }), bill("b2", "잔금", 49720000, { due: "2026-09-28" })] })] };
+  for (const [name, w, h, font] of [["360 최대", 360, 740, "xl"], ["360 크게", 360, 740, "lg"], ["390 최대", 390, 844, "xl"], ["태블릿 크게", 820, 1180, "lg"], ["태블릿 최대", 820, 1180, "xl"], ["노트북 최대", 1280, 800, "xl"], ["가로 폰", 740, 360, "md"]]) {
+    const { ctx, p } = await page({ width: w, height: h }, w < 1000 ? { isMobile: true, hasTouch: true, reducedMotion: "reduce" } : { reducedMotion: "reduce" });
+    await seed(p, { ...data, fontScale: font }, "/ax/money");
+    const r = await p.evaluate(() => {
+      const row = document.querySelector("header .top-row"), items = [...row.querySelectorAll("button, a, h1")].map((e) => e.getBoundingClientRect()).filter((b) => b.width);
+      const mid = items.map((b) => b.top + b.height / 2), bar = document.querySelector("nav.tabbar").getBoundingClientRect();
+      const cut = [...document.querySelectorAll('[data-testid="money-summary"] p:nth-of-type(2)')].filter((e) => { const g = document.createRange(); g.selectNodeContents(e); return new Set([...g.getClientRects()].map((q) => Math.round(q.top / 6))).size > 1; }).map((e) => e.textContent);
+      return { oneRow: Math.max(...mid) - Math.min(...mid) < 8, thumb: Math.min(...items.map((b) => b.width)) >= 36, chrome: (row.getBoundingClientRect().height + bar.height) / innerHeight, title: (() => { const h = document.querySelector("header h1"); return h.scrollWidth <= h.clientWidth + 1; })(), cut };
+    });
+    ok(`big font ${name}: header stays on one row and amounts are not broken in two`, r.oneRow && r.thumb && !r.cut.length && r.title && (await overflowOk(p)), JSON.stringify(r));
+    if (w <= 390) ok(`big font ${name}: whose money it is can be read in full`, await p.evaluate(() => { const e = [...document.querySelectorAll("main li button > span:first-child > span:first-child")]; return e.length >= 2 && e.every((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().width > 120); }));
+    if (h < 400) ok("landscape phone: the bars leave two thirds of the screen", r.chrome <= 0.34, String(r.chrome));
+    if (w <= 390) { await visit(p, "/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title"); await p.waitForTimeout(150);
+      ok(`big font ${name}: the five quick buttons don't overlap`, await p.evaluate(() => { const b = [...document.querySelectorAll('[role="group"][aria-label="바로 하기"] > *')].map((e) => e.getBoundingClientRect()); return b.length === 5 && b.every((x, i) => x.width >= 44 && (!i || x.left >= b[i - 1].right)); }));
+      await visit(p, "/portfolio"); ok(`big font ${name}: logo keeps its shape and clear of the search button`, await p.evaluate(() => { const m = document.querySelector("header .logo-mark").getBoundingClientRect(), t = document.querySelector("header .logo-text").getBoundingClientRect(), s = document.querySelector('header .top-row > :last-child').getBoundingClientRect(); return Math.abs(m.width - m.height) < 2 && t.right <= s.left; })); }
+    await ctx.close();
+  }
+}
+
 await browser.close();
 console.log(results.join("\n"));
 const fails = results.filter((r) => r.startsWith("FAIL"));
