@@ -57,14 +57,14 @@ export default function PortfolioPage() {
           </div>
 
           {/* 분야 필터 */}
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="포트폴리오 분야 필터">
+          <div className="chip-row" role="tablist" aria-label="포트폴리오 분야 필터">
             {CATEGORIES.map((c) => (
               <button
                 key={c}
                 role="tab"
                 aria-selected={cat === c}
                 onClick={() => setCat(c)}
-                className={`tap flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold ${
+                className={`tap flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${
                   cat === c ? "bg-shell text-white shadow" : "border border-line bg-surface text-ink-2 hover:bg-soft"
                 }`}
               >
@@ -78,16 +78,17 @@ export default function PortfolioPage() {
             {q ? `'${q}' 검색 결과` : cat === "전체" ? "전체" : cat} <b className="text-ink-2">{items.length}건</b>
           </p>
 
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {/* 폰에서는 두 칸 — 사진으로 훑고 눌러서 읽는다. 한 칸씩 쌓으면 21건이 열 화면이 넘는다 (v31) */}
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:gap-5 lg:grid-cols-3" data-testid="works">
             {items.map((p, i) => (
               <Reveal key={p.id} delay={(i % 3) * 70}>
                 <Link
                   href={`/portfolio/${p.id}`}
-                  className="img-zoom tap hover-lift group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm"
+                  className="img-zoom tap hover-lift group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-sm sm:rounded-2xl"
                 >
-                  <div className="relative aspect-[3/2] w-full shrink-0 overflow-hidden">
+                  <div className="relative aspect-[4/3] w-full shrink-0 overflow-hidden sm:aspect-[3/2]">
                     <img src={p.image} alt={p.title} className="h-full w-full object-cover" loading="lazy" />
-                    <span className="absolute left-3 top-3 rounded-full bg-black/55 px-2.5 py-1 text-[0.6875rem] font-semibold text-white backdrop-blur">
+                    <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 text-[0.625rem] font-semibold text-white backdrop-blur sm:left-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-[0.6875rem]">
                       {p.category}
                     </span>
                     <div className="absolute inset-0 flex items-end bg-gradient-to-t from-black/70 via-black/10 to-transparent opacity-0 transition-opacity duration-200 group-hover:opacity-100">
@@ -96,13 +97,14 @@ export default function PortfolioPage() {
                       </span>
                     </div>
                   </div>
-                  <div className="flex flex-1 flex-col p-5">
-                    <h2 className="t-h3 text-ink group-hover:text-primary">{p.title}</h2>
-                    <p className="mt-1.5 t-meta">
-                      {p.client} · {p.year}
+                  <div className="flex flex-1 flex-col p-2.5 sm:p-5">
+                    <h2 className="t-h3 text-ink group-hover:text-primary max-sm:line-clamp-3 max-sm:text-[0.8125rem] max-sm:leading-snug">{p.title}</h2>
+                    <p className="mt-1 truncate t-meta sm:mt-1.5 sm:whitespace-normal">
+                      {/* 이름에 발주처가 이미 들어 있으면 폰에서는 되풀이하지 않는다 */}
+                      <span className={p.title.startsWith(p.client) ? "hidden sm:inline" : ""}>{p.client} · </span>{p.year}
                     </p>
-                    <p className="mt-2.5 line-clamp-2 t-body text-[0.875rem]">{p.summary}</p>
-                    <div className="mt-4 flex flex-wrap gap-1.5 pt-1">
+                    <p className="mt-2.5 hidden t-body text-[0.875rem] sm:line-clamp-2">{p.summary}</p>
+                    <div className="mt-4 hidden flex-wrap gap-1.5 pt-1 sm:flex">
                       {p.scope.slice(0, 3).map((s) => (
                         <span key={s} className="rounded-full bg-soft px-2.5 py-0.5 text-[0.6875rem] font-medium text-ink-2">
                           {s}
@@ -155,11 +157,11 @@ export default function PortfolioPage() {
           </div>
 
           {/* 발주처 성격별 집계 */}
-          <ul className="mb-8 grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          <ul className="mb-6 grid grid-cols-3 gap-2 sm:mb-8 lg:grid-cols-6">
             {sectorCounts().map((s) => (
-              <li key={s.label} className="rounded-xl border border-line bg-canvas px-4 py-3">
+              <li key={s.label} className="rounded-xl border border-line bg-canvas px-3 py-2.5 sm:px-4 sm:py-3">
                 <p className="text-lg font-black tabular-nums leading-none text-accent">{s.count}</p>
-                <p className="mt-1.5 text-[0.75rem] font-medium leading-snug text-ink-2">{s.label}</p>
+                <p className="mt-1.5 text-[0.6875rem] font-medium leading-snug text-ink-2 sm:text-[0.75rem]">{s.label}</p>
               </li>
             ))}
           </ul>

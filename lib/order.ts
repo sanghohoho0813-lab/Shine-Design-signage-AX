@@ -17,7 +17,7 @@ export const orderNo = (o: Pick<ProductionOrder, "id" | "orderDate">) => `PO-${/
     애매하면 싣는다 — 빠진 물건은 아무도 모르고 지나가지만, 더 실린 줄은 보고 지울 수 있다 */
 export function isService(name: string): boolean {
   const n = name.replace(/\([^)]*\)|（[^）]*）/g, " ").replace(/^\s*((?:디자인|시안|도면)[\s·/,]*)+제작/, "디자인").trim();
-  if (/제작/.test(n)) return false;
+  if (/제작|(?:비용|비|료)\s*(?:일체\s*)?포함/.test(n)) return false; // '외부 간판 설치비 포함'은 간판이다
   return /(?:설치|시공|운반|운송|배송|실측|철거|출장|디자인|시안|제안|도면|인건|장비|작업|공사)\s*(?:비용|비|료)(?=$|[\s·/,+&:-]|및)/.test(n)
     || /(?:운반|운송|배송|실측|철거|출장)(?:\s*(?:작업|공사))?$/.test(n)
     || /^(?:(?:현장|야간|주간|추가|디자인|시안|제안|도면|설치|시공|및|작업|공사)[\s·/,+&-]*)+$/.test(n);

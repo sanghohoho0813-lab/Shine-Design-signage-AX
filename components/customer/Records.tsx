@@ -45,6 +45,7 @@ function Highlight({ text, q }: { text: string; q: string }) {
 export default function RecordsList() {
   const [q, setQ] = useState("");
   const [period, setPeriod] = useState<string>("전체");
+  const [open, setOpen] = useState<string[]>([]);
 
   const groups = useMemo(() => {
     return BUSINESS_RECORDS.map((g) => ({
@@ -99,7 +100,7 @@ export default function RecordsList() {
       </div>
 
       {/* 기간 필터 */}
-      <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="기간 필터">
+      <div className="chip-row mt-4" role="tablist" aria-label="기간 필터">
         {["전체", ...BUSINESS_RECORDS.map((g) => g.period)].map((p) => {
           const n = p === "전체" ? RECORD_TOTAL : BUSINESS_RECORDS.find((g) => g.period === p)!.items.length;
           return (
@@ -108,7 +109,7 @@ export default function RecordsList() {
               role="tab"
               aria-selected={period === p}
               onClick={() => setPeriod(p)}
-              className={`tap flex items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold ${
+              className={`tap flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold ${
                 period === p ? "bg-shell text-white shadow" : "border border-line bg-surface text-ink-2 hover:bg-soft"
               }`}
             >
@@ -120,21 +121,24 @@ export default function RecordsList() {
       </div>
 
       <p className="mt-4 t-meta">
-        {q ? `'${q}' 검색 결과` : "표시 중"} <b className="text-ink-2">{hits}건</b>
+        {q ? `'${q}' 검색 결과` : period === "전체" ? "전체" : period} <b className="text-ink-2">{hits}건</b>
         {q && <span> · 전체 {RECORD_TOTAL}건 중</span>}
       </p>
 
       {/* 목록 */}
       <div className="mt-4 space-y-6">
-        {groups.map((g) => (
+        {groups.map((g) => {
+          /* 처음에는 기간마다 몇 건씩만(v31) — 폰에서 337줄은 서른 화면이었다. 접은 줄도 문서에는 있어 검색 엔진과 낭독기의 '더 보기' 뒤에 그대로 읽힌다 */
+          const cap = q || period !== "전체" ? 30 : 9, all = open.includes(g.period + q) || g.items.length <= cap + 3;
+          return (
           <div key={g.period}>
             <div className="sticky top-16 z-10 -mx-1 flex items-baseline gap-2 bg-canvas/95 px-1 py-2 backdrop-blur">
               <h3 className="text-sm font-black tabular-nums text-accent">{g.period}</h3>
               <span className="t-meta">{g.items.length}건</span>
             </div>
             <ul className="grid gap-x-6 gap-y-0 sm:grid-cols-2 xl:grid-cols-3">
-              {g.items.map((it) => (
-                <li key={it} className="flex gap-2.5 border-b border-line/70 py-2.5 text-[0.875rem] leading-snug text-ink-2">
+              {g.items.map((it, i) => (
+                <li key={it} hidden={!all && i >= cap} className="flex gap-2.5 border-b border-line/70 py-2.5 text-[0.875rem] leading-snug text-ink-2">
                   <span aria-hidden className="mt-[0.45rem] h-1.5 w-1.5 shrink-0 rounded-full bg-accent/60" />
                   <span className="min-w-0">
                     <Highlight text={it} q={q} />
@@ -142,8 +146,14 @@ export default function RecordsList() {
                 </li>
               ))}
             </ul>
+            {!all && (
+              <button type="button" onClick={() => setOpen((x) => [...x, g.period + q])} className="tap mt-2 w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-ink-2 hover:bg-soft" data-testid="records-more">
+                {g.period} 나머지 {g.items.length - cap}건 더 보기
+              </button>
+            )}
           </div>
-        ))}
+          );
+        })}
       </div>
 
       {hits === 0 && (

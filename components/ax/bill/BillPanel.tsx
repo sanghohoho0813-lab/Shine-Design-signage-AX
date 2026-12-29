@@ -99,7 +99,7 @@ function Row({ p, b, today, open: first }: { p: Project; b: Bill; today: string;
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0"><p className="flex flex-wrap items-center gap-1.5 text-sm font-bold text-ink">{b.name} <StateChip s={s} /></p>
           <p className="mt-0.5 text-xs text-muted">
-            {b.paid ? `${dateLabel(b.paid)} 입금${b.received !== undefined ? ` · 실제 ${won(b.received)}` : ""}` : b.due ? `${dateLabel(b.due)}까지` : "받을 날 미정"}{b.issued ? ` · 계산서 ${shortDate(b.issued)}` : b.paid ? "" : " · 계산서 전"}
+            {b.paid ? `${dateLabel(b.paid)} 입금${b.received !== undefined ? ` · 실제 ${won(b.received)}` : ""}` : b.due ? `${dateLabel(b.due)}까지` : "받을 날 미정"}{b.issued ? ` · 계산서 ${shortDate(b.issued)}` : " · 계산서 전"}
           </p>
         </div>
         <b className="shrink-0 text-sm tabular-nums text-ink">{won(b.amount)}</b>
@@ -116,7 +116,7 @@ function Row({ p, b, today, open: first }: { p: Project; b: Bill; today: string;
       ) : (
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {!b.paid && <button type="button" onClick={() => { setAmount(String(b.amount)); setOn(today); setMode("pay"); }} className="tap btn btn-primary btn-sm">입금됨</button>}
-          {!b.paid && !b.issued && <button type="button" onClick={() => undo(`${b.name} 세금계산서를 오늘 낸 것으로 적었습니다`, saveBill(p.id, { ...bare(), issued: today }))} className="tap btn btn-ghost btn-sm">계산서 냄</button>}
+          {!b.issued && <button type="button" onClick={() => undo(`${b.name} 세금계산서를 오늘 낸 것으로 적었습니다`, saveBill(p.id, { ...bare(), issued: today }))} className="tap btn btn-ghost btn-sm">계산서 냄</button>}
           {!b.paid && (s === "지남" || b.issued) && <button type="button" onClick={ask} className="tap btn btn-ghost btn-sm">문구 복사</button>}
           <button type="button" onClick={() => setMode("edit")} className="tap btn btn-ghost btn-sm" aria-label={`${b.name} 고치기`}>고치기</button>
         </div>

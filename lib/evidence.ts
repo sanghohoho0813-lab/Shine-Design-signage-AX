@@ -45,7 +45,8 @@ export function buildEvidence(input: {
     }),
   );
   orderActivity(input.orders).forEach((a) => out.push({ type: "ACTION", at: a.at, by: a.by, note: a.title }));
-  actionActivity(input.actionLog, input.actionStates).forEach((a) =>
+  // 입금·계산서·원가·Margin 할 일을 처리한 줄도 돈 이야기다 — 직원에게는 보이지 않는다 (v30)
+  actionActivity(input.actionLog, input.actionStates).filter((a) => !(input.hideMoney && a.money)).forEach((a) =>
     out.push({ type: a.state === "done" ? "RESULT" : a.state === "skip" || a.state === "hold" ? "RISK" : "ACTION", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }),
   );
   inquiryActivity(input.inquiries).forEach((a) => out.push({ type: "CUSTOMER", at: a.at, by: a.by, note: a.title }));

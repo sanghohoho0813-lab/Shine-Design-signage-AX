@@ -887,3 +887,18 @@ a {
   background: var(--line);
   border-radius: 3px;
 }
+
+/* 고르는 칩 한 줄 (v31) — 폰에서는 옆으로 밀고, 넓은 화면에서는 줄을 바꾼다. 끝이 흐려져 더 있다는 것을 알린다 */
+.chip-row { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+@media (max-width: 640px) {
+  .chip-row { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding: 0.125rem 1rem; scrollbar-width: none; scroll-snap-type: x proximity; -webkit-mask-image: linear-gradient(to right, transparent 0, #000 1rem, #000 calc(100% - 2rem), transparent 100%); mask-image: linear-gradient(to right, transparent 0, #000 1rem, #000 calc(100% - 2rem), transparent 100%); }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-row > * { scroll-snap-align: center; }
+}
+
+/* 폰 하단 연락 막대 (v31) — 막대가 뜨면 '맨 위로'는 막대 안의 것을 쓰고, 시연용 알약은 막대 위로 비켜 선다 */
+.contact-bar { padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px)); }
+@media (max-width: 639px) {
+  body:has(.contact-bar) .back-top { display: none !important; }
+  body:has(.contact-bar) [data-testid="demo-bar"] { bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)) !important; }
+}

@@ -4,6 +4,7 @@ import { Reveal } from "@/components/Reveal";
 import { Section, SectionHeader } from "@/components/ui";
 import { SIGN_CATALOG } from "@/lib/company";
 import FutureSection from "@/components/customer/FutureSection";
+import { CatalogItems } from "@/components/customer/CatalogItems";
 
 export const metadata = { title: "사업분야 — 샤인디자인" };
 
@@ -120,17 +121,7 @@ export default function ServicesPage() {
                   </div>
                   <h3 className="mt-1.5 t-h3 text-ink">{c.ko}</h3>
                   <p className="mt-2 t-body">{c.desc}</p>
-                  <ul className="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-4">
-                    {c.items.map((it) => (
-                      <li
-                        key={it}
-                        className="rounded-full border border-line bg-surface px-2.5 py-1 text-[0.75rem] font-medium text-ink-2"
-                      >
-                        {it}
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-4 t-meta">{c.items.length}개 품목</p>
+                  <CatalogItems name={c.ko} items={c.items} />
                 </section>
               </Reveal>
             );

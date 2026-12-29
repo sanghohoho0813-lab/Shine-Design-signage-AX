@@ -11,6 +11,7 @@ import type { ResolvedOrder } from "./production";
 import { addDays, dayOf, dday, isDate, mondayOf, shortDate } from "./date";
 import { quietDays, STALE_DAYS } from "./todo";
 import { REPLY_DAYS, waitingReply } from "./quote";
+import { nextDue } from "./note";
 import { lastTouched } from "./merge";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -90,7 +91,7 @@ export function agenda(projects: Project[], team: string[], today: string, outsi
       if (p.risk === "높음") { say(p.riskNote ? `리스크: ${p.riskNote}` : "리스크 높음", "리스크 높음"); weight += 80; }
       if (d && d.days >= 0 && d.days <= 7 && !["설치", "제작"].includes(p.stage)) { say(`납기 ${d.label}인데 아직 '${p.stage}'`); weight += 60 - d.days; }
       const wait = waitingReply(p, today, [lastTouched(p), outside?.get(p.id) ?? ""].sort().pop());
-      if (wait && (wait.expired || wait.quiet >= REPLY_DAYS)) { say(wait.expired ? "견적 유효기간 지남" : `견적 보내고 ${wait.quiet}일째 답 없음`); weight += 50; }
+      if (wait && (wait.expired || (wait.quiet >= REPLY_DAYS && !nextDue(p, today)))) { say(wait.expired ? "견적 유효기간 지남" : `견적 보내고 ${wait.quiet}일째 답 없음`); weight += 50; }
       const q = quietDays(p, today, outside);
       if (q !== null && q >= STALE_DAYS && !wait) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
       if (p.owner === "미배정" || !team.includes(p.owner)) { say("담당자 없음"); weight += 15; }

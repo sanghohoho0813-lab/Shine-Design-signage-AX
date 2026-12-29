@@ -44,11 +44,11 @@ export default function AboutPage() {
           title="상담부터 관리까지, 한 회사가 끝까지 책임집니다"
           desc="외부 가공에 맡기지 않고 자체 공장의 생산 시스템을 활용합니다. 중간에 담당이 바뀌지 않으니 책임 소재가 흐려지지 않습니다."
         />
-        <ol className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <ol className="grid grid-cols-3 gap-2 lg:grid-cols-6">
           {ONE_STOP.map((s, i) => (
             <li
               key={s}
-              className="flex items-center gap-3 rounded-xl border border-line bg-canvas px-4 py-3.5 sm:flex-col sm:items-start sm:gap-1.5"
+              className="flex flex-col items-start gap-1 rounded-xl border border-line bg-canvas px-3.5 py-3 sm:gap-1.5 sm:px-4 sm:py-3.5"
             >
               <span className="text-[0.6875rem] font-black tabular-nums text-accent">0{i + 1}</span>
               <span className="text-sm font-bold text-ink">{s}</span>
@@ -120,7 +120,7 @@ export default function AboutPage() {
           title="크리에이티브의 원동력은 사람입니다"
           desc="기획·영업·디자인·설계(감리)가 한 프로젝트 안에서 유기적으로 움직이는 TOTAL SERVICE 조직입니다."
         />
-        <div className="rounded-2xl border border-line bg-surface p-6 sm:p-8">
+        <div className="rounded-2xl border border-line bg-surface p-4 sm:p-8">
           <div className="flex flex-wrap items-center justify-center gap-3">
             <span className="rounded-xl bg-shell px-6 py-2.5 text-sm font-black tracking-wide text-white">{ORG.top}</span>
             <span className="rounded-xl border border-dashed border-line px-4 py-2 text-xs font-semibold text-muted">
@@ -136,9 +136,9 @@ export default function AboutPage() {
           {/* 이사 → 5개 팀으로 갈라지는 연결선 */}
           <div aria-hidden className="mx-auto h-4 w-px bg-line" />
           <div aria-hidden className="mx-6 hidden h-px bg-line lg:block" />
-          <ul className="grid gap-3 pt-4 sm:grid-cols-2 lg:grid-cols-5">
+          <ul className="grid grid-cols-2 gap-2 pt-4 sm:gap-3 lg:grid-cols-5">
             {ORG.teams.map((t) => (
-              <li key={t.name} className="rounded-xl border border-line bg-canvas p-4">
+              <li key={t.name} className="rounded-xl border border-line bg-canvas p-3 sm:p-4">
                 <p className="text-sm font-bold text-ink">{t.name}</p>
                 <ul className="mt-2 space-y-1">
                   {t.roles.map((r) => (

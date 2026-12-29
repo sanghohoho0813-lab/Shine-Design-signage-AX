@@ -25,11 +25,12 @@ const rows = L.billRows(ps, arch, T), sum = L.moneySummary(rows, T);
 ok("summary: money still owed on a tidied-away job counts; a cancelled order does not", sum.open === 100 + 200 + 400 + 800 + 1000 && sum.late === 1100 && sum.lateN === 2, JSON.stringify(sum));
 ok("summary: this month's due, undated, and what came in this month", sum.month === 200 && sum.undated === 400 && sum.got === 50 && sum.gotN === 1);
 const flow = L.monthFlow(rows, T, 4);
+ok("a cancelled order: what already came in still counts, what was owed does not", (() => { const s = L.moneySummary(L.billRows([], [P("7", { archived: { at: at(T), reason: "발주 취소" }, bills: [B("x", 990, { paid: "2026-09-03" }), B("y", 10, { due: "2026-09-01" })] })], T), T); return s.got === 990 && s.open === 0 && s.lateN === 0; })());
 ok("months: due and received by month, past promises left out", flow.map((f) => f.month).join() === "2026-09,2026-10,2026-11,2026-12" && flow[0].due === 200 && flow[0].got === 50 && flow[2].due === 800);
 ok("not split yet: approved or later with an amount, nothing else", L.unplanned([P("1"), P("2", { stage: "견적" }), P("3", { budget: 0 }), ps[0]]).map((p) => p.id).join() === "1");
 
 const todo = (x = {}) => L.buildTodo({ projects: ps, archived: arch, inquiries: [], bids: [], orders: [], team: ["박실장"], today: T, ...x }).filter((t) => /^(bill|inv)-/.test(t.id));
-ok("to-do: overdue money, and a finished job without an invoice; staff see neither", todo().map((t) => t.id).sort().join() === "bill-b1,bill-d1,inv-c1" && todo({ staff: true }).length === 0);
+ok("to-do: overdue money, a finished job without an invoice, money in without an invoice; staff see none", todo().map((t) => t.id).sort().join() === "bill-b1,bill-d1,inv-b4,inv-b5,inv-c1" && !L.needsInvoice({ stage: "제작" }, B("old", 1, { paid: "2026-05-01" }), T) && !L.needsInvoice({ stage: "완료" }, B("ok", 1, { paid: T, issued: T }), T) && todo({ staff: true }).length === 0);
 ok("to-do: no amount in the line that goes into the evidence log", !todo().some((t) => /\d{3,}원|1,000/.test(t.label)));
 const ev = L.buildEvents({ projects: ps, orders: [], today: T, money: true });
 ok("schedule: money only when asked for, and no amount in the calendar file", ev.some((e) => e.id === "m-b2") && !L.buildEvents({ projects: ps, orders: [], today: T }).some((e) => e.kind === "입금 예정") && !/200|800/.test(L.toIcs(ev.filter((e) => e.kind === "입금 예정"), new Date(at(T)), false).replace(/\d{8}/g, "").replace(/SEQUENCE.*/g, "")));
@@ -46,4 +47,16 @@ const msg = L.billMessage({ p: ps[0], b: { ...b0, issued: "2026-09-01", due: "20
 ok("message: polite, says the invoice day, and doesn't invent an account number", msg.includes("1,000원(부가세 포함)") && msg.includes("2026.09.01에 발행") && msg.includes("지나쳐 주세요") && !msg.includes("계좌"));
 const csv = L.billsCsv([{ p: P("1", { client: '=1+1,"가"' }), b: b0, state: "입금 대기", late: 0 }]);
 ok("csv: opens in a spreadsheet without running a formula", csv.split("\r\n")[1].startsWith(`"'=1+1,""가"""`) && csv.includes("금액(부가세 포함)"), csv.split("\r\n")[1]);
+const A1 = P("1"), ids = L.planIds(A1, 2);
+const split = (parts, t) => S(L.splitAmount(33000000, parts).map((x, i) => ({ id: L.planIds(A1, parts.length)[i], at: at(T, t), ...x })));
+ok("merge: the same job split on two phones doesn't double what is owed", (() => { const r = m(split(L.PLANS[1], "09:00:00"), split(L.PLANS[2], "11:00:00")).bills; return r.length === 2 && r.reduce((n, b) => n + b.amount, 0) === 33000000 && r[0].amount === 16500000; })());
+ok("ids: a deleted one is never used again", L.planIds({ id: "1", bills: [{ id: ids[0] }], deletedBills: [ids[1]] }, 2).join() === "b-1-3,b-1-4" && L.restId({ bills: [{ id: "k" }, { id: "kr" }] }, "k") === "krr");
+/* 되돌리기 → 그 사이 다른 기기가 되돌리기 전 모습을 받아 갔다 */
+const beforeU = P("1", { bills: [b0] }), paidU = { ...beforeU, bills: L.payBill(b0, T, 400, "br", at(T, "11:00:00")) };
+const undone = L.settleUndo(L.revertChange(beforeU, paidU, paidU), paidU, at(T, "11:00:05"));
+const back = m(L.normalizeState({ projects: [undone], updatedAt: at(T) }), L.normalizeState({ projects: [paidU], updatedAt: at(T) }));
+ok("undo: a payment taken back does not return from another device", undone.bills.length === 1 && !undone.bills[0].paid && back.bills.length === 1 && !back.bills[0].paid && back.bills[0].amount === 1000, JSON.stringify(back.bills));
+const delU = { ...beforeU, bills: undefined, deletedBills: ["b"] }, und2 = L.settleUndo(L.revertChange(beforeU, delU, delU), delU, at(T, "12:00:00"));
+ok("undo: a line put back after deleting survives the next merge", (() => { const r = m(L.normalizeState({ projects: [und2], updatedAt: at(T) }), L.normalizeState({ projects: [delU], updatedAt: at(T) })); return r.bills?.length === 1 && r.bills[0].amount === 1000; })(), JSON.stringify(und2.bills));
+ok("undo: other undos leave the money alone", L.settleUndo(ps[0], ps[0], at(T)) === ps[0]);
 finish();

@@ -129,7 +129,9 @@ function Palette({ onClose }: { onClose: () => void }) {
     // 메뉴 이름을 그대로 치기 시작했으면 메뉴부터('설정', '주간'). 그 밖에는 업무 자료가 먼저
     const named = menu.filter((it) => /^(AX|고객 사이트|바로)/.test(it.group) && q.trim().length > 1 && it.title.replace(/\s/g, "").startsWith(q.replace(/\s/g, "")));
     const rest = menu.filter((it) => !named.includes(it));
-    return (inAx ? [...named, ...work, ...rest] : [...rest.filter((it) => it.group === "고객 사이트" || it.group === "포트폴리오"), ...named.filter((it) => it.group !== "고객 사이트"), ...work, ...rest.filter((it) => it.group !== "고객 사이트" && it.group !== "포트폴리오")].concat(named.filter((it) => it.group === "고객 사이트"))).slice(0, 60);
+    const site = (it: Item) => it.group === "고객 사이트" || it.group === "포트폴리오";
+    // 고객 사이트에서는 사이트의 화면과 포트폴리오가 먼저, 그중 이름을 그대로 친 것이 맨 위
+    return (inAx ? [...named, ...work, ...rest] : [...named.filter(site), ...rest.filter(site), ...named.filter((it) => !site(it)), ...work, ...rest.filter((it) => !site(it))]).slice(0, 60);
   }, [q, projects, archivedProjects, clients, orders, bids, staff, canSeeAx, inAx, quick, fixed, recent, router]);
 
   useEffect(() => { setActive(0); listRef.current?.scrollTo(0, 0); }, [q]);

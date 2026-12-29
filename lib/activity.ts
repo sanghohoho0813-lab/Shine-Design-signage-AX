@@ -104,7 +104,7 @@ export function actionActivity(log: ActionLogItem[], states: Record<string, Acti
   const old = Object.entries(states).filter(([id]) => !logged.has(id)).map(([id, r]) => ({ id, ...r }) as ActionLogItem);
   return [...old, ...log]
     .filter((l) => l.state !== "todo")
-    .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, state: l.state, taskId: l.id, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
+    .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, ...(/^(bill|inv|cost|mg)-/.test(l.id) ? { money: true } : {}), state: l.state, taskId: l.id, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
 }
 export function baselineActivity(bs: BaselineSnapshot[], hideMoney = false): Activity[] {
   return bs.map((b) => ({ at: b.at, kind: "baseline" as const, title: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).filter(([k]) => !(hideMoney && k === "margin-miss")).map(([k, v]) => `${k}=${v}`).join(", ")}` }));

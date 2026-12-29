@@ -2,6 +2,7 @@ import CustomerHeader from "@/components/customer/Header";
 import CustomerFooter from "@/components/customer/Footer";
 import DemoBar from "@/components/customer/DemoBar";
 import BackToTop from "@/components/customer/BackToTop";
+import ContactBar from "@/components/customer/ContactBar";
 import { PageTransition } from "@/components/PageTransition";
 import { COMPANY } from "@/lib/company";
 
@@ -60,6 +61,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
       <CustomerFooter />
       <DemoBar />
       <BackToTop />
+      <ContactBar />
     </div>
   );
 }

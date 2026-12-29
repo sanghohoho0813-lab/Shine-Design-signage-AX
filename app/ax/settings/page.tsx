@@ -31,6 +31,7 @@ const PERMISSIONS: { area: string; ceo: string; staff: string; customer: string 
   { area: "Business AX 진입", ceo: "가능", staff: "가능", customer: "차단 · 진입점 숨김" },
   { area: "대시보드 금액 KPI (매출·Margin)", ceo: "표시", staff: "권한 제한", customer: "—" },
   { area: "견적·원가 관리 메뉴", ceo: "표시", staff: "숨김", customer: "—" },
+  { area: "받을 돈 · 입금 기록", ceo: "표시", staff: "숨김", customer: "—" },
   { area: "프로젝트 단계 진행", ceo: "가능", staff: "가능", customer: "—" },
   { area: "문의 응대 상태 변경", ceo: "가능", staff: "가능", customer: "내 문의 현황에서 열람만" },
   { area: "Action 상태 기록", ceo: "가능", staff: "가능", customer: "—" },
@@ -54,6 +55,13 @@ export default function SettingsPage() {
     return () => window.removeEventListener("shine-events", load);
   }, []);
 
+  /* 이 화면에 있으면서 '복구하러 가기'처럼 #구획으로 가는 링크를 누르면 — Next는 hashchange를 내지 않는다. 접힌 구획을 직접 편다 */
+  useEffect(() => {
+    const f = (e: MouseEvent) => { if ((e.target as HTMLElement).closest?.('a[href^="/ax/settings#"]')) setTimeout(() => window.dispatchEvent(new CustomEvent(OPEN, { detail: decodeURIComponent(location.hash.slice(1)) })), 80); };
+    document.addEventListener("click", f);
+    return () => document.removeEventListener("click", f);
+  }, []);
+
   if (!app.hydrated) return <AxSkeleton variant="cards" />;
 
   const download = (name: string, text: string) => {
@@ -62,7 +70,6 @@ export default function SettingsPage() {
   };
 
   const ent = ENTITIES.find((e) => e.entity === entity)!;
-
   return (
     <div className="mx-auto max-w-3xl space-y-5 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-2">

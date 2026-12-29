@@ -132,7 +132,7 @@ function Item({ r, onOpen }: { r: BillRow; onOpen: () => void }) {
     <li><button type="button" onClick={onOpen} className="tap flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-soft">
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-bold text-ink">{p.client} <span className="font-semibold text-ink-2">{b.name}</span></span>
-        <span className="block truncate text-xs text-muted">{b.paid ? `${dateLabel(b.paid)} 입금` : b.due ? `${dateLabel(b.due)}까지${late ? ` · ${late}일 지남` : ""}` : "받을 날 미정"}{state === "지남" && (b.issued ? " · 계산서 냄" : " · 계산서 전")} · {p.name}</span>
+        <span className="block truncate text-xs text-muted">{b.paid ? `${dateLabel(b.paid)} 입금` : b.due ? `${dateLabel(b.due)}까지${late ? ` · ${late}일 지남` : ""}` : "받을 날 미정"}{(state === "지남" || state === "입금") && !b.issued && " · 계산서 전"}{state === "지남" && b.issued && " · 계산서 냄"} · {p.name}</span>
       </span>
       <span className="shrink-0 text-right"><b className="block text-sm tabular-nums text-ink">{won(b.paid ? receivedOf(b) : b.amount)}</b><StateChip s={state} /></span>
     </button></li>

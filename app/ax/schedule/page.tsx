@@ -61,7 +61,7 @@ export default function SchedulePage() {
   const monthPrefix = `${cur.y}-${pad(cur.m + 1)}`;
   const monthEvents = events.filter((e) => e.date.startsWith(monthPrefix));
   const clashDays = [...byDate.entries()].filter(([d, es]) => d.startsWith(monthPrefix) && es.filter((e) => e.kind === "설치·납기").length >= 2);
-  const overdue = events.filter((e) => e.overdue);
+  const overdue = events.filter((e) => e.overdue && (e.kind === "설치·납기" || e.kind === "제작 납기")); // 입금·입찰·다시 볼 일은 납기가 아니다
   const in30 = events.filter((e) => e.date >= todayIso && e.date <= iso(today.getFullYear(), today.getMonth(), today.getDate() + 30));
   const move = (d: number) => setCur(({ y, m }) => ({ y: new Date(y, m + d, 1).getFullYear(), m: new Date(y, m + d, 1).getMonth() }));
   const addDays = (isoDate: string, n: number) => { const d = new Date(isoDate + "T00:00:00"); d.setDate(d.getDate() + n); return iso(d.getFullYear(), d.getMonth(), d.getDate()); };

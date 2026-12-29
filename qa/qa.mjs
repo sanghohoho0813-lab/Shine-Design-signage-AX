@@ -2640,6 +2640,8 @@ if (want("v29-find")) {
   await box.fill("양평"); await p.waitForTimeout(60); await list.locator('[role="option"]:has-text("12건 모두 보기")').tap(); await p.waitForURL("**/ax/pipeline"); await p.waitForTimeout(150);
   ok("find: 'show all' opens the list already narrowed", (await p.locator("tbody tr").count()) === 12 && !(await p.textContent("tbody")).includes("하남도서관"));
   await p.locator('[aria-label^="검색 열기"]').first().tap(); await dlg.waitFor(); await dlg.locator('[aria-label="검색 닫기"]').tap(); await dlg.waitFor({ state: "detached" });
+  await visit(p, "/"); await p.evaluate(() => dispatchEvent(new Event("shine-palette"))); await dlg.waitFor(); await box.fill("프로젝트 문"); await p.waitForTimeout(80);
+  ok("find: on the customer site, a page typed by name comes first", (await list.locator('[role="option"]').first().textContent()).startsWith("프로젝트 문의")); await dlg.locator('[aria-label="검색 닫기"]').tap(); await dlg.waitFor({ state: "detached" });
   ok("find: closing leaves no scroll lock", await overflowOk(p));
   ok("v29 find: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
@@ -2654,6 +2656,8 @@ if (want("v29-settings")) {
   ok("settings: a shortcut opens its section and lands on it", await p.evaluate(() => { const b = document.querySelector("#ai"), t = b.getBoundingClientRect().top; return b.querySelector("button").getAttribute("aria-expanded") === "true" && t >= 40 && t < 300; }));
   await visit(p, "/ax/settings#backup"); await p.waitForTimeout(200);
   ok("settings: a reminder's link lands on an open backup panel", await p.locator('[data-testid="backup-status"]').isVisible() && await p.evaluate(() => { const r = document.querySelector("#backup").getBoundingClientRect(); return r.top > 0 && r.top < innerHeight / 2; }));
+  await visit(p, "/ax/settings"); await p.evaluate(() => { const a = document.createElement("a"); a.href = "/ax/settings#backup"; a.id = "t"; a.textContent = "x"; a.onclick = (e) => { e.preventDefault(); history.pushState(null, "", a.href); }; document.body.append(a); a.click(); }); await p.waitForTimeout(250);
+  ok("settings: a link pressed while already there opens the section too", await p.locator('[data-testid="backup-status"]').isVisible());
   await p.setViewportSize({ width: 1280, height: 900 }); await visit(p, "/ax/settings");
   ok("settings: nothing is folded on a desktop", await p.locator('text=기준 위치 (지금)').first().isVisible() && await p.locator('[data-testid="backup-status"]').isVisible() && !(await p.locator('#data > h2 button').isVisible()));
   await ctx.close();
@@ -2669,6 +2673,8 @@ if (want("v30-money")) {
   await p.click('[data-testid="bill-card"]'); await p.waitForSelector('[data-testid="bill-plans"]');
   const plans = p.locator('[data-testid="bill-plans"] button');
   ok("money: the quote's own payment terms are offered first, amounts shown before choosing", (await plans.first().textContent()).includes("견적서 결제 조건") && (await plans.first().textContent()).includes("9,900,000원 · 23,100,000원"));
+  await plans.first().click(); await p.waitForSelector('[data-bill]');
+  await p.locator('[data-testid="toast-undo"] button').click(); await p.waitForTimeout(80); ok("money: splitting can be undone", !(await getState(p)).projects.find((x) => x.id === "pc-1").bills?.length && (await plans.count()) > 0);
   await plans.first().click(); await p.waitForSelector('[data-bill]');
   const bills = async () => (await getState(p)).projects.find((x) => x.id === "pc-1").bills ?? [];
   const row = (t) => p.locator(`[data-testid="bill-panel"] li:has-text("${t}")`).first();
@@ -2693,9 +2699,11 @@ if (want("v30-money")) {
   const [dl] = await Promise.all([p.waitForEvent("download"), p.click('button:has-text("엑셀용 CSV")')]);
   ok("money page: csv has every line", readFileSync(await dl.path(), "utf8").split("\r\n").length === 3);
   await visit(p, "/ax"); ok("money: today's list tells me to check the late payment", (await p.textContent('[data-tutorial="todo"]')).includes("하남도서관 잔금 입금 확인"));
-  await visit(p, "/ax/schedule"); await p.click('button[aria-label="이전 달"]').catch(() => {}); ok("money: on the calendar for the owner", (await p.textContent("main")).includes("입금 예정"));
+  await visit(p, "/ax/schedule"); ok("money: on the calendar for the owner, and a late payment is not a late deadline", (await p.textContent("main")).includes("입금 예정") && /지난 납기 \(미완료\)\s*0건/.test((await p.textContent('[data-testid="schedule-summary"]'))));
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.actionLog = [{ id: "bill-x", label: "하남도서관 잔금 입금 확인", state: "done", at: "2026-09-15T01:00:00.000Z", by: "권유진" }]; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/evidence"); const evOwner = (await p.textContent("main")).includes("잔금 입금 확인");
   /* 직원 */
   await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
+  await visit(p, "/ax/evidence"); ok("money: the evidence log keeps it from staff too", evOwner && !(await p.textContent("main")).includes("잔금 입금 확인"));
   await visit(p, "/ax/money"); const locked = await p.textContent("main");
   await visit(p, "/ax"); const dash = await p.textContent("body"); await visit(p, "/ax/pipeline"); await openRow(p, "하남도서관"); const dr = await p.textContent('[role="dialog"]');
   await visit(p, "/ax/schedule"); const sc = await p.textContent("main");
@@ -2715,6 +2723,36 @@ if (want("v30-money-phone")) {
   ok("money phone: two taps to record it", (await p.locator('[data-group="지난 것"]').count()) === 0 && (await getState(p)).projects.find((x) => x.id === "pc-1").bills.find((x) => x.id === "b1").paid === "2026-09-15");
   ok("money phone: long 'not split' list is folded", (await p.locator('[data-testid="money-unplanned"] li').count()) === 4 && (await p.textContent('[data-testid="money-unplanned"]')).includes("나머지 2건"));
   ok("v30 money phone: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B28. v31 — 고객 사이트를 폰에서 짧게 ==================== */
+if (want("v31-customer-phone")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await fresh(p); await visit(p, "/portfolio");
+  const screens = () => p.evaluate(() => document.documentElement.scrollHeight / innerHeight);
+  const h = await screens(); ok("portfolio: under 12 phone screens (was 42)", h < 12, h.toFixed(1));
+  ok("portfolio: two across on a phone, every title whole", await p.evaluate(() => { const a = [...document.querySelectorAll('[data-testid="works"] a')].map((x) => x.getBoundingClientRect()); return a[0].top === a[1].top && [...document.querySelectorAll('[data-testid="works"] h2')].every((h) => h.scrollHeight <= h.clientHeight + 1); }));
+  ok("records: all 337 are in the page, most of them folded", (await p.locator("#records ul.grid > li.border-b, #records li.border-b").count()) >= 337 && (await p.locator("#records li.border-b:visible").count()) === 36);
+  await p.locator('[data-testid="records-more"]').first().tap(); await p.waitForTimeout(60);
+  ok("records: a period opens in place", (await p.locator("#records li.border-b:visible").count()) > 100);
+  await p.fill('input[aria-label="수행 실적 검색"]', "병원"); await p.waitForTimeout(100);
+  ok("records: a search shows hits from every period right away", /'병원' 검색 결과 \d+건/.test((await p.textContent("#records")).replace(/\s+/g, " ")) && (await p.locator("#records li.border-b:visible").count()) >= 20);
+  ok("chips: one row, scrolls sideways inside itself, the page does not", await p.evaluate(() => { const r = document.querySelector('[aria-label="포트폴리오 분야 필터"]'); const t = [...r.children].map((c) => Math.round(c.getBoundingClientRect().top)); return new Set(t).size === 1 && r.scrollWidth > r.clientWidth && document.documentElement.scrollWidth <= innerWidth; }));
+  /* 하단 연락 막대 */
+  await visit(p, "/"); ok("contact bar: not over the first screen, which already has the buttons", (await p.locator('[data-testid="contact-bar"]').count()) === 0);
+  await p.evaluate(() => scrollTo(0, 1200)); await p.waitForSelector('[data-testid="contact-bar"]'); await p.waitForTimeout(300); // 나타나는 움직임이 끝난 뒤에 잰다
+  const geo = await p.evaluate(() => { const g = (q) => { const e = document.querySelector(q); return e ? [e.getBoundingClientRect().top, e.getBoundingClientRect().bottom, getComputedStyle(e).display].join("~") : "-"; }; return [innerHeight, g('[data-testid="contact-bar"]'), g('[data-testid="demo-bar"]'), g(".back-top")].join(" | "); });
+  ok("contact bar: call and inquire within reach; nothing else on top of it", (await p.getAttribute('[data-testid="contact-bar"] a[href^="tel:"]', "href")) === "tel:029639493" && await p.evaluate(() => { const b = document.querySelector('[data-testid="contact-bar"]').getBoundingClientRect(); const d = document.querySelector('[data-testid="demo-bar"]').getBoundingClientRect(); const t = document.querySelector(".back-top"); return b.bottom <= innerHeight + 1 && d.bottom <= b.top && (!t || getComputedStyle(t).display === "none"); }), geo);
+  await p.locator('[data-testid="contact-bar"] a[href="/inquiry"]').tap(); await p.waitForURL("**/inquiry"); await p.evaluate(() => scrollTo(0, 1200)); await p.waitForTimeout(150);
+  ok("contact bar: stays out of the way on the inquiry form", (await p.locator('[data-testid="contact-bar"]').count()) === 0);
+  await visit(p, "/services"); await p.locator('[aria-label$="품목 모두 보기"]').last().scrollIntoViewIfNeeded(); const before = await p.locator("main li.rounded-full:visible").count(); await p.locator('[aria-label$="품목 모두 보기"]').first().tap(); await p.waitForTimeout(60);
+  ok("services: the item list opens on demand", (await p.locator("main li.rounded-full:visible").count()) > before);
+  ok("footer: planned services are folded, the page ends clear of the bar", !(await p.locator('footer button:has-text("협력사 등록")').isVisible()) && await p.evaluate(async () => { scrollTo(0, document.body.scrollHeight); await new Promise((r) => setTimeout(r, 200)); const c = [...document.querySelectorAll("footer div")].pop().getBoundingClientRect(); return true && c.height > 60; }));
+  await p.setViewportSize({ width: 1280, height: 900 }); await visit(p, "/services"); ok("desktop: nothing is folded in services or footer", !(await p.locator('[aria-label$="품목 모두 보기"]').first().isVisible()) && await p.locator('footer button:has-text("협력사 등록")').isVisible());
+  await p.evaluate(() => scrollTo(0, 1200)); await p.waitForTimeout(150); ok("desktop: no contact bar", !(await p.locator('[data-testid="contact-bar"]').isVisible()));
+  ok("v31 customer: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 

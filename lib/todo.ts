@@ -11,7 +11,7 @@ import { outsideTouches } from "./activity";
 import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
 import { buildClients, months } from "./client";
 import { dateLabel, gist, nextDue } from "./note";
-import { billRows } from "./bill";
+import { billRows, needsInvoice } from "./bill";
 import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
@@ -165,7 +165,7 @@ export function buildTodo(input: {
   // v30 — 받을 돈. 받기로 한 날이 지났는데 안 들어온 것 · 일은 끝났는데 세금계산서를 안 낸 것. 대표만 본다
   if (!staff) billRows(projects, input.archived ?? [], today).forEach(({ p, b, state, late }) => {
     if (state === "지남") out.push({ id: "bill-" + b.id, label: `${p.client} ${b.name} 입금 확인`, why: `${dateLabel(b.due!)}까지 받기로 함 · ${late}일 지남${b.issued ? "" : " · 세금계산서 발행 기록 없음"}`, href: moneyHref(p.id), tone: "var(--ic-sales)", owner: p.owner });
-    else if (state === "발행 전" && p.stage === "완료") out.push({ id: "inv-" + b.id, label: `${p.client} ${b.name} 세금계산서 발행`, why: `완료한 프로젝트입니다${b.due ? ` · ${dateLabel(b.due)}까지 받기로 함` : " · 받기로 한 날도 정해 두세요"}`, href: moneyHref(p.id), tone: "var(--ic-evidence)", owner: p.owner });
+    else if (needsInvoice(p, b, today)) out.push({ id: "inv-" + b.id, label: `${p.client} ${b.name} 세금계산서 발행`, why: b.paid ? `${dateLabel(b.paid)} 입금됐는데 계산서를 낸 기록이 없습니다` : `완료한 프로젝트입니다${b.due ? ` · ${dateLabel(b.due)}까지 받기로 함` : " · 받기로 한 날도 정해 두세요"}`, href: moneyHref(p.id), tone: "var(--ic-evidence)", owner: p.owner });
   });
   // v29 — 사람이 적어 둔 '다시 볼 날'. 완료한 프로젝트에도 남길 수 있다(하자 확인·잔금)
   projects.forEach((p) => p.notes?.forEach((n) => {

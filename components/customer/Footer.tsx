@@ -8,9 +8,10 @@ import { COMPANY } from "@/lib/company";
 
 export default function CustomerFooter() {
   const [future, setFuture] = useState<FutureMenu | null>(null);
+  const [more, setMore] = useState(false);
   return (
     <footer className="border-t border-line bg-surface">
-      <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4">
+      <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-4 md:gap-10 md:py-12">
         <div className="md:col-span-2">
           <Logo />
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted">
@@ -51,7 +52,7 @@ export default function CustomerFooter() {
         </div>
         <div>
           <p className="text-xs font-semibold tracking-wider text-muted">MENU</p>
-          <ul className="mt-3 space-y-2 text-sm">
+          <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-sm md:block md:space-y-2">
             {[
               ["/about", "회사소개"],
               ["/services", "사업분야"],
@@ -69,10 +70,14 @@ export default function CustomerFooter() {
           </ul>
         </div>
         <div>
-          <p className="text-xs font-semibold tracking-wider text-muted">
+          <p className="hidden text-xs font-semibold tracking-wider text-muted md:block">
             향후 확장 <span className="ml-1 text-[0.625rem] font-normal">{FUTURE_MENUS.length}개</span>
           </p>
-          <ul className="mt-3 space-y-1.5 text-sm">
+          {/* 폰에서는 접어 둔다 — 화면마다 바닥글이 두 화면씩 붙던 것을 줄인다 (v31) */}
+          <button type="button" onClick={() => setMore(!more)} aria-expanded={more} className="tap flex min-h-11 w-full items-center justify-between rounded-xl border border-line px-4 text-sm font-semibold text-ink-2 hover:bg-soft md:hidden">
+            향후 확장 {FUTURE_MENUS.length}개 <span className={`text-muted transition-transform ${more ? "rotate-180" : ""}`} aria-hidden>▾</span>
+          </button>
+          <ul className={`mt-3 space-y-1.5 text-sm ${more ? "" : "max-md:hidden"}`}>
             {FUTURE_MENUS.map((m) => (
               <li key={m.id}>
                 <button
@@ -87,7 +92,7 @@ export default function CustomerFooter() {
           </ul>
         </div>
       </div>
-      <div className="border-t border-line py-5 text-center text-xs text-muted">
+      <div className="border-t border-line pb-24 pt-5 text-center text-xs text-muted sm:pb-5">
         © {new Date().getFullYear()} SHINE DESIGN. All rights reserved.
       </div>
       {future && <FuturePreviewSheet menu={future} onClose={() => setFuture(null)} />}
