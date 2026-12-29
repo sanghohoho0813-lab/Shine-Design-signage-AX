@@ -30,7 +30,7 @@
 - schemaVersion 5 → 6 (v20): 최상위 `actionLog`(처리할 때마다 한 줄) · `me`(이 기기를 쓰는 사람) · `lastBackupAt` · `deletedIds`. Project에 `updatedAt` · `contact` · `notes` · `changeLog` · `archived` · `closeout` · `stageLog[].by/back/reason`. 전부 선택 필드.
 - 읽기·쓰기·백업·가져오기·초기화는 모두 `lib/state.ts normalizeState`를 지난다. 필드를 더할 때 고칠 곳은 이 파일 하나다.
 - 옛 버전 탭이 저장한 값(schemaVersion이 낮음)은 그대로 받지 않고 합친다 — 새 필드가 지워지지 않게.
-- 손대지 않은 시연 시드의 납기는 열 때마다 오늘 기준으로 다시 계산한다.
+- 손대지 않은 시연 시드의 납기 · 받을 돈 · 시안 날짜는 열 때마다 오늘 기준으로 다시 계산한다. 예시 줄의 id는 `demo-`로 시작하고, `at`이 `SEED_AT` 그대로면 사람이 손대지 않은 줄이다.
 
 - schemaVersion 6 → 7 (v21): `weeklyReviews[] {week(월요일), at, by, decision, stage, use{days, handled, rate, notes}, values}` — 주마다 하나, 그 시점 숫자를 고정.
 

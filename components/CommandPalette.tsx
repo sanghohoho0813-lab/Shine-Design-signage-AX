@@ -102,7 +102,7 @@ function Palette({ onClose }: { onClose: () => void }) {
     const soon = (m: FutureMenu, id: string, group: string): Item => ({ id: id + m.id, group, title: m.label, sub: `${m.tier} · ${m.desc}`, keywords: "future 확장 " + m.features.join(""), run: () => window.dispatchEvent(new CustomEvent("shine-future", { detail: m })) });
     const futures: Item[] = [...FUTURE_MENUS.map((m) => soon(m, "f", "향후 확장 · 고객")), ...(canSeeAx ? AX_FUTURE.map((m) => soon(m, "af", "향후 확장 · AX")) : [])];
     const acts: Item[] = [
-      { id: "act-demo", group: "실행", title: "시연 모드 시작", sub: "13단계 Guided Product Demo", keywords: "presentation demo 발표", run: () => window.dispatchEvent(new Event("shine-presentation")) },
+      { id: "act-demo", group: "실행", title: "시연 모드 시작", sub: "14단계 Guided Product Demo", keywords: "presentation demo 발표", run: () => window.dispatchEvent(new Event("shine-presentation")) },
       ...(canSeeAx ? [{ id: "act-tutorial", group: "실행", title: "튜토리얼 다시 보기", sub: "AX 5단계 가이드", keywords: "tutorial 가이드", run: () => { router.push("/ax"); setTimeout(() => window.dispatchEvent(new Event("shine-tutorial")), 350); } }] : []),
     ];
     const themes: Item[] = !canSeeAx ? [] : THEMES.map((t) => ({ id: "theme-" + t.id, group: "테마 변경", title: t.name, sub: theme === t.id ? "사용 중" : "적용하기", keywords: "theme 색상 " + t.id, run: () => setTheme(t.id) }));

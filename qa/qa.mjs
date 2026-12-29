@@ -312,11 +312,11 @@ if (want("b3-ai-overlay")) {
   await p.waitForURL(BASE + "/ax").catch(() => {});
   ok("why-ax: return CTA", p.url().endsWith("/ax"));
 
-  // 시연 모드 13단계
+  // 시연 모드 14단계
   await visit(p, "/ax/settings");
   await p.click('button:has-text("시연 모드 시작")');
   await p.waitForURL("**/ax/why-ax").catch(() => {}); await p.waitForTimeout(500);
-  ok("presentation: starts on why-ax, 13 steps", (await body(p)).includes("1 / 13"));
+  ok("presentation: starts on why-ax, 14 steps", (await body(p)).includes("1 / 14"));
   await p.click('button:has-text("다음 →")'); await p.waitForURL(BASE + "/").catch(() => {}); await p.waitForTimeout(400);
   ok("presentation: navigates to customer home", p.url() === BASE + "/");
   for (let i = 0; i < 4; i++) { await p.click('button:has-text("다음 →")'); await p.waitForTimeout(500); }
@@ -1082,6 +1082,7 @@ if (want("v19")) {
   ok("assign: unassigned project shows quick-assign panel", await p.isVisible('[data-testid="assign-owner"]'));
   await p.keyboard.press("Escape");
   await visit(p, "/ax"); await p.waitForTimeout(500);
+  { const all = p.locator('[data-tutorial="todo"] [data-testid="todo-more"]'); if (await all.count()) await all.first().click(); } // 12건이 넘으면 급한 8건만 보인다
   let td = await p.textContent('[data-tutorial="todo"]');
   ok("todo: '담당자 배정' + risk rule for new projects", td.includes("구리시보건소 담당자 배정") && td.includes("남양주시청 일정 확인"));
   await visit(p, "/ax/pipeline"); await p.waitForTimeout(400);
@@ -2830,6 +2831,34 @@ if (want("v33-polish")) {
     ok(`orders table ${w}: every action is on screen without scrolling sideways, dates on one line`, await d.p.evaluate(() => { const b = [...document.querySelectorAll("table tbody button, table tbody a")].map((x) => x.getBoundingClientRect().right), w = document.querySelector("table").parentElement; return Math.max(...b) <= innerWidth - 16 && w.scrollWidth <= w.clientWidth + 1 && document.querySelector("tbody td:nth-child(3)").firstChild.nodeType === 3 && document.querySelector("tbody tr").getBoundingClientRect().height < 110; }));
     await d.ctx.close();
   }
+}
+
+/* ==================== B31. v34 — 시연에서 새 화면이 비어 보이지 않는다 ==================== */
+if (want("v34-demo")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await visit(p, "/ax/money"); const money = await p.textContent("main");
+  ok("demo: the money page has something to show", !money.includes("남은 것 없음") && money.includes("하남시의회") && money.includes("서정대학교"));
+  ok("demo: no real client is shown as late", !money.includes("일 지남") && (await p.evaluate(() => ![...document.querySelectorAll("main h2, main h3")].some((h) => h.textContent.includes("지난 것")))));
+  ok("demo: money page fits a phone", await overflowOk(p));
+  await visit(p, "/ax/pipeline?open=p3"); await p.waitForSelector("#proj-title"); await p.waitForTimeout(200);
+  ok("demo: a project shows which proof is waiting", /2차 보냄/.test(await p.locator('[data-testid="proof-card"]').textContent()));
+  /* 시연 순서에도 들어 있고, 직원 역할에서는 잠긴 화면을 설명하지 않는다 */
+  let oneLine = true;
+  const tour = async () => { await p.evaluate(() => window.dispatchEvent(new Event("shine-presentation"))); await p.waitForTimeout(250); oneLine &&= await p.evaluate(() => [...document.querySelectorAll('[role="dialog"][aria-label="시연 모드"] button')].every((b) => { const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top / 8))).size === 1; })); const t = (await body(p)).match(/1 \/ (\d+)/)?.[1]; await p.locator('button:has-text("✕ 종료")').tap(); await p.waitForTimeout(150); return t; };
+  const ceo = await tour();
+  await p.evaluate(() => { const k = "shine-ax-state-v1", s = JSON.parse(localStorage.getItem(k) ?? "{}"); localStorage.setItem(k, JSON.stringify({ ...s, role: "staff" })); });
+  await visit(p, "/ax"); const staff = await tour();
+  ok("tour: 14 steps for the owner, the locked one is left out for staff", ceo === "14" && staff === "13", `${ceo} / ${staff}`);
+  ok("tour: buttons stay on one line on a phone", oneLine);
+  ok("v34 demo: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+  /* 실데이터만 모드에는 예시 금액이 한 줄도 섞이지 않는다 — 시드가 저장에 남아 있어도 */
+  const r = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+  await visit(r.p, "/ax/settings"); await r.p.evaluate(() => { const k = "shine-ax-state-v1"; let s = {}; try { s = JSON.parse(localStorage.getItem(k) ?? "{}"); } catch {} localStorage.setItem(k, JSON.stringify({ ...s, dataMode: "real" })); });
+  await visit(r.p, "/ax/money"); const real = await r.p.textContent("main"), kept = (await getState(r.p))?.projects?.some((x) => x.id === "p9" && x.bills?.length === 2);
+  ok("real data: demo money stays in storage but is never counted", !real.includes("서정대학교") && real.includes("남은 것 없음"), `stored ${kept}`);
+  await r.ctx.close();
 }
 
 await browser.close();

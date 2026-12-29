@@ -9,7 +9,7 @@
    React·브라우저 API를 쓰지 않는다 — qa/unit.mjs가 그대로 불러 검사한다.
 --------------------------------------------------------------------------- */
 import { isDate } from "./date";
-import { seedProjects, STAGES, DEFAULT_TEAM, isSeedProjectId, type Bill, type Project, type ProductionOrder, type ProductionStatus, type ProjectNote, type ProjectPhoto, type Proof, type Quote, type Risk, type Stage } from "./data";
+import { seedProjects, SEED_AT, STAGES, DEFAULT_TEAM, isSeedProjectId, type Bill, type Project, type ProductionOrder, type ProductionStatus, type ProjectNote, type ProjectPhoto, type Proof, type Quote, type Risk, type Stage } from "./data";
 import { normalizePhoto } from "./photo";
 import { normalizeQuote } from "./quote";
 import { normalizeBill } from "./bill";
@@ -334,6 +334,13 @@ function refreshSeed(p: Project): Project {
   const next = { ...p };
   if (!p.deadlineLog?.length) next.deadline = seed.deadline;
   if (!p.closeout && seed.closeout && p.stage === "완료" && !p.stageLog?.length) next.closeout = seed.closeout;
+  // v34 — 받을 돈·시안 예시도 같은 규칙. 사람이 한 줄이라도 고치거나 지웠으면 그대로 둔다.
+  // 예시가 생기기 전에 저장된 시연 프로젝트는, 단계·금액이 처음 그대로일 때만 채운다
+  const asBorn = !p.archived && !p.stageLog?.length && !p.quotes?.length && p.stage === seed.stage && p.budget === seed.budget && p.name === seed.name && p.client === seed.client;
+  const fresh = (mine: { id: string; at: string }[] | undefined, born: { id: string }[] | undefined, gone: string[] | undefined) =>
+    !!born && !gone?.length && (mine?.length ? mine.length === born.length && mine.every((x) => x.at === SEED_AT && born.some((y) => y.id === x.id)) : asBorn);
+  if (fresh(p.bills, seed.bills, p.deletedBills)) next.bills = seed.bills;
+  if (fresh(p.proofs, seed.proofs, p.deletedProofs)) next.proofs = seed.proofs;
   return next;
 }
 

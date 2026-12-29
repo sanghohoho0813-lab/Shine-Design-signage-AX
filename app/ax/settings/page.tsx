@@ -439,7 +439,7 @@ export default function SettingsPage() {
             className="tap hover-lift rounded-xl border border-accent/40 bg-accent/5 p-4 text-left hover:bg-accent/10"
           >
             <span className="block text-sm font-bold text-ink">▶ 시연 모드 시작</span>
-            <span className="text-xs text-muted">영업·심사용 13단계 Guided Product Demo</span>
+            <span className="text-xs text-muted">영업·심사용 14단계 Guided Product Demo</span>
           </button>
           <button
             onClick={() => window.dispatchEvent(new Event("shine-tutorial"))}

@@ -264,6 +264,14 @@ export interface CostBreakdown {
   etc: number;
 }
 
+/* v34 — 시연용 받을 돈·시안. 새 화면이 시연에서 비어 보이지 않게 한다. 전부 DEMO이고, 실제 거래처 이름이 붙으므로
+   '늦었다'는 상태는 만들지 않는다(사실이 아닌 연체를 보여 주는 셈이 된다). at이 SEED_AT 그대로면 사람이 손대지 않은 줄이다 */
+export const SEED_AT = "2026-01-01T00:00:00.000Z";
+const demoBill = (pid: string, n: number, name: string, amount: number, d: { due?: string; issued?: string; paid?: string }): Bill =>
+  ({ id: `demo-${pid}-b${n}`, at: SEED_AT, name, amount, plan: `demo-${pid}`, ...(d.due ? { due: rel(d.due) } : {}), ...(d.issued ? { issued: rel(d.issued) } : {}), ...(d.paid ? { paid: rel(d.paid) } : {}) });
+const demoProof = (pid: string, rev: number, on: string, answer?: { ok: boolean; on: string; note?: string }, note?: string): Proof =>
+  ({ id: `demo-${pid}-v${rev}`, at: SEED_AT, made: new Date(rel(on) + "T10:00:00").toISOString(), rev, on: rel(on), how: "카톡·문자", ...(note ? { note } : {}), ...(answer ? { answer: { ...answer, on: rel(answer.on), at: new Date(rel(answer.on) + "T15:00:00").toISOString() } } : {}) });
+
 /* 실제 거래처 기반 시연 파이프라인 — 금액·일정·상태는 DEMO */
 export const seedProjects: Project[] = [
   {
@@ -278,6 +286,12 @@ export const seedProjects: Project[] = [
     risk: "높음",
     riskNote: "공단 CI 개정판 최종 승인 지연 D+2 · 제작 착수 일정 압박",
     costs: { design: 6000000, material: 9000000, oem: 12500000, direct: 2000000, transport: 900000, install: 3600000, etc: 500000 },
+    // 시안은 승인 대기 중이라는 위 메모와 맞춘다
+    bills: [demoBill("p1", 1, "계약금", 13860000, { due: "2026-08-25", issued: "2026-08-20", paid: "2026-08-24" }), demoBill("p1", 2, "잔금", 32340000, { due: "2026-10-15" })],
+    proofs: [
+      demoProof("p1", 1, "2026-08-28", { ok: false, on: "2026-09-02", note: "개정 CI 색상으로 교체" }),
+      demoProof("p1", 2, "2026-09-13", undefined, "개정 CI 색상 반영"),
+    ],
   },
   {
     id: "p2",
@@ -304,6 +318,10 @@ export const seedProjects: Project[] = [
     risk: "보통",
     riskNote: "권역별 현장 실측 데이터 취합 중",
     costs: { design: 5500000, material: 7000000, oem: 6000000, direct: 1500000, transport: 800000, install: 3100000, etc: 400000 },
+    proofs: [
+      demoProof("p3", 1, "2026-09-03", { ok: false, on: "2026-09-08", note: "유도사인 글자 크게" }),
+      demoProof("p3", 2, "2026-09-11", undefined, "유도사인 글자 1.3배, 화살표 위치 조정"),
+    ],
   },
   {
     id: "p4",
@@ -329,6 +347,7 @@ export const seedProjects: Project[] = [
     owner: "권유진",
     risk: "낮음",
     costs: { design: 5000000, material: 6500000, oem: 5300000, direct: 1000000, transport: 700000, install: 2600000, etc: 300000 },
+    proofs: [demoProof("p5", 1, "2026-09-07", { ok: true, on: "2026-09-10" })],
   },
   {
     id: "p6",
@@ -365,6 +384,7 @@ export const seedProjects: Project[] = [
     risk: "보통",
     riskNote: "설치 인력 일정 확정 필요",
     costs: { design: 3900000, material: 5800000, oem: 5500000, direct: 1100000, transport: 700000, install: 2500000, etc: 300000 },
+    bills: [demoBill("p8", 1, "계약금", 14300000, { due: "2026-08-10", issued: "2026-08-05", paid: "2026-08-10" }), demoBill("p8", 2, "잔금", 14300000, { due: "2026-09-29" })],
   },
   {
     id: "p9",
@@ -378,6 +398,7 @@ export const seedProjects: Project[] = [
     risk: "낮음",
     costs: { design: 3200000, material: 3700000, oem: 3800000, direct: 800000, transport: 400000, install: 1500000, etc: 200000 },
     closeout: { "납품 확인서": rel("2026-08-14"), "준공 사진": rel("2026-08-14"), "검수 리포트": rel("2026-08-17") },
+    bills: [demoBill("p9", 1, "계약금", 6435000, { due: "2026-07-10", issued: "2026-07-03", paid: "2026-07-09" }), demoBill("p9", 2, "잔금", 15015000, { due: "2026-09-18", issued: "2026-08-20" })],
   },
 ];
 

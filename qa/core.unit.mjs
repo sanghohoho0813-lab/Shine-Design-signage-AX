@@ -193,4 +193,22 @@ ok("thin rows: every order/bid/inquiry field a screen touches is there", (() => 
 ok("thin rows: broken history lines dropped, unknown statuses ignored, times filled", thin.orderStates.o.log.length === 1 && thin.orderStates.o.at === at(T) && !thin.orderStates.x && thin.bidStates.b.log.length === 1 && !thin.bidStates.y && thin.weeklyReviews[0].decision === "" && thin.weeklyReviews[0].use.days === 0 && thin.weeklyReviews[0].use.rate === null);
 ok("thin rows: filling twice changes nothing", eq(L.normalizeState(JSON.parse(L.serializeState(thin))), thin));
 
+/* ------------------------- v34 · 시연 예시(받을 돈·시안) ------------------------- */
+{
+  const byId = (st, id) => st.projects.find((x) => x.id === id), born = byId(L.normalizeState({}), "p9"), at = "2026-09-15T03:00:00.000Z";
+  const load = (p) => byId(L.normalizeState(clone({ projects: [p] })), p.id), old = L.normalizeState({}).projects.map(({ bills: _b, proofs: _p, ...r }) => r);
+  const today = L.localDate();
+  ok("demo: money and proofs come with the sample projects, none of them late", born.bills.length === 2 && L.defaultState().projects.flatMap((p) => p.bills ?? []).every((b) => b.paid || !b.due || b.due >= today) && byId(L.defaultState(), "p3").proofs.length === 2);
+  ok("demo: every sample split adds up to the contract", L.defaultState().projects.filter((p) => p.bills).every((p) => p.bills.reduce((n, b) => n + b.amount, 0) === p.budget * 1.1 || Math.abs(p.bills.reduce((n, b) => n + b.amount, 0) - p.budget * 1.1) < 1));
+  ok("demo: a phone that saved the samples before this version gets them too", byId(L.normalizeState(clone({ projects: old })), "p9").bills.length === 2);
+  ok("demo: …but not if someone already worked on that project", !load({ ...old.find((p) => p.id === "p8"), stage: "완료", stageLog: [{ stage: "완료", at }] }).bills && !load({ ...old.find((p) => p.id === "p8"), budget: 1000000 }).bills);
+  const stale = { ...born, bills: born.bills.map((b) => ({ ...b, due: "2025-01-10" })) };
+  ok("demo: opened months later, the untouched dates move along", load(stale).bills.every((b, i) => b.due === born.bills[i].due));
+  const mine = { ...stale, bills: [stale.bills[0], { ...stale.bills[1], paid: "2025-01-12", at }] };
+  ok("demo: one edited line and nothing is replaced", load(mine).bills[1].paid === "2025-01-12" && load(mine).bills[0].due === "2025-01-10");
+  const { bills: _x, ...none } = born; void _x;
+  ok("demo: deleted lines stay deleted", !load({ ...none, deletedBills: born.bills.map((b) => `${b.id}|${b.at}|`) }).bills);
+  ok("demo: a sample already put away stays as it was", !load({ ...old.find((p) => p.id === "p8"), archived: { at, reason: "시연 정리" } }).bills);
+  ok("demo: your own project is never given sample money", !load({ ...old.find((p) => p.id === "p9"), id: "pc-abc" }).bills);
+}
 finish();
