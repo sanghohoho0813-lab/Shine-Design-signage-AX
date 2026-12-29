@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
-import { STAGES, Stage, fmtKRWshort } from "@/lib/data";
+import { STAGES, Stage, fmtKRWshort, type Project } from "@/lib/data";
+import { matchProject } from "@/lib/search";
+import { useSession } from "@/lib/hooks";
 import { dday, isDate } from "@/lib/date";
 import { Overlay } from "@/components/Overlay";
 import { toast } from "@/components/Toast";
@@ -15,15 +17,20 @@ import { ArchiveSheet } from "@/components/ax/ArchiveSheet";
 import { CsvImport } from "@/components/ax/CsvImport";
 import { EmptyState } from "@/components/ax/EmptyState";
 import { STAGE_COLORS, STAGE_INK } from "@/components/ax/stage";
+import { Icons } from "@/components/ax/icons";
 
 export default function PipelinePage() {
-  const { projects, archivedProjects, hydrated, dataMode, role } = useApp();
+  const { projects, archivedProjects, hydrated, dataMode, role, team, me } = useApp();
   const [selId, setSelId] = useState<string | null>(null);
   /* v19 — 등록·CSV / v20 — 보관함 */
   const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [vault, setVault] = useState(false);
   const canSeeMoney = role !== "staff";
+  /* v22 — 건수가 늘어도 찾을 수 있게: 검색 · 담당 필터 · 완료 접기. 다른 화면에 다녀와도 남는다 */
+  const [q, setQ] = useSession("pipe-q", "");
+  const [who, setWho] = useSession("pipe-owner", "전체");
+  const [showDone, setShowDone] = useState(false);
   const [view, setView] = useState<"list" | "board">("list");
   const [stageFilter, setStageFilter] = useState<Stage | "전체">("전체");
   const [sort, setSort] = useState<"deadline" | "budget" | "risk">("deadline");
@@ -54,7 +61,18 @@ export default function PipelinePage() {
     if (archivedProjects.some((p) => p.id === id)) { setVault(true); toast("보관함에 있는 프로젝트입니다", "info"); return; }
     toast("이 프로젝트를 찾을 수 없습니다 — 지워졌거나 시연 데이터가 숨겨져 있습니다", "info");
   };
-  const filtered = sorted.filter((p) => stageFilter === "전체" || p.stage === stageFilter);
+  const inTeam = (p: Project) => p.owner !== "미배정" && team.includes(p.owner);
+  const owners = [...team, ...(projects.some((p) => !inTeam(p)) ? ["미배정"] : [])];
+  const owner = who === "전체" || owners.includes(who) ? who : "전체"; // 팀에서 빠진 사람으로 걸린 필터는 푼다
+  const hits = new Map(sorted.map((p) => [p.id, matchProject(p, q)]));
+  const scoped = sorted.filter((p) => hits.get(p.id) && (owner === "전체" || (owner === "미배정" ? !inTeam(p) : p.owner === owner)));
+  const matched = scoped.filter((p) => stageFilter === "전체" || p.stage === stageFilter);
+  const narrowed = !!q.trim() || owner !== "전체";
+  // 완료가 5건을 넘으면 접는다. 검색하거나 '완료' 단계를 고르면 그대로 보인다
+  const doneCount = matched.filter((p) => p.stage === "완료").length;
+  const foldDone = !showDone && !narrowed && stageFilter === "전체" && doneCount > 5;
+  const filtered = foldDone ? matched.filter((p) => p.stage !== "완료") : matched;
+  const clear = () => { setQ(""); setWho("전체"); setStageFilter("전체"); };
 
   return (
     <div className="space-y-4 p-4 sm:p-6" data-tutorial="pipeline-board">
@@ -101,6 +119,29 @@ export default function PipelinePage() {
         </div>
       </PageHeader>
 
+      {projects.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="relative min-w-0 flex-1 basis-56">
+            <span className="sr-only">프로젝트 검색</span>
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted [&>svg]:h-4 [&>svg]:w-4" aria-hidden>{Icons.search}</span>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="프로젝트 검색" placeholder="발주처·사업명·메모 (초성 ㅎㄴㅅ도 됩니다)" enterKeyHint="search" autoComplete="off" />
+          </label>
+          <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+            담당
+            <select value={owner} onChange={(e) => setWho(e.target.value)} className="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-semibold text-ink-2 outline-none focus-visible:border-accent" aria-label="담당자 필터">
+              <option value="전체">전체</option>
+              {me && team.includes(me) && <option value={me}>나 ({me})</option>}
+              {owners.filter((o) => o !== me).map((o) => <option key={o} value={o}>{o === "미배정" ? "배정 필요" : o}</option>)}
+            </select>
+          </label>
+          {narrowed && (
+            <p className="w-full text-xs text-ink-2" role="status" data-testid="search-count">
+              {matched.length}건 찾음 <button type="button" onClick={clear} className="tap tap-pad ml-1 font-semibold text-ink underline underline-offset-2">조건 지우기</button>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Stage strip — 클릭하면 해당 단계만 필터 (프로젝트가 없으면 0만 늘어선 칩은 숨긴다) */}
       {projects.length > 0 && (
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="단계 필터">
@@ -112,10 +153,10 @@ export default function PipelinePage() {
             stageFilter === "전체" ? "bg-shell text-white" : "border border-line bg-surface text-ink-2 hover:bg-soft"
           }`}
         >
-          전체 <span className="tabular-nums opacity-70">{projects.length}</span>
+          전체 <span className="tabular-nums opacity-70">{scoped.length}</span>
         </button>
         {STAGES.map((s) => {
-          const n = projects.filter((p) => p.stage === s).length;
+          const n = scoped.filter((p) => p.stage === s).length;
           return (
             <button
               key={s}
@@ -149,16 +190,16 @@ export default function PipelinePage() {
 
       {/* ------------------------------ LIST VIEW ------------------------------ */}
       {view === "list" && projects.length > 0 && (
-        <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+        <div className="relative overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
           <table className="w-full text-sm">
             <thead className="hidden border-b border-line text-left text-[0.6875rem] text-muted md:table-header-group">
               <tr>
                 <th className="px-4 py-3 font-medium">프로젝트</th>
                 <th className="px-3 py-3 font-medium">단계</th>
                 <th className="px-3 py-3 font-medium">납기</th>
-                <th className="hidden px-3 py-3 font-medium lg:table-cell">담당</th>
+                <th className="hidden px-3 py-3 font-medium xl:table-cell">담당</th>
                 <th className="px-3 py-3 text-right font-medium">견적금액</th>
-                <th className="w-10 px-2 py-3" aria-label="상세" />
+                <th className="w-10 px-2 py-3"><span className="sr-only">상세</span></th>
               </tr>
             </thead>
             <tbody>
@@ -179,6 +220,7 @@ export default function PipelinePage() {
                         )}
                       </p>
                       <p className="mt-0.5 text-[0.8125rem] text-ink-2">{p.name}</p>
+                      {(() => { const h = hits.get(p.id); return h && h !== "title" ? <p className="mt-1 text-xs text-muted" data-testid="note-hit">메모: {h.snippet}</p> : null; })()}
                       {/* mobile 보조 정보 */}
                       <p className="mt-1 text-[0.6875rem] text-muted md:hidden">
                         {p.stage} · {p.deadline}{p.owner === "미배정" && <span className="ml-1 font-semibold text-[var(--ink-sales)]">· 담당 미배정</span>}
@@ -199,7 +241,7 @@ export default function PipelinePage() {
                         <span className={`ml-1.5 text-[0.6875rem] font-bold ${d.urgent ? "text-[var(--ink-risk)]" : "text-muted"}`}>{d.label}</span>
                       )}
                     </td>
-                    <td className="hidden px-3 py-3.5 text-ink-2 lg:table-cell">{p.owner === "미배정" ? <span className="font-semibold text-[var(--ink-sales)]">미배정</span> : p.owner}</td>
+                    <td className="hidden px-3 py-3.5 text-ink-2 xl:table-cell">{p.owner === "미배정" ? <span className="font-semibold text-[var(--ink-sales)]">미배정</span> : p.owner}</td>
                     <td className="hidden whitespace-nowrap px-3 py-3.5 text-right tabular-nums font-medium text-ink md:table-cell">
                       {!canSeeMoney ? <span className="text-muted">—</span> : p.budget ? fmtKRWshort(p.budget) : <span className="text-muted">견적 전</span>}
                     </td>
@@ -209,16 +251,21 @@ export default function PipelinePage() {
               })}
             </tbody>
           </table>
-          {filtered.length === 0 && (
-            <div className="px-4 py-14 text-center">
+          {filtered.length === 0 && !foldDone && (
+            <div className="px-4 py-14 text-center" data-testid="pipeline-none">
               <p className="t-h3 text-ink">
-                &lsquo;{stageFilter}&rsquo; 단계에 프로젝트가 없습니다
+                {q.trim() ? <>&lsquo;{q.trim()}&rsquo; — 찾는 프로젝트가 없습니다</> : <>&lsquo;{stageFilter}&rsquo; 단계에 프로젝트가 없습니다</>}
               </p>
-              <p className="mt-2 t-body">다른 단계를 선택하거나 전체 목록에서 확인하세요.</p>
-              <button onClick={() => setStageFilter("전체")} className="tap btn btn-ghost btn-sm mt-5">
+              <p className="mt-2 t-body">{narrowed ? "검색어를 줄이거나 담당자·단계 조건을 지워 보세요." : "다른 단계를 선택하거나 전체 목록에서 확인하세요."}</p>
+              <button onClick={clear} className="tap btn btn-ghost btn-sm mt-5">
                 전체 보기
               </button>
             </div>
+          )}
+          {doneCount > 5 && !narrowed && stageFilter === "전체" && (
+            <button type="button" onClick={() => setShowDone((v) => !v)} aria-expanded={showDone} className="tap w-full border-t border-line py-3 text-center text-xs font-semibold text-muted hover:bg-canvas hover:text-ink" data-testid="done-fold">
+              {showDone ? "완료 접기" : `완료 ${doneCount}건 펼치기`}
+            </button>
           )}
         </div>
       )}
@@ -250,7 +297,7 @@ export default function PipelinePage() {
                       <p className="mt-1 text-[0.625rem] tabular-nums text-muted">{p.deadline.slice(5)}</p>
                     </button>
                   ))}
-                  {list.length === 0 && <p className="py-2 text-center text-[0.625rem] text-muted/60">없음</p>}
+                  {list.length === 0 && <p className="py-2 text-center text-[0.625rem] text-muted">없음</p>}
                 </div>
               </div>
             );
@@ -280,7 +327,7 @@ export default function PipelinePage() {
               <button onClick={() => setCreating(false)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
             </div>
             <div className="p-5">
-              <ProjectForm onDone={() => setCreating(false)} onCreated={(p) => { setStageFilter("전체"); setTimeout(() => setSelId(p.id), 50); }} />
+              <ProjectForm onDone={() => setCreating(false)} onCreated={(p) => { clear(); setTimeout(() => setSelId(p.id), 50); }} />
             </div>
           </div>
         </Overlay>

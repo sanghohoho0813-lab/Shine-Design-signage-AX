@@ -15,7 +15,7 @@ export default function DemoBar() {
   const onInquiry = pathname?.startsWith("/inquiry");
   return (
     /* 폰에서는 본문 위에 떠서 버튼을 가리므로 작은 알약로 줄인다(v17). 라벨은 같은 텍스트를 유지해 시연·테스트 셀렉터가 깨지지 않게 */
-    <div className={`fixed bottom-4 right-4 z-40 items-center gap-2 rounded-full bg-shell/95 p-1 text-xs text-nav-primary shadow-xl backdrop-blur sm:flex sm:py-1.5 sm:pl-4 sm:pr-1.5 ${onInquiry ? "hidden" : "flex"}`} data-testid="demo-bar">
+    <aside aria-label="시연 도구" className={`fixed bottom-4 right-4 z-40 items-center gap-2 rounded-full bg-shell/95 p-1 text-xs text-nav-primary shadow-xl backdrop-blur sm:flex sm:py-1.5 sm:pl-4 sm:pr-1.5 ${onInquiry ? "hidden" : "flex"}`} data-testid="demo-bar">
       <span className="hidden sm:block">
         <b className="text-accent">{deliveryStage}</b> · {ROLE_LABELS[role]} 모드
       </span>
@@ -28,6 +28,6 @@ export default function DemoBar() {
         <span className="sm:hidden">AX →</span>
         <span className="hidden sm:inline">Business AX 보기 →</span>
       </Link>
-    </div>
+    </aside>
   );
 }

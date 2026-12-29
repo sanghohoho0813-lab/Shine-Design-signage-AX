@@ -123,7 +123,7 @@ export default function WhyAxPage() {
       <section className="relative overflow-hidden">
         <img src={IMG.axCover} alt="샤인디자인의 실제 업무 현장" className="h-64 w-full object-cover sm:h-80" style={{ objectPosition: "50% 45%" }} />
         <div className="absolute inset-0 bg-gradient-to-t from-shell via-shell/60 to-shell/20" />
-        <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8">
+        <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8" data-on-dark>
           <p className="text-xs font-bold tracking-[0.18em] text-accent">WHY AX — 샤인디자인 이야기</p>
           <h2 className="mt-1 max-w-2xl text-2xl font-black leading-snug text-white sm:text-3xl">
             좋은 사인을 만드는 회사에서,

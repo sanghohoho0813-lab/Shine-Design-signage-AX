@@ -64,7 +64,7 @@ export default async function PortfolioDetail({ params }: { params: Promise<{ id
             </div>
           </div>
 
-          <aside>
+          <div>
             <div className="sticky top-24 rounded-2xl border border-line bg-surface p-6 shadow-sm">
               <h2 className="t-h3 text-ink">프로젝트 정보</h2>
               <dl className="mt-4 space-y-3.5 text-sm">
@@ -95,7 +95,7 @@ export default async function PortfolioDetail({ params }: { params: Promise<{ id
                 유사 프로젝트 문의
               </Link>
             </div>
-          </aside>
+          </div>
         </div>
       </Section>
 
@@ -133,7 +133,7 @@ export default async function PortfolioDetail({ params }: { params: Promise<{ id
                 href={`/portfolio/${o.id}`}
                 className="img-zoom tap hover-lift flex h-full flex-col overflow-hidden rounded-xl border border-line bg-canvas shadow-sm"
               >
-                <img src={o.image} alt={o.title} className="aspect-[3/2] w-full shrink-0 object-cover" loading="lazy" />
+                <img src={o.image} alt="" className="aspect-[3/2] w-full shrink-0 object-cover" loading="lazy" />
                 <p className="p-4 text-sm font-bold leading-snug text-ink">{o.title}</p>
               </Link>
             ))}

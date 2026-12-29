@@ -36,7 +36,7 @@ export default function Gallery({ images, title }: { images: string[]; title: st
       </div>
 
       {idx !== null && (
-        <Overlay onClose={() => setIdx(null)}>
+        <Overlay onClose={() => setIdx(null)} label="사진 크게 보기">
           <div className="anim-fade flex max-h-[90vh] flex-col items-center gap-3 p-4">
             <img
               src={images[idx]}

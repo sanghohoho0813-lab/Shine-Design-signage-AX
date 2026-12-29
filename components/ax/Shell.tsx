@@ -318,7 +318,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile drawer */}
       {drawer && (
-        <Overlay onClose={() => setDrawer(false)} align="left">
+        <Overlay onClose={() => setDrawer(false)} align="left" label="AX 전체 메뉴">
           <div className="anim-drawer-l flex h-dvh w-[min(88vw,var(--sidebar-w))] flex-col overflow-y-auto bg-shell">
             <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
               <div className="flex items-center gap-2.5">
@@ -339,7 +339,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
 
       {/* Notifications */}
       {notif && (
-        <Overlay onClose={() => setNotif(false)} align="right">
+        <Overlay onClose={() => setNotif(false)} align="right" label="알림">
           <div className="anim-drawer-r flex h-dvh w-[320px] flex-col bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line p-4">
               <h2 className="font-bold text-ink">

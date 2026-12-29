@@ -68,7 +68,7 @@ function PreviewModal({ desktop, path, onClose }: { desktop: boolean; path: stri
   const frameH = desktop ? 800 : 720;
 
   return (
-    <Overlay onClose={onClose}>
+    <Overlay onClose={onClose} label="모바일 화면 미리보기">
       <div className="anim-sheet flex flex-col items-center gap-3 p-3">
         <div className="flex w-full items-center justify-between rounded-full bg-shell px-4 py-2 text-sm text-nav-primary">
           <span className="font-medium">{desktop ? "PC 미리보기" : "모바일 미리보기"} · 현재 화면 기준</span>

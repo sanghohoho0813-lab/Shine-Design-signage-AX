@@ -242,7 +242,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     document.documentElement.dataset.theme = s.theme;
     document.documentElement.style.setProperty("--font-scale", String(FONT_SCALES[s.fontScale]));
     document.documentElement.dataset.font = s.fontScale;
-    document.documentElement.dataset.motion = s.reducedMotion ? "reduced" : "full";
+    // 기기에서 '동작 줄이기'를 켰으면 앱 설정과 관계없이 따른다 (v22)
+    const os = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => { document.documentElement.dataset.motion = s.reducedMotion || os.matches ? "reduced" : "full"; };
+    apply();
+    os.addEventListener("change", apply);
+    return () => os.removeEventListener("change", apply);
   }, [s.theme, s.fontScale, s.reducedMotion]);
   // 저장값까지 읽어 화면이 자리 잡았다는 표시 — 테스트가 시간을 재는 대신 이 신호를 기다린다
   useEffect(() => { if (hydrated) document.documentElement.dataset.ready = "1"; }, [hydrated]);

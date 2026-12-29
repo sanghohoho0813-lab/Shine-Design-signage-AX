@@ -25,7 +25,7 @@ if (unknown.length) {
   process.exit(2);
 }
 // 오래 걸리는 블록부터 — 마지막에 긴 것 하나만 남아 기다리는 일을 줄인다
-const SLOW = ["v19", "v18", "v15", "b4-widths", "v14", "b2-settings", "b1-journey", "b3-ai-overlay"];
+const SLOW = ["v19", "a11y-desktop", "v18", "v15", "b4-widths", "v14", "b2-settings", "b1-journey", "b3-ai-overlay"];
 const rank = (n) => { const i = SLOW.indexOf(n); return i < 0 ? 99 : i; };
 const queue = (asked.length ? [...asked] : [...all]).sort((a, b) => rank(a) - rank(b));
 // 블록은 대부분 화면을 기다리는 시간이라 CPU보다 조금 더 띄워도 된다(최대 6)

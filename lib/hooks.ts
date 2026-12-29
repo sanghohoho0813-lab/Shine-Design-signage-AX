@@ -4,7 +4,7 @@
    데이터 모드를 반영한 입찰·발주 목록 (v19). 화면마다 resolveBids/resolveOrders를
    직접 부르지 않고 이 훅을 쓴다 — '실데이터만' 모드에서 시드가 한 화면이라도 새지 않게.
 --------------------------------------------------------------------------- */
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./store";
 import { resolveBids } from "./bids";
 import { resolveOrders } from "./production";
@@ -69,4 +69,22 @@ export function useTodo() {
     },
     [projects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews],
   );
+}
+
+/** 화면을 오갔다 돌아와도 필터가 남아 있게 — 창을 닫으면 잊는다. 저장이 막혀 있어도 동작한다 (v22) */
+export function useSession(key: string, initial: string): [string, (v: string) => void];
+export function useSession(key: string, initial: boolean): [boolean, (v: boolean) => void];
+export function useSession<T extends string | boolean>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(initial);
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem("shine-ui-" + key);
+      if (raw !== null) { const x = JSON.parse(raw); if (typeof x === typeof initial) setV(x); }
+    } catch {}
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const set = useCallback((x: T) => {
+    setV(x);
+    try { sessionStorage.setItem("shine-ui-" + key, JSON.stringify(x)); } catch {}
+  }, [key]);
+  return [v, set];
 }

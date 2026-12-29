@@ -2,7 +2,7 @@
    실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul"; // 하루가 밀리는 버그는 UTC보다 빠른 시간대에서만 보인다
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data", "weekly");
+const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data", "weekly", "search");
 const { ok, finish } = suite();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -142,5 +142,14 @@ const txt = L.weeklyText({ monday: W, stats: ws, agenda: ag, upcoming: up, decis
 ok("weekly text: readable, no empty bullets", txt.startsWith("[샤인디자인 주간 점검] 9.14(월) ~ 9.20(일)") && txt.includes("- 도장 재작업\n- 견적 발송") && !/^- ?$/m.test(txt), txt.split("\n").slice(-3).join("|"));
 const mr = L.mergeStates(S([], { weeklyReviews: [rv(W)] }), S([], { weeklyReviews: [{ ...rv(W), at: at("2026-09-16"), decision: "나중" }, rv("2026-09-07")] })).state.weeklyReviews;
 ok("merge: weekly reviews — one per week, later one kept", mr.length === 2 && mr[1].decision === "나중" && mr[0].week === "2026-09-07");
+
+/* ------------------------------- 검색 ------------------------------- */
+ok("search: spaces ignored, all words required", L.matchText("하남시 도서관 안내사인", "하남시도서관") && L.matchText("하남시 도서관 안내사인", "안내 하남") && !L.matchText("하남시 도서관", "하남 병원"));
+ok("search: 초성 — ㅎㄴㅅ finds 하남시, mixed terms work", L.matchText("하남시 도서관", "ㅎㄴㅅ") && L.matchText("하남시 도서관", "ㄷㅅㄱ 하남") && !L.matchText("구리시", "ㅎㄴ"));
+ok("search: case, punctuation and empty query", L.matchText("CI·BI 교체", "ci bi") && L.matchText("anything", "  ") && L.matchText("010-1234-5678", "01012345678"));
+const sp = P("s", { client: "가나시청", notes: [{ id: "1", at: at(T), kind: "현장", text: "3층 복도 벽면이 석재라 앵커 대신 접착으로 시공해야 함" }] });
+ok("search: title hit vs note hit with a snippet", L.matchProject(sp, "가나") === "title" && L.matchProject(sp, "석재").snippet.includes("석재") && L.matchProject(sp, "없는말") === null);
+ok("search: 초성 doesn't match inside long notes", L.matchProject(sp, "ㅇㅋ") === null);
+ok("todo: sorted by urgency — waiting customer, late, risk, … documents last", (() => { const ids = L.buildTodo({ projects: [P("a", { stage: "완료", stageLog: [{ stage: "완료", at: at(T) }] }), P("b", { risk: "높음", updatedAt: at(T) }), P("c", { deadline: "2026-09-01", updatedAt: at(T), owner: "이팀장" })], inquiries: [{ id: "q1", axStatus: "접수", clientType: "a", projectType: "b", name: "c" }], bids: [], orders: [], team: ["박실장", "이팀장"], today: T }); return eq(ids.map((t) => t.id), ["inq-q1", "late-c", "risk-b", "doc-a"]) && ids[1].owner === "이팀장"; })());
 
 finish();

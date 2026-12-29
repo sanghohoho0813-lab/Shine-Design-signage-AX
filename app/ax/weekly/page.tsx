@@ -109,7 +109,7 @@ function Weekly() {
         {([["새 프로젝트", stats.created, before.created], ["단계 이동", stats.moved, before.moved], ["완료", stats.done, before.done], ["납기 변경", stats.deadlines, before.deadlines], ["남긴 기록", stats.notes, before.notes], ["처리한 할 일", stats.handled, before.handled]] as const).map(([k, v, b]) => (
           <div key={k} className="rounded-xl border border-line bg-surface p-3 text-center shadow-sm">
             <p className="text-[0.6875rem] text-muted">{k}</p>
-            <p className={`mt-0.5 text-xl font-black tabular-nums ${v ? "text-ink" : "text-muted/60"}`}>{v}</p>
+            <p className={`mt-0.5 text-xl font-black tabular-nums ${v ? "text-ink" : "font-semibold text-muted"}`}>{v}</p>
             <p className="text-[0.625rem] tabular-nums text-muted">전주 {b}</p>
           </div>
         ))}

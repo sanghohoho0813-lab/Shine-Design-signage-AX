@@ -21,6 +21,8 @@
   --soft: #ecedef;
   --canvas: #faf9f7;
   --on-accent: #16181d;
+  --accent-ink: #82642d;
+  --accent-on-dark: #c4a15f;
 }
 [data-theme="navy-blue"] {
   --shell: #0b1830;
@@ -33,6 +35,8 @@
   --soft: #dce8f7;
   --canvas: #f6f8fc;
   --on-accent: #0b1830;
+  --accent-ink: #0d735d;
+  --accent-on-dark: #17ac8c;
 }
 [data-theme="navy-gold"] {
   --shell: #111a2d;
@@ -45,6 +49,8 @@
   --soft: #efe8d7;
   --canvas: #faf8f3;
   --on-accent: #111a2d;
+  --accent-ink: #836420;
+  --accent-on-dark: #d0a84b;
 }
 [data-theme="emerald-gold"] {
   --shell: #11332b;
@@ -56,7 +62,9 @@
   --highlight: #e8ce88;
   --soft: #e2f0ea;
   --canvas: #f5faf7;
-  --on-accent: #11332b;
+  --on-accent: #0e2a23;
+  --accent-ink: #83611c;
+  --accent-on-dark: #d6a84e;
 }
 [data-theme="forest-sage"] {
   --shell: #17352c;
@@ -68,7 +76,9 @@
   --highlight: #d9d2aa;
   --soft: #e5ece5;
   --canvas: #f7f9f6;
-  --on-accent: #17352c;
+  --on-accent: #132c25;
+  --accent-ink: #766535;
+  --accent-on-dark: #c3b17f;
 }
 [data-theme="deep-teal"] {
   --shell: #08323a;
@@ -80,7 +90,9 @@
   --highlight: #e9b59b;
   --soft: #ddedef;
   --canvas: #f5f9fa;
-  --on-accent: #08323a;
+  --on-accent: #06272d;
+  --accent-ink: #a84926;
+  --accent-on-dark: #e19f87;
 }
 [data-theme="steel-platinum"] {
   --shell: #24303b;
@@ -92,7 +104,9 @@
   --highlight: #c9d6de;
   --soft: #e7edf1;
   --canvas: #f6f8fa;
-  --on-accent: #24303b;
+  --on-accent: #1e2831;
+  --accent-ink: #346e7a;
+  --accent-on-dark: #81bbc7;
 }
 
 /* v3.0 토큰 이름 별칭 — 스펙 표기(--theme-*)로도 참조할 수 있게 한다 */
@@ -111,7 +125,7 @@
   --surface-raised: #ffffff;
   --ink: #111827;
   --ink-2: #374151;
-  --muted: #6b7280;
+  --muted: #5d6573; /* v22: #6b7280은 --soft 위에서 4.12:1 — 한 단계 진하게(4.7:1 이상) */
   --line: #e5e7eb;
   /* v3.0 neutral 별칭 */
   --neutral-canvas: var(--canvas);
@@ -174,6 +188,9 @@
   --color-shell-3: var(--shell-3);
   --color-primary: var(--primary);
   --color-accent: var(--accent);
+  /* 글자로 쓰는 강조색은 따로 — 골드·테라코타를 흰 바탕에 그대로 쓰면 2.4:1이다.
+     bg-accent·border-accent는 원래 색 그대로다 (v22) */
+  --text-color-accent: var(--accent-text);
   --color-secondary: var(--secondary);
   --color-soft: var(--soft);
   --color-canvas: var(--canvas);
@@ -194,6 +211,11 @@
 html {
   font-size: calc(16px * var(--font-scale));
 }
+
+/* 강조색 글자 — 밝은 바탕에서는 진한 쪽(4.6:1 이상), 어두운 셸 위에서는 원래 밝은 쪽 */
+:root { --accent-text: var(--accent-ink); }
+[class*="bg-shell"], [data-on-dark] { --accent-text: var(--accent-on-dark); }
+[class*="bg-shell"] [class~="bg-surface"], [data-on-dark] [class~="bg-surface"] { --accent-text: var(--accent-ink); }
 
 body {
   background: var(--canvas);
@@ -232,7 +254,7 @@ li {
   font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.16em;
-  color: var(--accent);
+  color: var(--accent-text);
   text-transform: uppercase;
 }
 .t-display {

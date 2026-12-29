@@ -15,6 +15,10 @@ export interface TodoItem {
   why: string;
   href: string;
   tone: string;
+  /** 급한 정도 — 목록이 길어지면 위에서부터 보여준다 (v22) */
+  weight: number;
+  /** 이 일을 맡은 사람(프로젝트 담당). '내 담당만' 보기에 쓴다 */
+  owner?: string;
 }
 
 /** 이 일수 동안 아무 기록이 없으면 '멈춘 프로젝트' */
@@ -53,7 +57,8 @@ export function buildTodo(input: {
   backup?: { real: boolean; lastBackupAt: string | null; since: string | null };
 }): TodoItem[] {
   const { projects, inquiries, bids, orders, team, today } = input;
-  const out: TodoItem[] = [];
+  const raw: (Omit<TodoItem, "weight" | "owner"> & { owner?: string })[] = [];
+  const out = raw;
   const active = projects.filter((p) => p.stage !== "완료");
 
   active
@@ -148,5 +153,15 @@ export function buildTodo(input: {
         tone: "var(--ic-system)",
       });
   }
-  return out;
+  // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30]];
+  const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
+  const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
+  return raw
+    .map((t) => {
+      const ref = t.id.replace(/^[a-z]+-/, "");
+      const pid = t.id.startsWith("qc-") ? orderProject.get(ref) : t.id.startsWith("inq-") ? "pi-" + ref : ref;
+      return { ...t, weight: WEIGHT.find(([re]) => re.test(t.id))?.[1] ?? 50, owner: pid ? ownerOf.get(pid) : undefined };
+    })
+    .sort((a, b) => b.weight - a.weight);
 }

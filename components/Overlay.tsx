@@ -20,12 +20,15 @@ export function Overlay({
   children,
   align = "center",
   labelledBy,
+  label,
   sheetOnMobile,
 }: {
   onClose: () => void;
   children: React.ReactNode;
   align?: "center" | "bottom" | "left" | "right";
   labelledBy?: string;
+  /** 제목 요소가 없을 때의 이름 — 낭독기가 '대화상자'라고만 읽지 않게 */
+  label?: string;
   /** 폰에서 바텀시트로 바꿀지 — 기본값은 오른쪽 서랍만 */
   sheetOnMobile?: boolean;
 }) {
@@ -108,6 +111,7 @@ export function Overlay({
       role="dialog"
       aria-modal="true"
       aria-labelledby={labelledBy}
+      aria-label={labelledBy ? undefined : label}
     >
       <div className="absolute inset-0 bg-black/55" onClick={onClose} aria-hidden />
       <div ref={panelRef} tabIndex={-1} className="ov-panel relative max-h-full overflow-auto outline-none" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>

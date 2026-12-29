@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useApp, THEMES } from "@/lib/store";
 import { portfolio } from "@/lib/data";
 import { openProject } from "@/lib/todo";
+import { matchText } from "@/lib/search";
 import { AX_MENU_GROUPS } from "./ax/menu";
 import { AX_FUTURE } from "./ax/future";
 import { FUTURE_MENUS } from "./customer/FuturePreview";
@@ -35,14 +36,6 @@ const CUSTOMER_NAV = [
   ["/inquiry/status", "내 문의 현황", "접수번호로 응대 상태 확인"],
 ] as const;
 
-
-/** 한글 초성 포함 느슨한 매칭 */
-function match(text: string, q: string) {
-  if (!q) return true;
-  const t = text.toLowerCase().replace(/\s/g, "");
-  const query = q.toLowerCase().replace(/\s/g, "");
-  return t.includes(query);
-}
 
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
@@ -189,7 +182,7 @@ export function CommandPalette() {
   }, [projects, canSeeAx, router, setTheme, theme]);
 
   const filtered = useMemo(() => {
-    const list = items.filter((it) => match(it.title + (it.sub ?? "") + (it.keywords ?? ""), q));
+    const list = items.filter((it) => matchText(`${it.title} ${it.sub ?? ""} ${it.keywords ?? ""}`, q));
     return list.slice(0, 40);
   }, [items, q]);
 

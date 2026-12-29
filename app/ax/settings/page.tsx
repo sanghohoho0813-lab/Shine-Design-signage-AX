@@ -182,7 +182,7 @@ export default function SettingsPage() {
         <p className="mt-5 text-xs font-semibold text-ink-2">
           권한 매트릭스 <span className="font-normal text-muted">— RLS(사용자별로 볼 수 있는 데이터를 나누는 보안 규칙) 미리보기</span>
         </p>
-        <div className="mt-2 max-w-full overflow-x-auto rounded-xl border border-line scrollbar-thin">
+        <div className="mt-2 max-w-full overflow-x-auto rounded-xl border border-line scrollbar-thin" tabIndex={0} role="region" aria-label="권한 매트릭스 표">
           <table className="w-full min-w-[30rem] text-xs">
             <thead className="bg-canvas text-left text-muted">
               <tr>
@@ -440,7 +440,7 @@ export default function SettingsPage() {
             </button>
           )}
         </div>
-        <ul className="mt-2 max-h-48 divide-y divide-line overflow-y-auto rounded-xl border border-line scrollbar-thin">
+        <ul className="mt-2 max-h-48 divide-y divide-line overflow-y-auto rounded-xl border border-line scrollbar-thin" tabIndex={0} aria-label="행동 이벤트 목록">
           {events.length === 0 && <li className="p-3 text-xs text-muted">아직 기록된 이벤트가 없습니다. 고객 사이트에서 문의를 접수해 보세요.</li>}
           {events.slice(0, 40).map((e, i) => (
             <li key={i} className="flex items-center justify-between gap-3 px-3 py-1.5 text-xs">
@@ -465,7 +465,7 @@ export default function SettingsPage() {
             엔진 {AI_SUMMARY.total}개 · 규칙 기반 {AI_SUMMARY.rule}개 · LLM 연결 {AI_SUMMARY.llmConnected}개
           </span>
         </div>
-        <div className="mt-3 max-w-full overflow-x-auto rounded-xl border border-line scrollbar-thin">
+        <div className="mt-3 max-w-full overflow-x-auto rounded-xl border border-line scrollbar-thin" tabIndex={0} role="region" aria-label="AI 엔진 표">
           <table className="w-full min-w-[36rem] text-xs">
             <thead className="bg-canvas text-left text-muted">
               <tr>

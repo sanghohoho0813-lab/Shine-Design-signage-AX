@@ -381,7 +381,7 @@ if (want("b4-themes")) {
         const card = document.querySelector(".bg-surface");
         return { pc, navc: nav ? getComputedStyle(nav).color : null, cardBg: card ? getComputedStyle(card).backgroundColor : null, theme: document.documentElement.dataset.theme };
       });
-      const neutral = ["rgb(17, 24, 39)", "rgb(55, 65, 81)", "rgb(107, 114, 128)", "rgb(255, 255, 255)", "rgb(229, 231, 235)", "rgb(243, 244, 246)"];
+      const neutral = ["rgb(17, 24, 39)", "rgb(55, 65, 81)", "rgb(93, 101, 115)", "rgb(255, 255, 255)", "rgb(229, 231, 235)", "rgb(243, 244, 246)"];
       if (!neutral.includes(res.pc)) { neutralOk = false; bad.push(`${t}${r} p=${res.pc}`); }
       if (res.navc && !["rgb(255, 255, 255)", "rgb(229, 231, 235)", "rgb(243, 244, 246)"].includes(res.navc)) { navOk = false; bad.push(`${t}${r} nav=${res.navc}`); }
       if (res.cardBg && res.cardBg !== "rgb(255, 255, 255)") { surfaceOk = false; bad.push(`${t}${r} card=${res.cardBg}`); }
@@ -1695,6 +1695,99 @@ if (want("v21-weekly-phone")) {
     ok(`weekly phone ${w}/${font}: no page errors`, errs.length === 0, errs.join("; "));
     await ctx.close();
   }
+}
+
+/* ==================== B16. v22 — 접근성: axe WCAG A·AA 위반 0 (화면 · 겹침 창 · 테마) ==================== */
+const AXE = ONLY.length === 0 || ONLY.some((n) => n.startsWith("a11y")) ? readFileSync(new URL("../node_modules/axe-core/axe.min.js", import.meta.url), "utf8") : "";
+const axeRun = async (p, rules) => {
+  await p.evaluate(AXE);
+  return p.evaluate(async (only) => (await window.axe.run(document, { runOnly: only })).violations.flatMap((v) => v.nodes.slice(0, 2).map((n) => `${v.id}: ${n.html.replace(/\s+/g, " ").slice(0, 90)}`)), rules);
+};
+const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
+const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
+const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+if (want("a11y-desktop")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 }, { reducedMotion: "reduce" });
+  await fresh(p); const bad = [];
+  for (const r of ALL_ROUTES) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
+  ok(`a11y desktop: ${ALL_ROUTES.length} screens, demo data — 0 violations`, bad.length === 0, bad.slice(0, 5).join(" | "));
+  // 겹침 창 — 열어 보지 않으면 검사되지 않는다
+  const over = [];
+  const scan = async (label) => { await p.waitForTimeout(150); (await axeRun(p, WCAG)).forEach((v) => over.push(label + " " + v)); };
+  await seed(p, A11Y_STATE, "/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title"); await scan("drawer");
+  await p.click('[aria-label="바로 하기"] button:has-text("단계")'); await p.click('[data-testid="stage-panel"] button:has-text("문의")'); await scan("stage-panel");
+  await p.click('button[aria-label="프로젝트 정보 수정"]'); await scan("edit-form"); await p.keyboard.press("Escape");
+  await p.click('button[aria-label="CSV로 프로젝트 가져오기"]'); await p.fill('textarea[aria-label="CSV 붙여넣기"]', "발주처,사업명,담당자\nA,B,모름\nC,,"); await scan("csv"); await p.keyboard.press("Escape");
+  await p.click('[data-testid="vault-open"]'); await scan("vault"); await p.keyboard.press("Escape");
+  await p.click('button[aria-label^="알림"]'); await scan("alerts"); await p.keyboard.press("Escape");
+  await p.keyboard.press("Control+k"); await scan("palette"); await p.keyboard.press("Escape");
+  ok("a11y desktop: 7 overlays — 0 violations", over.length === 0, over.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+if (want("a11y-phone")) {
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const p = await ctx.newPage(); await seed(p, A11Y_STATE, "/ax"); const bad = [];
+  for (const r of ALL_ROUTES) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
+  ok(`a11y phone: ${ALL_ROUTES.length} screens, real data — 0 violations`, bad.length === 0, bad.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+if (want("a11y-themes")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 }, { reducedMotion: "reduce" });
+  await fresh(p); const bad = [];
+  for (const t of ["navy-blue", "navy-gold", "emerald-gold", "forest-sage", "deep-teal", "steel-platinum"]) {
+    await p.evaluate(([k, id]) => localStorage.setItem(k, JSON.stringify({ theme: id, schemaVersion: 7 })), [LS, t]);
+    for (const r of ["/", "/about", "/ax", "/ax/bids", "/ax/briefing", "/ax/why-ax"]) { await visit(p, r, 100); (await axeRun(p, ["color-contrast"])).forEach((v) => bad.push(`${t}${r} ${v}`)); }
+  }
+  ok("a11y themes: text contrast ≥ 4.5:1 in the other 6 themes × 6 screens", bad.length === 0, bad.slice(0, 5).join(" | "));
+  await ctx.close();
+}
+
+/* ==================== B17. v22 — 건수가 늘었을 때: 검색 · 담당 필터 · 완료 접기 · 할 일 우선순위 ==================== */
+if (want("v22-scale")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const N = 60; const ST = ["문의", "현장·요구사항", "디자인", "견적", "승인", "제작", "설치", "완료"];
+  const projects = Array.from({ length: N }, (_, i) => qp("pc-" + i, { client: `기관${i}`, name: `정비 ${i}차`, stage: ST[i % 8], owner: ["권유진", "박실장", "이팀장"][i % 3], deadline: i % 8 === 7 ? "2026-08-01" : `2026-${i % 5 ? "11" : "09"}-0${1 + (i % 9)}`, costs: undefined, stageLog: [{ stage: ST[i % 8], at: "2026-09-14T01:00:00.000Z" }] }));
+  projects[3] = { ...projects[3], client: "하남도서관", contact: { name: "김주무관", phone: "031-555-1212" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "현장", text: "3층 복도 벽면이 석재라 앵커 대신 접착으로 시공해야 함" }] };
+  await seed(p, { projects, me: "박실장" });
+  const rows = () => p.locator("tbody tr").count();
+  const total = await rows();
+  ok("list: finished projects folded away when there are many", (await p.textContent('[data-testid="done-fold"]')).includes("완료 7건 펼치기") && total === N - 7, String(total));
+  await p.click('[data-testid="done-fold"]'); await p.waitForTimeout(60);
+  ok("list: and unfolded on request", (await rows()) === N);
+  const search = 'input[aria-label="프로젝트 검색"]';
+  await p.fill(search, "ㅎㄴㄷㅅ"); await p.waitForTimeout(60);
+  ok("search: 초성 finds it", (await rows()) === 1 && (await p.textContent("tbody")).includes("하남도서관"));
+  await p.fill(search, "석재"); await p.waitForTimeout(60);
+  ok("search: words inside notes found, with the sentence shown", (await rows()) === 1 && (await p.textContent('[data-testid="note-hit"]')).includes("벽면이 석재라"));
+  await p.fill(search, "0315551212"); await p.waitForTimeout(60);
+  ok("search: by phone number without dashes", (await rows()) === 1);
+  await p.fill(search, "없는기관이름"); await p.waitForTimeout(60);
+  ok("search: nothing found → says so and offers a way out", (await p.textContent('[data-testid="pipeline-none"]')).includes("없는기관이름"));
+  await p.click('[data-testid="pipeline-none"] button'); await p.waitForTimeout(60);
+  ok("search: cleared", (await p.inputValue(search)) === "" && (await rows()) > 40);
+  await p.selectOption('select[aria-label="담당자 필터"]', "박실장"); await p.waitForTimeout(60);
+  ok("owner filter: only mine, stage counts follow", (await rows()) === 20 && (await p.textContent('[data-testid="search-count"]')).includes("20건") && (await p.textContent('[aria-label="단계 필터"] [role="tab"]')).includes("20"));
+  await visit(p, "/ax"); await visit(p, "/ax/pipeline");
+  ok("owner filter: still there after visiting another screen", (await p.inputValue('select[aria-label="담당자 필터"]')) === "박실장" && (await rows()) === 20);
+  await p.locator('button:has-text("＋ 새 프로젝트")').first().click(); await p.fill('input[aria-label="발주처"]', "필터밖기관"); await p.fill('input[aria-label="사업명"]', "x"); await p.selectOption('select[aria-label="담당자"]', "이팀장");
+  await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForSelector("#proj-title"); await p.keyboard.press("Escape"); await p.waitForTimeout(80);
+  ok("owner filter: a new project isn't hidden by the old filter", (await p.locator('tr:has-text("필터밖기관")').count()) === 1);
+
+  await visit(p, "/ax");
+  const items = p.locator('[data-tutorial="todo"] li');
+  const n = await items.count(); const more = await p.textContent('[data-testid="todo-more"]');
+  ok("to-do: long list shows the 8 most urgent first", n === 8 && /나머지 \d+건/.test(more), `${n} ${more}`);
+  ok("to-do: overdue ahead of missing costs", (await items.first().textContent()).includes("납기 조정"));
+  await p.click('[data-testid="todo-more"]'); await p.waitForTimeout(60);
+  const all = await items.count();
+  await p.click('button:has-text("박실장 담당만")'); await p.waitForTimeout(60);
+  const mine = await items.count();
+  ok("to-do: 'mine only' narrows it", mine < all && mine > 0, `${all} → ${mine}`);
+  await p.keyboard.press("Control+k"); await p.waitForTimeout(100); await p.keyboard.type("ㅎㄴㄷㅅㄱ"); await p.waitForTimeout(100); await p.keyboard.press("Enter"); await p.waitForSelector("#proj-title");
+  ok("⌘K: 초성 search opens the project itself", (await p.textContent("#proj-title")) === "하남도서관");
+  ok("v22 scale: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
 }
 
 await browser.close();

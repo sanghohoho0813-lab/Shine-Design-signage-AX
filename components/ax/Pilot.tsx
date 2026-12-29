@@ -102,13 +102,14 @@ export function usePilotGates() {
 export function PilotReadiness({ compact = false }: { compact?: boolean }) {
   const { gates, done, total } = usePilotGates();
   const next = gates.find((g) => !g.done);
+  const H = compact ? "h2" : "h3"; // 대시보드에서는 첫 구획, 설정에서는 카드 안
   const [open, setOpen] = useState(!compact);
   return (
     <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5" data-testid="pilot-readiness">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-bold text-ink">
+        <H className="font-bold text-ink">
           PILOT 준비도 <span className="ml-1 text-sm tabular-nums text-accent">{done}/{total}</span>
-        </h3>
+        </H>
         {compact && (
           <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="tap rounded-lg px-2.5 py-1 text-xs font-semibold text-muted hover:bg-soft">
             {open ? "접기" : "자세히"}
@@ -131,6 +132,7 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
             <li key={g.id} className="flex items-center gap-3 py-2">
               <span
                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black ${g.done ? "bg-[var(--ic-evidence)] text-white" : "border-2 border-line text-muted"}`}
+                role="img"
                 aria-label={g.done ? "완료" : "남음"}
               >
                 {g.done ? "✓" : ""}

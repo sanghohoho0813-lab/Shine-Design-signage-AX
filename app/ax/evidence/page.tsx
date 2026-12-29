@@ -291,7 +291,7 @@ export default function EvidencePage() {
             아직 기록이 없습니다. 대시보드 &lsquo;오늘 할 일&rsquo;에서 Action을 확인·완료하거나, 고객 문의를 접수하면 여기에 쌓입니다.
           </p>
         ) : (
-          <ul className="mt-3 max-h-72 divide-y divide-line overflow-y-auto scrollbar-thin">
+          <ul className="mt-3 max-h-72 divide-y divide-line overflow-y-auto scrollbar-thin" tabIndex={0} aria-label="Evidence Log 목록">
             {evidence.slice(0, 50).map((e, i) => (
               <li key={i} className="flex items-center gap-3 py-2 text-xs">
                 <span className="w-16 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[0.625rem] font-bold" style={{ color: ink(EV_TONE[e.type]), background: `color-mix(in srgb, ${EV_TONE[e.type]} 12%, transparent)` }}>
@@ -358,22 +358,22 @@ export default function EvidencePage() {
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">지명원 누적 실적</p>
           <p className="mt-1 text-xl font-black text-ink">{RECORD_TOTAL}건</p>
-          <p className="text-[0.6875rem] text-secondary">2013 ~ 2025 · 유사실적 근거</p>
+          <p className="text-[0.6875rem] text-muted">2013 ~ 2025 · 유사실적 근거</p>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">사진 증빙 보유</p>
           <p className="mt-1 text-xl font-black text-ink">{portfolio.length + withPhoto}건</p>
-          <p className="text-[0.6875rem] text-secondary">공개 {portfolio.length} + 준공 사진 확인 {withPhoto}</p>
+          <p className="text-[0.6875rem] text-muted">공개 {portfolio.length} + 준공 사진 확인 {withPhoto}</p>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">보유 자격·등록</p>
           <p className="mt-1 text-xl font-black text-ink">{CREDENTIALS.length}종</p>
-          <p className="text-[0.6875rem] text-secondary">직접생산확인 7개 품목 포함</p>
+          <p className="text-[0.6875rem] text-muted">직접생산확인 7개 품목 포함</p>
         </div>
         <div className="rounded-xl border border-line bg-surface p-4 shadow-sm">
           <p className="text-xs text-muted">증빙 4종 완비</p>
           <p className="mt-1 text-xl font-black text-ink">{fullDocs}건</p>
-          <p className="text-[0.6875rem] text-secondary">완료 {completed.length}건 중 · 유사실적 제출 가능</p>
+          <p className="text-[0.6875rem] text-muted">완료 {completed.length}건 중 · 유사실적 제출 가능</p>
         </div>
       </section>
     </div>

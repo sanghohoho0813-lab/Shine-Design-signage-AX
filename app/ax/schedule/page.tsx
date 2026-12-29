@@ -197,10 +197,16 @@ export default function SchedulePage() {
         {view === "month" && (
           <>
             <div className="mt-3 grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-line bg-line" role="grid" aria-label={`${cur.y}년 ${cur.m + 1}월 일정`} onKeyDown={onGridKey}>
+              <div role="row" className="contents">
               {DAYS.map((d, i) => (
                 <div key={d} role="columnheader" className={`bg-canvas py-1.5 text-center text-[0.625rem] font-bold ${i === 0 ? "text-[var(--ink-risk)]" : i === 6 ? "text-[var(--ink-overview)]" : "text-muted"}`}>{d}</div>
               ))}
-              {cells.map((d, i) => {
+              </div>
+              {/* 한 주를 한 row로 묶는다(화면에는 영향 없음) — 낭독기가 '몇째 주 무슨 요일'인지 말할 수 있게 */}
+              {Array.from({ length: cells.length / 7 }, (_, w) => (
+              <div role="row" className="contents" key={w}>
+              {cells.slice(w * 7, w * 7 + 7).map((d, j) => {
+                const i = w * 7 + j;
                 const key = d ? iso(cur.y, cur.m, d) : "";
                 const es = d ? byDate.get(key) ?? [] : [];
                 const clash = es.filter((e) => e.kind === "설치·납기").length >= 2;
@@ -240,6 +246,8 @@ export default function SchedulePage() {
                   </button>
                 );
               })}
+              </div>
+              ))}
             </div>
             {/* 선택한 날 — 폰에서 점만 보이던 한계를 여기서 푼다 */}
             {selected && (
@@ -323,8 +331,8 @@ function Stat({ label, value, sub, bar, accent }: { label: string; value: string
     <div className="relative overflow-hidden rounded-xl border border-line bg-surface p-4 pl-5 shadow-sm">
       <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: bar }} aria-hidden />
       <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 text-xl font-black tabular-nums ${accent ? "" : "text-ink"}`} style={accent ? { color: bar } : undefined}>{value}</p>
-      {sub && <p className="mt-0.5 text-[0.6875rem] text-secondary">{sub}</p>}
+      <p className={`mt-1 text-xl font-black tabular-nums ${accent ? "" : "text-ink"}`} style={accent ? { color: ink(bar) } : undefined}>{value}</p>
+      {sub && <p className="mt-0.5 text-[0.6875rem] text-muted">{sub}</p>}
     </div>
   );
 }

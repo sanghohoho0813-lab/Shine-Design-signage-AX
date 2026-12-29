@@ -1,10 +1,11 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES, fmtKRWshort, costTotal, IMG } from "@/lib/data";
 import { partnerSummary } from "@/lib/production";
-import { useBids, useOrders, useTodo, todayIso as todayLocal } from "@/lib/hooks";
+import { useBids, useOrders, useSession, useTodo, todayIso as todayLocal } from "@/lib/hooks";
 import { effectiveState, openProject } from "@/lib/todo";
 import { addDays, isDate } from "@/lib/date";
 import { PilotReadiness, usePilotGates } from "@/components/ax/Pilot";
@@ -14,11 +15,13 @@ import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
 
 export default function AxDashboard() {
-  const { projects, inquiries, role, hydrated, actionStates, axOwner, team, dataMode } = useApp();
+  const { projects, inquiries, role, hydrated, actionStates, axOwner, dataMode, me } = useApp();
   const seedBids = useBids();
   const seedProduction = useOrders();
   const pilot = usePilotGates();
-  const todo = useTodo();
+  const allTodo = useTodo();
+  const [mineOnly, setMineOnly] = useSession("todo-mine", false);
+  const [more, setMore] = useState(false);
   const todayIso = todayLocal();
   if (!hydrated) return <AxSkeleton variant="dashboard" />;
   /* 실데이터 모드에서는 지난 추이가 없다 — 시연용 8주 스파크라인을 그리지 않는다(지어낸 추이 금지) */
@@ -60,7 +63,13 @@ export default function AxDashboard() {
   ] as { label: string; value: string; delta: string; href: string; spark?: number[]; warn?: boolean }[];
   if (!demoTrend) kpis.forEach((k) => delete k.spark);
 
-  /* 오늘 할 일 — 규칙은 lib/todo.ts */
+  /* 오늘 할 일 — 규칙은 lib/todo.ts. 맡은 사람이 없는 일(백업·점검·입찰)은 누구에게나 보인다 */
+  const onlyMe = mineOnly && !!me;
+  const todo = onlyMe ? allTodo.filter((t) => !t.owner || t.owner === me || t.owner === "미배정") : allTodo;
+  /* 12건까지는 다 보여주고, 넘으면 급한 8건만 — 스무 줄짜리 '오늘 할 일'은 아무도 안 읽는다 (v22) */
+  const TOP = 8;
+  const long = todo.length > 12;
+  const shownTodo = long && !more ? todo.slice(0, TOP) : todo;
   const stateOf = (id: string) => effectiveState(actionStates[id], todayIso).state;
   const doneCount = todo.filter((t) => stateOf(t.id) === "done").length;
   const openCount = todo.filter((t) => !["done", "hold", "skip"].includes(stateOf(t.id))).length;
@@ -91,7 +100,7 @@ export default function AxDashboard() {
           <Link key={k.label} href={k.href} className="tap hover-lift group relative overflow-hidden rounded-xl border border-line bg-surface p-3.5 shadow-sm">
             <p className="text-[0.6875rem] font-medium text-muted">{k.label}</p>
             <p className="mt-1 text-lg font-black tabular-nums text-ink">{k.value}</p>
-            <p className={`mt-0.5 line-clamp-2 text-[0.625rem] leading-snug ${k.delta.startsWith("▼") || k.delta.includes("즉시") ? "text-[var(--ink-risk)]" : "text-secondary"}`}>{k.delta}</p>
+            <p className={`mt-0.5 line-clamp-2 text-[0.625rem] leading-snug ${k.delta.startsWith("▼") || k.delta.includes("즉시") ? "text-[var(--ink-risk)]" : "text-muted"}`}>{k.delta}</p>
             {k.spark && <Sparkline data={k.spark} warn={k.warn} />}
           </Link>
         ))}
@@ -106,6 +115,11 @@ export default function AxDashboard() {
               {doneCount}/{todo.length} 완료{handledCount > doneCount && ` · 보류/무시 ${handledCount - doneCount}`}
             </span>
           </h2>
+          {me && allTodo.some((t) => t.owner && t.owner !== me && t.owner !== "미배정") && (
+            <button type="button" aria-pressed={mineOnly} onClick={() => setMineOnly(!mineOnly)} className={`tap rounded-full border px-3 py-1 text-xs font-semibold ${mineOnly ? "border-shell bg-shell text-white" : "border-line bg-surface text-ink-2 hover:bg-soft"}`}>
+              {me} 담당만
+            </button>
+          )}
           <div className="h-1.5 w-32 overflow-hidden rounded-full bg-soft" aria-hidden>
             <div
               className="h-full rounded-full bg-accent transition-[width] duration-300"
@@ -114,7 +128,7 @@ export default function AxDashboard() {
           </div>
         </div>
         <ul className="mt-3 divide-y divide-line">
-          {todo.map((t) => {
+          {shownTodo.map((t) => {
             const st = stateOf(t.id);
             const closed = st === "done" || st === "skip";
             const again = effectiveState(actionStates[t.id], todayIso).reopened;
@@ -135,6 +149,11 @@ export default function AxDashboard() {
             );
           })}
         </ul>
+        {long && (
+          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="tap mt-2 w-full rounded-lg border border-line py-2 text-xs font-semibold text-ink-2 hover:bg-soft" data-testid="todo-more">
+            {more ? "급한 것만 보기" : `나머지 ${todo.length - TOP}건 더 보기`}
+          </button>
+        )}
         {todo.length === 0 && (
           <p className="mt-3 rounded-lg bg-canvas py-4 text-center text-sm text-muted" data-testid="todo-empty">
             오늘 처리할 항목이 없습니다. 리스크·지난 납기·검수 대기·신규 문의가 생기면 여기에 모입니다.
@@ -161,7 +180,7 @@ export default function AxDashboard() {
                 <div key={s} className="flex items-center">
                   <div className={`min-w-[76px] rounded-lg px-2.5 py-2 text-center ${n ? "bg-soft" : "bg-canvas"}`}>
                     <p className="text-[0.625rem] text-muted">{s}</p>
-                    <p className={`text-base font-black tabular-nums ${n ? "text-ink" : "text-muted/50"}`}>{n}</p>
+                    <p className={`text-base font-black tabular-nums ${n ? "text-ink" : "text-muted"}`}>{n}</p>
                   </div>
                   {i < STAGES.length - 1 && <span className="px-0.5 text-line" aria-hidden>›</span>}
                 </div>

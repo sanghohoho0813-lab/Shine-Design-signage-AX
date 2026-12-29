@@ -192,7 +192,7 @@ export default function InquiryPage() {
       )}
 
       {/* Progress — 지나온 단계는 눌러서 바로 수정 */}
-      <div className="mt-8 flex items-start gap-1.5" aria-label={`5단계 중 ${step + 1}단계`}>
+      <div className="mt-8 flex items-start gap-1.5" role="group" aria-label={`5단계 중 ${step + 1}단계`}>
         {STEP_TITLES.map((t, i) => {
           const reachable = i <= step;
           return (
@@ -201,6 +201,7 @@ export default function InquiryPage() {
               onClick={() => reachable && setStep(i)}
               disabled={!reachable}
               aria-current={i === step ? "step" : undefined}
+              aria-label={`${i + 1}단계 ${t}`}
               className={`flex-1 text-left ${reachable ? "tap cursor-pointer" : "cursor-default"}`}
             >
               <span className={`block h-1.5 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />

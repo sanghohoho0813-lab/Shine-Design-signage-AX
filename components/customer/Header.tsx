@@ -118,7 +118,7 @@ export default function CustomerHeader() {
 
       {/* Drawer — full nav + future expansion group */}
       {drawer && (
-        <Overlay onClose={close} align="left">
+        <Overlay onClose={close} align="left" label="전체 메뉴">
           <div className="anim-drawer-l flex h-dvh w-[min(88vw,var(--sidebar-w))] flex-col overflow-y-auto bg-surface shadow-2xl">
             <div className="flex items-center justify-between border-b border-line p-4">
               <Logo />
