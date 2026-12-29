@@ -13,8 +13,8 @@
    순수 함수 — 같은 입력이면 같은 결과, 두 번 합쳐도 늘어나지 않는다(qa/unit.mjs가 검사).
 --------------------------------------------------------------------------- */
 import type { Project } from "./data";
-import type { PersistedState } from "./state";
-import { isReal } from "./state";
+import type { PersistedState, ReportNote } from "./state";
+import { NOTE_KEYS, isReal } from "./state";
 import { mergePhotos } from "./photo";
 import { mergeQuotes, sameNo } from "./quote";
 
@@ -109,6 +109,17 @@ export interface MergeSummary {
 const stable = (v: unknown): string => JSON.stringify(v, (k, x) => (k === "updatedAt" ? undefined : x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
 
 const logCount = (p: Project) => (p.stageLog?.length ?? 0) + (p.deadlineLog?.length ?? 0) + (p.changeLog?.length ?? 0);
+
+/** 보고서의 세 줄 — 칸마다 나중에 고친 쪽. 일부러 지운 것도 고친 것이다. 고친 시각이 같거나 없으면(옛 파일) 내가 비워 둔 칸만 채운다 */
+export function mergeNote(a: ReportNote, b: ReportNote): ReportNote {
+  const out: ReportNote = { good: "", bad: "", next: "" }, at: NonNullable<ReportNote["at"]> = {};
+  for (const k of NOTE_KEYS) {
+    const ta = a.at?.[k] ?? "", tb = b.at?.[k] ?? "", theirs = ta === tb ? !a[k].trim() : tb > ta;
+    out[k] = (theirs ? b : a)[k];
+    if (theirs ? tb : ta) at[k] = theirs ? tb : ta;
+  }
+  return Object.keys(at).length ? { ...out, at } : out;
+}
 
 export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: { sameUser?: boolean } = {}): { state: PersistedState; summary: MergeSummary } {
   const deletedIds = Array.from(new Set([...mine.deletedIds, ...theirs.deletedIds]));
@@ -210,8 +221,7 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
     team: Array.from(new Set([...mine.team, ...theirs.team])),
     pilotStartedAt: mine.pilotStartedAt ?? theirs.pilotStartedAt,
     deletedIds,
-    // 보고서의 세 줄 — 내가 비워 둔 칸만 상대 것으로 채운다. 둘 다 적었으면 이어 붙이지 않고 최근 파일 쪽
-    reportNote: Object.fromEntries((["good", "bad", "next"] as const).map((k) => { const a = mine.reportNote[k], b = theirs.reportNote[k]; return [k, !a.trim() || (b.trim() && a !== b && (theirs.updatedAt ?? "") > (mine.updatedAt ?? "")) ? b : a]; })) as PersistedState["reportNote"],
+    reportNote: mergeNote(mine.reportNote, theirs.reportNote),
     readAlerts: opts.sameUser ? Array.from(new Set([...mine.readAlerts, ...theirs.readAlerts])) : mine.readAlerts,
     updatedAt,
   };

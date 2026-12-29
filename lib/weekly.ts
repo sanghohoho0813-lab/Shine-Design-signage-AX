@@ -56,12 +56,11 @@ export function weekStats(all: Activity[], monday: string): WeekStats {
   };
 }
 
-/** PILOT 시작 뒤 기록이 있는 주의 수 — '4주 연속 사용'의 근거 */
+/** PILOT 시작 뒤 기록이 있는 주의 수 — '4주 연속 사용'의 근거. 시작한 시각부터 센다: 그날 아침 시연은 사용이 아니다 */
 export function activeWeeks(all: Activity[], since: string | null): number {
   if (!since) return 0;
-  const from = dayOf(since);
   const weeks = new Set<string>();
-  all.forEach((a) => { const d = dayOf(a.at); if (d && d >= from && !a.external && a.kind !== "baseline") weeks.add(mondayOf(d)); });
+  all.forEach((a) => { const d = dayOf(a.at); if (d && a.at >= since && !a.external && a.kind !== "baseline") weeks.add(mondayOf(d)); });
   return weeks.size;
 }
 

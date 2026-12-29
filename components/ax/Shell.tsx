@@ -168,10 +168,15 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
   /* 신호가 없는 현장에서도 열리게 — 실데이터로 쓰거나 설치한 기기에서만, 화면이 다 뜬 뒤에 조용히 (v27) */
   const online = useOnline();
   useEffect(() => {
-    if (!hydrated || isEmbedded || !canOffline() || !(dataMode === "real" || isInstalled()) || !shouldPrepare()) return;
-    const t = setTimeout(() => void prepareOffline(), 6000);
-    return () => clearTimeout(t);
-  }, [hydrated, isEmbedded, dataMode]);
+    if (!hydrated || isEmbedded || !canOffline() || !(dataMode === "real" || isInstalled())) return;
+    // 신호가 없어 못 담았으면 신호가 돌아올 때(online), 앱을 다시 볼 때, 5분 뒤에 다시 해 본다
+    let t: ReturnType<typeof setTimeout>;
+    const later = (ms: number) => { clearTimeout(t); t = setTimeout(async () => { if (navigator.onLine && shouldPrepare() && !(await prepareOffline())) later(300000); }, ms); };
+    const seen = () => { if (document.visibilityState === "visible" && shouldPrepare()) later(3000); };
+    later(6000);
+    document.addEventListener("visibilitychange", seen);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", seen); };
+  }, [hydrated, isEmbedded, dataMode, online]);
 
   /* 상단바 실제 높이를 CSS 변수로 — 하위의 sticky 요소가 가려지지 않게 */
   useEffect(() => {

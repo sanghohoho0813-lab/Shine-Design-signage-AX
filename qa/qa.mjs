@@ -2479,7 +2479,8 @@ if (want("v27-offline")) {
   /* ctx.setOffline은 서비스 워커의 fetch를 막지 못한다. 그래서 중간 서버를 세우고 그것을 꺼서 진짜로 끊는다 */
   const http = await import("http");
   const up = new URL(BASE); const socks = new Set(); let srv; let port = 0;
-  const plug = () => new Promise((ok) => { srv = http.createServer((q, r) => { const u = http.request({ host: up.hostname, port: up.port, path: q.url, method: q.method, headers: { ...q.headers, host: up.host } }, (x) => { r.writeHead(x.statusCode, x.headers); x.pipe(r); }); u.on("error", () => r.destroy()); q.pipe(u); }); srv.on("connection", (c) => { socks.add(c); c.on("close", () => socks.delete(c)); }); srv.listen(port, "localhost", () => { port = srv.address().port; ok(); }); });
+  let twist = null; // 응답을 바꿔치기 — '새 버전이 나왔다'를 흉내 낸다
+  const plug = () => new Promise((ok) => { srv = http.createServer((q, r) => { if (twist?.(q, r)) return; const u = http.request({ host: up.hostname, port: up.port, path: q.url, method: q.method, headers: { ...q.headers, host: up.host } }, (x) => { r.writeHead(x.statusCode, x.headers); x.pipe(r); }); u.on("error", () => r.destroy()); q.pipe(u); }); srv.on("connection", (c) => { socks.add(c); c.on("close", () => socks.delete(c)); }); srv.listen(port, "localhost", () => { port = srv.address().port; ok(); }); });
   const cut = () => new Promise((ok) => { srv.close(() => ok()); socks.forEach((c) => c.destroy()); });
   await plug(); const HOST = `http://localhost:${port}`;
   const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "allow" });
@@ -2510,6 +2511,20 @@ if (want("v27-offline")) {
   await p.goto(HOST + "/about").catch(() => {}); ok("no signal: a screen that isn't stored explains itself and leads home", (await p.textContent("body")).includes("인터넷에 연결되지 않았습니다") && (await p.locator('a[href="/ax"]').count()) === 1);
   await plug(); await ctx.setOffline(false); await go("/ax/pipeline"); one = (await getState(p)).projects[0];
   ok("signal back: bar gone, everything kept", (await p.locator('[data-testid="offline-bar"]').count()) === 0 && one.notes.length === 1);
+  /* 새 버전의 화면은 왔는데 거기 딸린 새 스크립트를 받기 전에 끊긴 경우 — 예전에 열리던 화면은 계속 열려야 한다 */
+  const kept = () => p.evaluate(async () => (await (await (await caches.open("shine-pages-v1")).match(location.origin + "/ax/bids")).text()).includes("chunks/new-build-1.js"));
+  const real = await (await fetch(BASE + "/ax/bids")).text(); let half = true;
+  twist = (q, r) => { if (q.url === "/ax/bids") { r.writeHead(200, { "content-type": "text/html; charset=utf-8" }); r.end(real.replace("</head>", '<script src="/_next/static/chunks/new-build-1.js" async></script></head>')); return true; } if (q.url.includes("new-build-1")) { if (half) q.socket.destroy(); else { r.writeHead(200, { "content-type": "text/javascript" }); r.end("1"); } return true; } if (q.url === "/images/hero_main.jpg") { r.writeHead(200, { "content-type": "image/jpeg", "cache-control": "no-store" }); r.end(pic); return true; } return false; };
+  let pic = "old";
+  await go("/ax/bids"); await p.waitForTimeout(500); const broken = await kept();
+  half = false; await go("/ax/bids"); await p.waitForTimeout(500);
+  ok("new version: the stored screen is replaced only once its files are all here", broken === false && (await kept()) === true);
+  const img = () => p.evaluate(() => fetch("/images/hero_main.jpg").then((r) => r.text()));
+  await img(); pic = "new"; await img(); await p.waitForTimeout(300);
+  ok("a picture replaced under the same name shows up next time", (await img()) === "new"); twist = null;
+  /* 신호가 없어 못 담았으면, 앱을 새로 열지 않아도 신호가 돌아온 뒤 다시 담는다 */
+  await p.evaluate(() => localStorage.removeItem("shine-offline-v1")); await ctx.setOffline(true); await p.waitForTimeout(100); await p.evaluate(() => localStorage.removeItem("shine-offline-v1")); await ctx.setOffline(false);
+  ok("signal back: screens are stored without reopening the app", await p.waitForFunction(() => localStorage.getItem("shine-offline-v1"), null, { timeout: 60000 }).then(() => true, () => false));
   await go("/ax/settings"); ok("settings: shows when it was prepared", (await p.textContent('[data-testid="offline-row"]')).includes("준비됨"));
   ok("v27 offline: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close(); await cut();
@@ -2531,6 +2546,12 @@ if (want("v28-report")) {
   ok("report: limits are printed with it", t.includes("읽을 때 주의할 점") && t.includes("6건 중 4건") && t.includes("이 기기에 저장된 것"));
   await p.fill('[aria-label="좋아진 것"]', "견적 답변을 챙기는 사람이 정해졌다"); await p.locator('[aria-label="좋아진 것"]').blur(); await p.waitForTimeout(150);
   t = await paper(); ok("report: the people's own words go on paper and are kept", t.includes("견적 답변을 챙기는 사람이 정해졌다") && (await getState(p)).reportNote.good.includes("정해졌다"));
+  /* 적는 중에 다른 탭이 무언가 저장해도 글이 남고, 칸을 벗어나지 않고 나가도 저장된다 */
+  await p.locator('[aria-label="불편한 것"]').pressSequentially("현장에서 바쁘다");
+  const p2 = await ctx.newPage(); await visit(p2, "/ax/pipeline"); await p2.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.team = [...(s.team ?? []), "새사람"]; s.updatedAt = new Date().toISOString(); localStorage.setItem(k, JSON.stringify(s)); }, LS); await p2.close(); await p.waitForTimeout(100);
+  ok("report: another tab saving something does not wipe what is being typed", (await p.inputValue('[aria-label="불편한 것"]')) === "현장에서 바쁘다");
+  await p.locator('[aria-label="다음에 할 것"]').pressSequentially("이팀장도 쓰기"); await p.reload({ waitUntil: "load" }); await p.waitForFunction(() => document.documentElement.dataset.ready === "1");
+  ok("report: leaving without tapping out of the box keeps the words", (await p.inputValue('[aria-label="다음에 할 것"]')) === "이팀장도 쓰기" && (await getState(p)).reportNote.bad === "현장에서 바쁘다" && !!(await getState(p)).reportNote.at.next);
   await p.emulateMedia({ media: "print" }); const n = pdfPages(await p.pdf({ preferCSSPageSize: true })); await p.emulateMedia({ media: "screen" });
   ok("report: five weeks fit on one A4 page, limits come before the numbers", n === 1 && t.indexOf("읽을 때 주의할 점") < t.indexOf("1. 얼마나 썼나"), String(n));
   await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/evidence/report");

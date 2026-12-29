@@ -110,6 +110,10 @@ export const STAGE_LABELS: Record<DeliveryStage, string> = {
   PILOT: "PILOT — 실데이터 일부 · 현장 실증",
   PRODUCTION: "PRODUCTION — 실제 업무 사용",
 };
+export const NOTE_KEYS = ["good", "bad", "next"] as const;
+export type NoteKey = (typeof NOTE_KEYS)[number];
+export type ReportNote = Record<NoteKey, string> & { at?: Partial<Record<NoteKey, string>> };
+
 export interface BaselineSnapshot {
   at: string;
   stage: DeliveryStage;
@@ -207,7 +211,8 @@ export interface PersistedState {
   /** 완전히 지운 프로젝트 id — 팀원 파일과 합칠 때 되살아나지 않게 */
   deletedIds: string[];
   /** v28 — PILOT 보고서에 사람이 적는 세 줄 */
-  reportNote: { good: string; bad: string; next: string };
+  /** at: 칸마다 마지막으로 고친 시각 — 다른 일로 저장된 상대 파일이 내가 고친 글을 되돌리지 않게 */
+  reportNote: ReportNote;
 }
 
 export function defaultState(): PersistedState {
@@ -331,6 +336,11 @@ export function normalizeInquiry(x: Obj): Inquiry {
 }
 const logRows = (v: unknown) => rows<{ status: string; at: string; by?: string }>(v, (l) => hasAt(l) && typeof l.status === "string");
 
+function noteOf(n: Record<string, unknown>): ReportNote {
+  const at = isObj(n.at) ? Object.fromEntries(NOTE_KEYS.flatMap((k) => { const v = iso((n.at as Record<string, unknown>)[k]); return v ? [[k, v]] : []; })) : {};
+  return { good: str(n.good, ""), bad: str(n.bad, ""), next: str(n.next, ""), ...(Object.keys(at).length ? { at } : {}) };
+}
+
 /** 저장값·백업·다른 탭의 내용을 현재 형식으로. 객체가 아니면 null */
 export function normalizeState(raw: unknown): PersistedState | null {
   if (!isObj(raw)) return null;
@@ -377,7 +387,7 @@ export function normalizeState(raw: unknown): PersistedState | null {
     lastBackupAt: iso(s.lastBackupAt),
     weeklyReviews: rows<WeeklyReview>(s.weeklyReviews, (x) => hasAt(x) && typeof x.week === "string" && isObj(x.use) && isObj(x.values)).map((r) => ({ ...r, decision: str(r.decision, ""), use: { days: money(r.use.days), handled: money(r.use.handled), rate: typeof r.use.rate === "number" ? r.use.rate : null, notes: money(r.use.notes) } })),
     deletedIds: Array.isArray(s.deletedIds) ? s.deletedIds.filter((k): k is string => typeof k === "string") : [],
-    reportNote: isObj(s.reportNote) ? { good: str(s.reportNote.good, ""), bad: str(s.reportNote.bad, ""), next: str(s.reportNote.next, "") } : d.reportNote,
+    reportNote: isObj(s.reportNote) ? noteOf(s.reportNote) : d.reportNote,
   };
 }
 

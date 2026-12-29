@@ -32,6 +32,8 @@ export interface Client {
   /** 승인까지 간 프로젝트의 견적금액 합(취소·무산된 일은 뺀다) — 대표 화면에서만 쓴다 */
   won: number;
   sent: number;
+  /** 통화 기록을 남길 수 있는(보관하지 않은) 프로젝트 id — 없으면 할 일로 재촉하지 않는다. 전화해도 적을 곳이 없어 내일 또 뜬다 */
+  note: string | null;
   /** 다시 연락할 때가 됐으면 마지막 기록 뒤 며칠째인지 */
   recall: number | null;
 }
@@ -55,6 +57,7 @@ export function buildClients(projects: Project[], archived: Project[], today: st
       lastAt: last ? dayOf(last) : null, lastDone: doneAt ? dayOf(doneAt) : null,
       won: ps.filter((p) => !isLost(p) && STAGES.indexOf(p.stage) >= WON).reduce((n, p) => n + p.budget, 0),
       sent: sorted.filter((p) => lastSent(p)).length,
+      note: sorted.find((p) => live.has(p.id))?.id ?? null,
       // 진행 중인 일이 있으면 이미 연락하고 있다. 끝난 일이 하나는 있어야 '다시'다
       recall: !active.length && doneAt && quiet !== null && quiet >= RECALL_DAYS ? quiet : null,
     };

@@ -3,9 +3,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type PhotoKind, type ProjectPhoto, type Quote } from "./data";
 import {
-  defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, SCHEMA_VERSION,
+  defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, NOTE_KEYS, SCHEMA_VERSION,
   type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
-  type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview,
+  type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview, type NoteKey,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
@@ -99,7 +99,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   /** v21 — 그 주의 점검을 저장(있으면 고쳐 쓴다) */
   saveReview: (r: Omit<WeeklyReview, "at" | "by" | "stage"> & { stage?: DeliveryStage }) => void;
   /** v28 — PILOT 보고서에 적는 세 줄 */
-  setReportNote: (n: PersistedState["reportNote"]) => void;
+  setReportNote: (patch: Partial<Record<NoteKey, string>>) => void;
   setBidStatus: (id: string, status: BidStatus, seedStatus: BidStatus) => void;
   /** 결과 입력. 낙찰이면 파이프라인에 '승인' 단계 프로젝트를 만든다 */
   setBidResult: (id: string, result: BidResult, seed: { status: BidStatus; institution: string; project: string; amount: number; deadline: string }, note?: string) => void;
@@ -619,7 +619,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_weekly_review", { week: r.week });
       },
 
-      setReportNote: (n) => { if (JSON.stringify(n) !== JSON.stringify(now.current.reportNote)) mut(() => ({ reportNote: n })); },
+      setReportNote: (patch) => {
+        const cur = now.current.reportNote, ks = NOTE_KEYS.filter((k) => patch[k] !== undefined && patch[k] !== cur[k]);
+        if (ks.length) mut((x, at) => ({ reportNote: { ...x.reportNote, ...Object.fromEntries(ks.map((k) => [k, patch[k]])), at: { ...x.reportNote.at, ...Object.fromEntries(ks.map((k) => [k, at])) } } }));
+      },
 
       /* ------------------------------ 입찰 ------------------------------ */
       setBidStatus: (id, status, seedStatus) => {

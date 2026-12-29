@@ -3,10 +3,10 @@
    원칙: 개선율을 만들지 않는다. Baseline과 지금을 나란히 놓고, 그 숫자가 몇 건에서 나왔는지와 한계를 함께 적는다.
 --------------------------------------------------------------------------- */
 import type { Activity } from "./activity";
-import type { Project } from "./data";
+import { isVoid, type Project } from "./data";
 import type { BaselineSnapshot, WeeklyReview } from "./state";
 import { addDays, dayOf, daysBetween, mondayOf } from "./date";
-import { firstSentAt } from "./quote";
+import { firstSentAt, sentAt } from "./quote";
 import { activeWeeks, weekStats, type WeekStats } from "./weekly";
 
 export interface ReportWeek { monday: string; stats: WeekStats; rate: number | null; reviewed: boolean }
@@ -32,26 +32,33 @@ export interface PilotReport {
 export function buildReport(input: { projects: Project[]; activity: Activity[]; reviews: WeeklyReview[]; baselines: BaselineSnapshot[]; since: string; today: string; lastBackupAt?: string | null }): PilotReport {
   const { today } = input;
   const since = dayOf(input.since), from = mondayOf(since);
-  const inside = input.activity.filter((a) => { const d = dayOf(a.at); return d >= since && d <= today && a.kind !== "baseline"; });
+  // 날짜가 아니라 시작한 시각부터 센다 — 그날 아침에 시연한 기록이 섞이지 않게 (증빙 화면과 같은 기준)
+  const within = (at: string | undefined): at is string => !!at && at >= input.since && dayOf(at) <= today;
+  // 스팸·중복·잘못 입력은 일이 아니다. 목록에서도, 그 건에서 나온 기록에서도 뺀다 (지금 값 KPI와 같은 기준)
+  const drop = new Set(input.projects.filter(isVoid).map((p) => p.id)), projects = input.projects.filter((p) => !drop.has(p.id));
+  const all = input.activity.filter((a) => !a.projectId || !drop.has(a.projectId));
+  const inside = all.filter((a) => within(a.at) && a.kind !== "baseline");
   const ours = inside.filter((a) => !a.external);
   const weeks: ReportWeek[] = [];
-  for (let m = from; m <= today && weeks.length < 53; m = addDays(m, 7)) {
+  for (let m = from; m <= today && weeks.length < 1000; m = addDays(m, 7)) {
     const r = input.reviews.find((x) => x.week === m);
     weeks.push({ monday: m, stats: weekStats(inside, m), rate: r?.use.rate ?? null, reviewed: !!r });
   }
   const n = (k: Activity["kind"]) => inside.filter((a) => a.kind === k).length;
   const people = new Map<string, number>();
   ours.forEach((a) => { if (a.by) people.set(a.by, (people.get(a.by) ?? 0) + 1); });
-  const leads = input.projects.map((p) => {
+  const leads = projects.map((p) => {
     const a = p.stageLog?.find((l) => l.stage === "문의")?.at, b = firstSentAt(p);
-    return a && b && dayOf(b) >= since && dayOf(b) <= today ? Math.max(0, (Date.parse(b) - Date.parse(a)) / 86400000) : null;
+    // 보낸 날이 이 기간 안이고, 적은 것도 PILOT을 시작한 뒤인 건만
+    return a && b && dayOf(b) >= since && (p.quotes ?? []).some((q) => sentAt(q) === b && within(q.sent!.at)) ? Math.max(0, (Date.parse(b) - Date.parse(a)) / 86400000) : null;
   }).filter((x): x is number => x !== null);
   const rates = weeks.map((w) => w.rate).filter((x): x is number => x !== null);
-  const days = daysBetween(since, today) + 1, active = activeWeeks(input.activity, input.since);
-  const baseline = [...input.baselines].filter((b) => b.stage !== "DEMO").sort((a, b) => (a.at < b.at ? -1 : 1))[0] ?? null;
+  const days = daysBetween(since, today) + 1, active = activeWeeks(inside, input.since);
+  // PILOT을 시작하기 전에 찍은 스냅샷에는 시연 값이 들어 있을 수 있다
+  const baseline = [...input.baselines].filter((b) => b.stage !== "DEMO" && b.at >= input.since).sort((a, b) => (a.at < b.at ? -1 : 1))[0] ?? null;
   const rate = rates.length ? Math.round(rates.reduce((a, b) => a + b, 0) / rates.length) : null;
   const enough = days >= 28 && active >= 4;
-  const live = input.projects.filter((p) => p.stage !== "완료" || (p.stageLog ?? []).some((l) => l.stage === "완료" && dayOf(l.at) >= since));
+  const live = projects.filter((p) => p.stage !== "완료" || (p.stageLog ?? []).some((l) => l.stage === "완료" && within(l.at)));
   const costed = live.filter((p) => p.costs).length;
 
   const cautions: string[] = [];
@@ -69,7 +76,7 @@ export function buildReport(input: { projects: Project[]; activity: Activity[]; 
     people: [...people].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     counts: {
       created: n("create"), done: n("done"), moved: n("stage"), quotes: n("quote"), notes: n("note"), orders: n("order"),
-      photos: input.projects.flatMap((p) => p.photos ?? []).filter((x) => dayOf(x.at) >= since && dayOf(x.at) <= today).length,
+      photos: projects.flatMap((p) => p.photos ?? []).filter((x) => within(x.at)).length,
       handled: weeks.reduce((s, w) => s + w.stats.handled, 0),
     },
     lead: { avg: leads.length ? leads.reduce((a, b) => a + b, 0) / leads.length : null, n: leads.length, min: leads.length ? Math.min(...leads) : null, max: leads.length ? Math.max(...leads) : null },

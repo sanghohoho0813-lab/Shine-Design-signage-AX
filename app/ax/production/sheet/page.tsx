@@ -1,7 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
+import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
@@ -11,6 +10,7 @@ import type { ProductionOrder, Project } from "@/lib/data";
 import { COMPANY } from "@/lib/company";
 import { copyText } from "@/lib/file";
 import { isInHouse, linesFromQuote, orderMessage, orderSheet, orderTitle, type OrderSheet } from "@/lib/order";
+import { useDraft } from "@/lib/useDraft";
 import { track } from "@/lib/events";
 import { toast, toastUndo } from "@/components/Toast";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -36,35 +36,16 @@ function Route() {
 
 function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Project }) {
   const { updateOrder, setOrderState, undoRecord, orderStates } = useApp();
-  const [f, setF] = useState({ detail: o.detail ?? "", place: o.place ?? "", memo: o.memo ?? "" });
+  const { f, edit, flush, pending } = useDraft({ detail: o.detail ?? "", place: o.place ?? "", memo: o.memo ?? "" }, (patch) => updateOrder(o.id, patch));
   const [cost, setCost] = useState(!isInHouse(o.partner));
   const live: ProductionOrder = { ...o, ...f };
   const s = orderSheet(live, p, cost);
   const quote = linesFromQuote(p);
   const demo = !o.custom;
 
-  /* 자동 저장 — 견적서와 같은 방식 */
-  const dirty = useRef<Partial<typeof f>>({}), save = useRef(updateOrder);
-  save.current = updateOrder;
-  const [pending, setPending] = useState(false);
-  // 바꾼 칸만 저장한다 — 다른 탭에서 적은 칸을 옛 값으로 덮지 않게
-  const flush = () => { const patch = dirty.current; if (!Object.keys(patch).length) return; dirty.current = {}; setPending(false); save.current(o.id, patch); };
-  const fl = useRef(flush); fl.current = flush;
-  const edit = (patch: Partial<typeof f>) => { dirty.current = { ...dirty.current, ...patch }; setPending(true); setF((x) => ({ ...x, ...patch })); };
-  useEffect(() => { if (!pending) return; const t = setTimeout(() => fl.current(), 500); return () => clearTimeout(t); }, [f, pending]);
-  useEffect(() => {
-    const now = () => flushSync(() => fl.current());
-    const hidden = () => { if (document.visibilityState === "hidden") now(); };
-    window.addEventListener("pagehide", now); document.addEventListener("visibilitychange", hidden);
-    return () => { window.removeEventListener("pagehide", now); document.removeEventListener("visibilitychange", hidden); fl.current(); };
-  }, []);
-
-  // 다른 탭이 바꾼 칸은 따라간다. 내가 지금 고치는 칸은 그대로
-  useEffect(() => { setF((x) => ({ detail: o.detail ?? "", place: o.place ?? "", memo: o.memo ?? "", ...Object.fromEntries(Object.keys(dirty.current).map((k) => [k, x[k as keyof typeof x]])) })); }, [o.detail, o.place, o.memo]);
-
   const print = () => {
     if (/KAKAOTALK/i.test(navigator.userAgent)) { toast("카카오톡 안에서는 인쇄가 열리지 않습니다 — 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요", "info"); return; }
-    fl.current();
+    flush();
     const old = document.title;
     document.title = `${s.title}_${o.partner}_${o.item}`.replace(/[\\/:*?"<>|]/g, " ").slice(0, 120);
     const back = () => { document.title = old; window.removeEventListener("afterprint", back); };

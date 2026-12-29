@@ -710,7 +710,9 @@ a {
 .paper-memo { margin-top: 0.5em; white-space: pre-wrap; }
 .paper-none { margin-top: 0.5em; color: #5d6573; }
 
-/* PILOT 보고서 (v28) */
+/* PILOT 보고서 (v28) — 한 장에 들어가야 돌려 읽는다. 견적서보다 글자를 조금 줄이고 줄 사이를 좁힌다 */
+.paper-report { line-height: 1.42; }
+@media print { .paper-report.paper { font-size: 8.7pt; } }
 .paper-report .paper-title { margin-bottom: 0.5em; font-size: 1.9em; letter-spacing: 0.12em; text-indent: 0.12em; }
 .paper-note { margin-top: 0.8em; border: 1px solid #c4c8d0; background: #fafafa; padding: 0.6em 0.9em; break-inside: avoid; }
 .paper-meta { text-align: center; color: #5d6573; }
@@ -722,7 +724,7 @@ a {
 .paper-grid .stat span { display: block; color: #5d6573; font-size: 0.9em; }
 .paper-grid .stat b { font-size: 1.2em; }
 .paper-report .paper-items { margin-top: 0.5em; }
-.paper-report .paper-items td, .paper-report .paper-items th { padding: 0.28em 0.5em; }
+.paper-report .paper-items td, .paper-report .paper-items th { padding: 0.22em 0.5em; }
 .paper-caution { margin-top: 0.4em; padding-left: 1.4em; list-style: disc; color: #3c424d; font-size: 0.95em; }
 
 /* 사진대지 (v24) — 쪽마다 머리글이 되풀이되고, 컷 수에 따라 사진 높이만 달라진다. 인쇄에서만 보인다 */

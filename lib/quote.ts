@@ -184,7 +184,11 @@ const nameKey = (s: string) => s.toLowerCase().replace(/[\s·\-_/(),.]/g, "");
 /** 품목 이름 → 가장 최근에 쓴 단가들(최대 3건, 규격이 다르면 따로). 보낸 견적만 — 쓰다 만 값은 회사 단가가 아니다 */
 export function priceBook(projects: Project[]): Map<string, PriceHit[]> {
   const m = new Map<string, PriceHit[]>();
-  const sent = projects.flatMap((p) => (p.quotes ?? []).filter((q) => q.sent).map((q) => ({ p, q }))).sort((a, b) => (a.p.id === b.p.id ? bySent(a.q, b.q) : a.q.sent!.on !== b.q.sent!.on ? (a.q.sent!.on < b.q.sent!.on ? 1 : -1) : a.q.sent!.at < b.q.sent!.at ? 1 : -1)); // 차수는 같은 프로젝트 안에서만 뜻이 있다
+  // 차수는 같은 프로젝트 안에서만, 날짜는 프로젝트끼리만 견준다. 두 규칙이 어긋나지 않게 새 차수의 시각을 옛 차수보다 앞서지 않도록 맞춘 뒤 한 값으로 줄 세운다
+  const sent = projects.flatMap((p) => {
+    let top = "";
+    return (p.quotes ?? []).filter((q) => q.sent).sort(bySent).reverse().map((q) => { const k = `${q.sent!.on}|${q.sent!.at}`; top = k > top ? k : top; return { p, q, k: top }; }).reverse();
+  }).sort((a, b) => (a.k < b.k ? 1 : a.k > b.k ? -1 : 0));
   for (const { p, q } of sent)
     for (const l of q.lines) {
       if (!l.name.trim() || l.price <= 0) continue;

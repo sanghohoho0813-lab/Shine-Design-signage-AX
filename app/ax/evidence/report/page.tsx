@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { useActivity, useKpiNow, todayIso } from "@/lib/hooks";
@@ -8,6 +8,7 @@ import { COMPANY } from "@/lib/company";
 import { MONEY_KPIS } from "@/lib/kpi";
 import { dayOf, shortDate } from "@/lib/date";
 import { buildReport, type PilotReport } from "@/lib/report";
+import { useDraft } from "@/lib/useDraft";
 import { track } from "@/lib/events";
 import { toast } from "@/components/Toast";
 import { PageHeader } from "@/components/ax/PageHeader";
@@ -28,18 +29,16 @@ export default function PilotReportPage() {
   const activity = useActivity();
   const now = useKpiNow();
   const today = todayIso();
-  const [f, setF] = useState(reportNote);
-  useEffect(() => setF(reportNote), [reportNote]);
+  const { f, edit, flush, pending } = useDraft({ good: reportNote.good, bad: reportNote.bad, next: reportNote.next }, setReportNote);
   const r = useMemo(() => (pilotStartedAt ? buildReport({ projects: [...projects, ...archivedProjects], activity, reviews: weeklyReviews, baselines, since: pilotStartedAt, today }) : null), [projects, archivedProjects, activity, weeklyReviews, baselines, pilotStartedAt, today]);
   if (!hydrated) return <AxSkeleton variant="cards" />;
   if (!r || dataMode !== "real")
     return <div className="p-4 sm:p-6"><EmptyState icon="📈" testId="report-none" title="아직 PILOT을 시작하지 않았습니다" desc="보고서는 PILOT을 시작한 뒤의 실제 기록만 셉니다. 시연 값으로는 만들지 않습니다." actions={[{ label: "PILOT 시작하기", href: "/ax/settings#pilot", primary: true }]} /></div>;
 
   const kpis = MONEY_KPIS.filter((k) => role !== "staff" || k.id !== "margin-miss");
-  const save = () => setReportNote(f);
   const print = () => {
     if (/KAKAOTALK/i.test(navigator.userAgent)) { toast("카카오톡 안에서는 인쇄가 열리지 않습니다 — 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요", "info"); return; }
-    save();
+    flush();
     const old = document.title; document.title = `PILOT보고서_샤인디자인_${today}`;
     const back = () => { document.title = old; window.removeEventListener("afterprint", back); };
     window.addEventListener("afterprint", back);
@@ -56,10 +55,10 @@ export default function PilotReportPage() {
         </PageHeader>
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <section className="space-y-3 rounded-2xl border border-line bg-surface p-4 shadow-sm" aria-labelledby="rp-note">
-            <h3 id="rp-note" className="font-bold text-ink">사람이 적을 것 <span className="text-xs font-normal text-muted">— 숫자가 말하지 못하는 것 세 줄</span></h3>
+            <h3 id="rp-note" className="font-bold text-ink">사람이 적을 것 <span className="text-xs font-normal text-muted">— 숫자가 말하지 못하는 것 세 줄 · <span role="status">{pending ? "저장 중…" : "자동 저장"}</span></span></h3>
             {FIELDS.map(([k, label, ph]) => (
               <label key={k} className="block text-xs font-semibold text-ink-2">{label}
-                <textarea value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} onBlur={save} rows={2} maxLength={400} className="input mt-1 font-normal" aria-label={label} placeholder={ph} />
+                <textarea value={f[k]} onChange={(e) => edit({ [k]: e.target.value })} onBlur={flush} rows={2} maxLength={400} className="input mt-1 font-normal" aria-label={label} placeholder={ph} />
               </label>
             ))}
             <div className="rounded-xl bg-canvas p-3.5" data-testid="cautions">
@@ -78,8 +77,8 @@ export default function PilotReportPage() {
 function Paper({ r, kpis, now, note, stage, today }: { r: PilotReport; kpis: typeof MONEY_KPIS; now: Record<string, string>; note: { good: string; bad: string; next: string }; stage: string; today: string }) {
   const c = r.counts;
   const done: [string, string][] = [["새 프로젝트", `${c.created}건`], ["단계 이동", `${c.moved}회`], ["완료", `${c.done}건`], ["보낸 견적서", `${c.quotes}건`], ["남긴 기록", `${c.notes}건`], ["올린 사진", `${c.photos}장`], ["발주 처리", `${c.orders}회`], ["처리한 할 일", `${c.handled}건`]];
-  // 표가 한 장을 넘지 않게 최근 12주만
-  const weeks = r.weeks.slice(-12);
+  // 한 장을 넘지 않게 최근 8주만
+  const weeks = r.weeks.slice(-8);
   return (
     <div className="paper paper-report" data-testid="report-paper">
       <p className="paper-title">PILOT 결과 보고서</p>
@@ -105,7 +104,7 @@ function Paper({ r, kpis, now, note, stage, today }: { r: PilotReport; kpis: typ
         <tbody>{kpis.map((k) => <tr key={k.id}><td>{k.name}</td><td className="c">{r.baseline?.values[k.id] ?? "기록 없음"}</td><td className="c"><b>{now[k.id] ?? "—"}</b></td></tr>)}</tbody></table>
       <p className="paper-vat">두 값을 나란히 놓았을 뿐 개선율을 계산하지 않았습니다.</p>
 
-      <p className="paper-h">4. 주마다</p>
+      <p className="paper-h">4. 주마다{r.weeks.length > weeks.length ? ` (전체 ${r.weeks.length}주 중 최근 ${weeks.length}주)` : ""}</p>
       <table className="paper-items"><thead><tr><th>주</th><th>쓴 날</th><th>단계 이동</th><th>견적서</th><th>기록</th><th>할 일</th><th>점검</th></tr></thead>
         <tbody>{weeks.map((w) => <tr key={w.monday}><td className="c">{shortDate(w.monday)}</td><td className="c">{w.stats.days}일</td><td className="c">{w.stats.moved}</td><td className="c">{w.stats.quotes}</td><td className="c">{w.stats.notes}</td><td className="c">{w.stats.handled}{w.rate !== null ? ` (${w.rate}%)` : ""}</td><td className="c">{w.reviewed ? "함" : "—"}</td></tr>)}</tbody></table>
 
