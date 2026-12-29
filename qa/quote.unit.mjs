@@ -51,6 +51,8 @@ const book = L.priceBook([
   P("a", { client: "가기관", quotes: [Q("1", { sent: sent("2026-08-01"), lines: [line("유도 사인", 1, 100000, { spec: "아크릴 5T" }), line("설치비", 1, 700000, { unit: "식" })] })] }),
   P("b", { client: "나기관", quotes: [Q("2", { sent: sent("2026-09-01"), lines: [line("유도사인", 1, 120000, { spec: "아크릴5T" }), line("유도사인", 1, 150000, { spec: "갈바" })] }), Q("3", { lines: [line("유도사인", 1, 999999)] })] }),
 ]);
+const sameDay = L.priceBook([P("a", { quotes: [Q("1", { rev: 3, sent: { on: T, at: iso(T, "09:00:00"), how: "x" }, lines: [line("유도사인", 1, 100000)] })] }), P("b", { quotes: [Q("2", { sent: { on: T, at: iso(T, "17:00:00"), how: "x" }, lines: [line("유도사인", 1, 130000)] })] })]);
+ok("price book: same day in two projects — the later one wins, whatever its round number", L.pricesFor(sameDay, "유도사인")[0].price === 130000);
 const hits = L.pricesFor(book, "유도  사인");
 ok("price book: newest price per spec, spacing ignored, drafts not counted", hits.length === 2 && hits[0].price === 120000 && hits[0].client === "나기관" && hits.some((h) => h.spec === "갈바") && !hits.some((h) => h.price === 999999));
 ok("price book: unknown or empty name → nothing", L.pricesFor(book, "없는것").length === 0 && L.pricesFor(book, " ").length === 0);
@@ -113,8 +115,10 @@ const O = (x = {}) => ({ id: "mc-abcx7k2", projectId: "p", item: "채널간판 1
 ok("order: outside partner gets a 발주서, our own factory a 제작 지시서", L.orderTitle(O()) === "발주서" && L.orderTitle(O({ partner: "화성 공장 (조립 라인)" })) === "제작 지시서" && L.orderTitle(O({ partner: "자체 제작" })) === "제작 지시서");
 ok("order no: from the date and the order's own id", L.orderNo(O()) === "PO-260915-X7K2" && L.orderNo(O({ orderDate: "-" })) === "PO-000000-X7K2");
 const withQuote = P("p", { quotes: [Q("a", { lines: [line("종합안내사인", 3, 4120000, { spec: "갈바 1200×2100", unit: "개소" }), line("설치비", 1, 6500000), line("디자인·시안비", 1, 500000)] })] });
-const got = L.linesFromQuote(withQuote);
-ok("order: quote lines come over without a price, and without what we do ourselves", got === "종합안내사인 · 갈바 1200×2100 · 3개소", got);
+const gotQ = L.linesFromQuote(withQuote), got = gotQ.text;
+ok("order: quote lines come over without a price, and without what we do ourselves", got === "종합안내사인 · 갈바 1200×2100 · 3개소" && gotQ.skipped.join() === "설치비,디자인·시안비", got);
+ok("order: products whose names merely contain 시안·디자인·설치 are kept", ["전시안내사인", "임시안내판", "도시안내사인", "디자인 벤치", "설치미술 안내판", "시안내 표지"].every((n) => !L.isService(n)) && ["설치비", "현장 설치비", "디자인·시안비", "디자인비", "시안 제작비", "운반비", "기존 사인 철거비", "현장 실측비"].every((n) => L.isService(n)));
+ok("order: the quote that was sent is used, not a later unfinished draft", (() => { const r = L.linesFromQuote({ quotes: [Q("a", { lines: [line("사인", 5, 1)], sent: sent(T) }), Q("b", { rev: 2, lines: [line("사인", 20, 1)] })] }); return r.text === "사인 · 5EA" && r.rev === 1 && !r.draft && L.linesFromQuote({ quotes: [Q("b", { rev: 2 })] }).draft && L.linesFromQuote({}) === null; })());
 const sh = L.orderSheet(O({ detail: got + "\n\n 색상 7540C ", place: "현장 직납" }), withQuote, false), txt = L.orderMessage(sh, O({ memo: "샘플 먼저" }), { name: "㈜샤인디자인", tel: "02-1" });
 ok("order message: same facts as the paper; no cost when switched off, never the customer's price", sh.detail.length === 2 && txt.includes("현장: 하남도서관 층별 안내사인") && txt.includes("납품 장소: 현장 직납") && txt.includes("- 색상 7540C") && txt.includes("샘플 먼저") && !/6,200,000|4,120,000|제작비/.test(txt));
 ok("order message: cost shown when asked, marked as VAT separate", L.orderMessage(L.orderSheet(O(), withQuote, true), O(), { name: "a", tel: "1" }).includes("제작비: 6,200,000원 (부가세 별도)"));

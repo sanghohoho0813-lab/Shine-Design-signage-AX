@@ -710,6 +710,21 @@ a {
 .paper-memo { margin-top: 0.5em; white-space: pre-wrap; }
 .paper-none { margin-top: 0.5em; color: #5d6573; }
 
+/* PILOT 보고서 (v28) */
+.paper-report .paper-title { margin-bottom: 0.5em; font-size: 1.9em; letter-spacing: 0.12em; text-indent: 0.12em; }
+.paper-note { margin-top: 0.8em; border: 1px solid #c4c8d0; background: #fafafa; padding: 0.6em 0.9em; break-inside: avoid; }
+.paper-meta { text-align: center; color: #5d6573; }
+.paper-report .paper-h { margin-top: 0.85em; break-after: avoid; }
+.paper-report .paper-lead { margin-top: 0.4em; }
+.paper-report .paper-terms > div { padding: 0.3em 0; }
+.paper-grid { margin-top: 0.5em; table-layout: fixed; }
+.paper-grid .stat { text-align: center; }
+.paper-grid .stat span { display: block; color: #5d6573; font-size: 0.9em; }
+.paper-grid .stat b { font-size: 1.2em; }
+.paper-report .paper-items { margin-top: 0.5em; }
+.paper-report .paper-items td, .paper-report .paper-items th { padding: 0.28em 0.5em; }
+.paper-caution { margin-top: 0.4em; padding-left: 1.4em; list-style: disc; color: #3c424d; font-size: 0.95em; }
+
 /* 사진대지 (v24) — 쪽마다 머리글이 되풀이되고, 컷 수에 따라 사진 높이만 달라진다. 인쇄에서만 보인다 */
 .sheet-photos { padding: 0 0.4mm; font-size: 9.5pt; color: #16181d; background: #fff; break-after: page; }
 .sheet-photos:last-child { break-after: auto; }

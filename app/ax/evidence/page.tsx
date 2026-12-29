@@ -78,6 +78,7 @@ export default function EvidencePage() {
         purpose="완료된 프로젝트의 증빙을 모아 봅니다. 실적 요약은 그대로 인쇄하거나 PDF로 저장해 제출자료로 쓸 수 있습니다."
         stat={`완료 ${completed.length}건`}
       >
+        {dataMode === "real" && pilotStartedAt && <Link href="/ax/evidence/report" className="tap btn btn-ghost btn-sm no-print">📈 PILOT 보고서</Link>}
         <button onClick={() => window.print()} className="tap hover-lift btn btn-primary btn-sm no-print">
           🖨 실적 요약 인쇄 / PDF
         </button>

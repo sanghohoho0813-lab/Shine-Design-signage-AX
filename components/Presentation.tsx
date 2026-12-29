@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 
 /* ---------------------------------------------------------------------------
    시연 모드 (Presentation Mode) — Unified §15 Guided Product Demo
-   실제 Route를 자동 이동하며 제품 전체를 11단계로 설명한다.
+   실제 Route를 자동 이동하며 제품 전체를 13단계로 설명한다.
    루트 레이아웃에 마운트되어 Customer ↔ AX 이동에도 유지된다.
    시작: window.dispatchEvent(new Event("shine-presentation"))
 --------------------------------------------------------------------------- */
@@ -61,10 +61,22 @@ const STEPS: { route: string; tag: string; title: string; body: string }[] = [
     body: "Project Risk · Margin Guard · Bid Readiness · Next Action. 모든 인사이트는 What → Why → Action 구조로 제시됩니다.",
   },
   {
+    route: "/ax/quotes",
+    tag: "AX",
+    title: "견적서가 그날 나갑니다",
+    body: "지난 견적과 단가를 불러와 쓰고 A4로 인쇄합니다. '보냈어요' 한 번이면 단계·금액·소요일이 함께 기록되고, 답이 없으면 할 일로 올라옵니다.",
+  },
+  {
     route: "/ax/production",
     tag: "AX",
     title: "자체 공장 + 파트너 한 화면",
     body: "화성 공장의 자체 라인과 외부 파트너 발주를 납기·검수·설치 연결까지 함께 추적합니다.",
+  },
+  {
+    route: "/ax/clients",
+    tag: "GROWTH",
+    title: "한 번 맡긴 곳이 다시 맡깁니다",
+    body: "발주처별로 지금까지의 일을 모으고, 끝난 뒤 6개월 조용한 곳을 다시 연락할 때로 알려줍니다. 따로 입력할 것은 없습니다.",
   },
   {
     route: "/ax/bids",

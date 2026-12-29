@@ -3,7 +3,7 @@
    고객 견적서의 품목을 가져올 때 단가는 가져오지 않는다 — 고객에게 받는 값이 파트너에게 새면 안 된다.
 --------------------------------------------------------------------------- */
 import type { ProductionOrder, Project } from "./data";
-import { currentQuote, filledLines } from "./quote";
+import { draftOf, filledLines, lastSent } from "./quote";
 
 export const orderHref = (id: string) => `/ax/production/sheet?o=${encodeURIComponent(id)}`;
 /** 우리 공장에 넘기는 일은 '발주'가 아니라 '제작 지시'다 */
@@ -12,11 +12,17 @@ export const orderTitle = (o: Pick<ProductionOrder, "partner">) => (isInHouse(o.
 /** 발주번호 PO-260915-X7K2 — 발주일 + 발주 id 끝 네 자리. 따로 세지 않으니 기기끼리 겹치지 않는다 */
 export const orderNo = (o: Pick<ProductionOrder, "id" | "orderDate">) => `PO-${/^\d{4}-/.test(o.orderDate) ? o.orderDate.slice(2).replace(/-/g, "") : "000000"}-${o.id.replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase()}`;
 
-/** 견적 품목 → 사양 글. 한 줄에 '품목 · 규격 · 수량'. 단가·금액은 절대 넣지 않는다 */
-export function linesFromQuote(p: Pick<Project, "quotes"> | undefined): string {
-  const q = p ? currentQuote(p) : null;
-  if (!q) return "";
-  return filledLines(q).filter((l) => !/설치비|운반비|디자인|시안|실측|철거/.test(l.name)).map((l) => [l.name.trim(), l.spec.trim(), `${l.qty.toLocaleString("ko-KR")}${l.unit}`].filter(Boolean).join(" · ")).join("\n");
+/** 우리가 직접 하는 일(설치비·디자인비 등)인지. 이름 전체를 본다 — '전시안내사인'에도 '시안'이 들어 있다 */
+export const isService = (name: string) => { const n = name.replace(/[\s·/,()]/g, ""); return /(?:설치|시공|운반|운송|배송|실측|철거|출장)(?:비|료|비용)?$/.test(n) || /^(?:디자인|시안|제안|도면)+(?:비|료|비용|제작|작업)*$/.test(n); };
+
+/** 견적 품목 → 사양 글. 한 줄에 '품목 · 규격 · 수량'. 단가·금액은 절대 넣지 않는다.
+    보낸 견적이 있으면 그것을 쓴다 — 쓰다 만 다음 차수의 수량으로 제작이 나가면 안 된다 */
+export function linesFromQuote(p: Pick<Project, "quotes"> | undefined): { text: string; rev: number; draft: boolean; skipped: string[] } | null {
+  const q = p ? lastSent(p) ?? draftOf(p) : null;
+  if (!q) return null;
+  const all = filledLines(q), mine = all.filter((l) => isService(l.name)).map((l) => l.name.trim());
+  const text = all.filter((l) => !isService(l.name)).map((l) => [l.name.trim(), l.spec.trim(), `${l.qty.toLocaleString("ko-KR")}${l.unit}`].filter(Boolean).join(" · ")).join("\n");
+  return text ? { text, rev: q.rev, draft: !q.sent, skipped: mine } : null;
 }
 
 export interface OrderSheet { title: string; no: string; site: string; rows: [string, string][]; detail: string[] }

@@ -124,7 +124,7 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
           다음 할 일: <Link href={next.href} className="tap tap-pad font-semibold text-ink underline-offset-2 hover:underline">{next.label}</Link> <span className="text-xs text-muted">({next.detail})</span>
         </p>
       ) : (
-        <p className="mt-2 text-sm font-semibold text-[var(--ink-evidence)]">PILOT 조건을 모두 채웠습니다. 증빙·리포트에서 Baseline 대비 변화를 확인하세요.</p>
+        <p className="mt-2 text-sm font-semibold text-[var(--ink-evidence)]">PILOT 조건을 모두 채웠습니다. <Link href="/ax/evidence/report" className="tap tap-pad underline underline-offset-2">결과 보고서 만들기 →</Link></p>
       )}
       {open && (
         <ul className="mt-3 divide-y divide-line">

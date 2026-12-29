@@ -158,6 +158,8 @@ export function reviseQuote(q: Quote, p: Project, all: Project[], today: string,
   const now = new Date().toISOString();
   return { ...rest, id, no: nextQuoteNo(all, today, device), rev: Math.max(0, ...(p.quotes ?? []).map((x) => x.rev)) + 1, issued: today, lines: q.lines.map((l) => ({ ...l, id: lid() })), createdAt: now, updatedAt: now, ...(by ? { by } : {}) };
 }
+/** 아무것도 안 적은 줄 — 규격만 적어 둔 줄은 빈 줄이 아니다 */
+export const isBlankLine = (l: QuoteLine) => !l.name.trim() && !l.spec.trim() && !l.price;
 /** 빈 줄은 문서에 싣지 않는다 */
 export const filledLines = (q: Pick<Quote, "lines">) => q.lines.filter((l) => l.name.trim() || l.price > 0);
 
@@ -182,7 +184,7 @@ const nameKey = (s: string) => s.toLowerCase().replace(/[\s·\-_/(),.]/g, "");
 /** 품목 이름 → 가장 최근에 쓴 단가들(최대 3건, 규격이 다르면 따로). 보낸 견적만 — 쓰다 만 값은 회사 단가가 아니다 */
 export function priceBook(projects: Project[]): Map<string, PriceHit[]> {
   const m = new Map<string, PriceHit[]>();
-  const sent = projects.flatMap((p) => (p.quotes ?? []).filter((q) => q.sent).map((q) => ({ p, q }))).sort((a, b) => bySent(a.q, b.q));
+  const sent = projects.flatMap((p) => (p.quotes ?? []).filter((q) => q.sent).map((q) => ({ p, q }))).sort((a, b) => (a.p.id === b.p.id ? bySent(a.q, b.q) : a.q.sent!.on !== b.q.sent!.on ? (a.q.sent!.on < b.q.sent!.on ? 1 : -1) : a.q.sent!.at < b.q.sent!.at ? 1 : -1)); // 차수는 같은 프로젝트 안에서만 뜻이 있다
   for (const { p, q } of sent)
     for (const l of q.lines) {
       if (!l.name.trim() || l.price <= 0) continue;

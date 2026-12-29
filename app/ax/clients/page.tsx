@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { fmtKRWshort } from "@/lib/data";
-import { similarRecords } from "@/lib/bids";
-import { buildClients, months, newProjectHref, type Client } from "@/lib/client";
+import { BUSINESS_RECORDS } from "@/lib/records";
+import { buildClients, isNamed, months, newProjectHref, recordsOf, type Client } from "@/lib/client";
 import { localDate, shortDate } from "@/lib/date";
 import { photoCount } from "@/lib/photo";
 import { matchText } from "@/lib/search";
@@ -34,6 +34,7 @@ export default function ClientsPage() {
   const recall = clients.filter((c) => c.recall !== null).sort((a, b) => b.recall! - a.recall!);
   const found = clients.filter((c) => matchText([c.name, c.contact?.name ?? "", c.contact?.phone ?? "", ...c.projects.map((p) => p.name)].join(" "), q));
   const shown = all || q.trim() ? found : found.slice(0, FOLD);
+  const nameless = projects.filter((p) => !isNamed(p)).length;
   const repeat = clients.filter((c) => c.projects.length > 1).length;
 
   return (
@@ -73,6 +74,7 @@ export default function ClientsPage() {
             {shown.map((c) => <Row key={c.key} c={c} open={open === c.key} onToggle={() => setOpen(open === c.key ? null : c.key)} money={money} />)}
           </ul>
           {found.length === 0 && <p className="rounded-xl bg-canvas p-6 text-center text-sm text-muted">&lsquo;{q}&rsquo;와 맞는 거래처가 없습니다.</p>}
+          {nameless > 0 && !q.trim() && <p className="text-xs text-muted" data-testid="nameless">발주처 이름이 없는 프로젝트 {nameless}건은 묶지 않았습니다. 프로젝트에서 이름을 넣으면 여기에 나타납니다.</p>}
           {!q.trim() && found.length > FOLD && <button type="button" onClick={() => setAll(!all)} className="tap w-full rounded-xl border border-line py-2.5 text-xs font-semibold text-ink-2 hover:bg-soft">{all ? "접기" : `나머지 ${found.length - FOLD}곳 더 보기`}</button>}
         </>
       )}
@@ -89,7 +91,7 @@ function Call({ c }: { c: Client }) {
 
 function Row({ c, open, onToggle, money }: { c: Client; open: boolean; onToggle: () => void; money: boolean }) {
   // 실적 검색은 337건을 훑는다 — 펼친 곳만
-  const rec = useMemo(() => (open ? similarRecords(c.name) : null), [open, c.name]);
+  const rec = useMemo(() => (open ? recordsOf(c.name, BUSINESS_RECORDS) : null), [open, c.name]);
   const photos = c.projects.reduce((n, p) => n + photoCount(p), 0);
   return (
     <li className="overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
@@ -123,10 +125,10 @@ function Row({ c, open, onToggle, money }: { c: Client; open: boolean; onToggle:
               </li>
             ))}
           </ul>
-          {rec && (rec.count > 0 || photos > 0) && (
+          {rec && (rec.length > 0 || photos > 0) && (
             <p className="mt-3 text-xs leading-relaxed text-ink-2" data-testid="client-records">
-              {rec.count > 0 && <>지명원 실적 <b className="tabular-nums text-ink">{rec.count}건</b> <span className="text-muted">(예: {rec.sample[0]})</span></>}
-              {rec.count > 0 && photos > 0 && " · "}{photos > 0 && <>사진 <b className="tabular-nums text-ink">{photos}장</b></>}
+              {rec.length > 0 && <>지명원 실적 <b className="tabular-nums text-ink">{rec.length}건</b> <span className="text-muted">(예: {rec[0]})</span></>}
+              {rec.length > 0 && photos > 0 && " · "}{photos > 0 && <>사진 <b className="tabular-nums text-ink">{photos}장</b></>}
             </p>
           )}
           <Link href={newProjectHref(c)} className="tap btn btn-ghost btn-sm mt-3">＋ 이 거래처로 새 프로젝트</Link>

@@ -151,7 +151,7 @@ export function CommandPalette() {
       id: "act-demo",
       group: "실행",
       title: "시연 모드 시작",
-      sub: "11단계 Guided Product Demo",
+      sub: "13단계 Guided Product Demo",
       keywords: "presentation demo 발표",
       run: () => window.dispatchEvent(new Event("shine-presentation")),
     });

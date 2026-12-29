@@ -38,7 +38,7 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true },
-  /* PWA (v18) — 홈 화면에 추가하면 AX가 독립 창으로 열린다. 오프라인 캐시는 넣지 않았다(정직: 설치만) */
+  /* PWA (v18) — 홈 화면에 추가하면 AX가 독립 창으로 열린다. 오프라인은 lib/offline.ts */
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "샤인 AX", statusBarStyle: "black-translucent" },
   icons: { icon: "/icon.svg", apple: "/icons/apple-touch-icon.png" },

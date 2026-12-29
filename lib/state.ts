@@ -158,8 +158,9 @@ export type DataMode = "demo" | "real";
     v6: actionLog · me · lastBackupAt · deletedIds + Project의 기록·연락처·보관·증빙 필드
     v7: weeklyReviews
     v8: Project.quotes · deletedQuotes
-    v9: Project.photos · deletedPhotos (없으면 기본값) */
-export const SCHEMA_VERSION = 9;
+    v9: Project.photos · deletedPhotos
+    v10: reportNote (없으면 기본값) */
+export const SCHEMA_VERSION = 10;
 
 /* v21 — 주간 점검 한 번. 그 주의 숫자를 함께 고정한다: 지난주의 '지금 상태'는 나중에 다시 계산할 수 없다 */
 export interface WeeklyReview {
@@ -205,6 +206,8 @@ export interface PersistedState {
   weeklyReviews: WeeklyReview[];
   /** 완전히 지운 프로젝트 id — 팀원 파일과 합칠 때 되살아나지 않게 */
   deletedIds: string[];
+  /** v28 — PILOT 보고서에 사람이 적는 세 줄 */
+  reportNote: { good: string; bad: string; next: string };
 }
 
 export function defaultState(): PersistedState {
@@ -234,6 +237,7 @@ export function defaultState(): PersistedState {
     lastBackupAt: null,
     weeklyReviews: [],
     deletedIds: [],
+    reportNote: { good: "", bad: "", next: "" },
   };
 }
 
@@ -373,6 +377,7 @@ export function normalizeState(raw: unknown): PersistedState | null {
     lastBackupAt: iso(s.lastBackupAt),
     weeklyReviews: rows<WeeklyReview>(s.weeklyReviews, (x) => hasAt(x) && typeof x.week === "string" && isObj(x.use) && isObj(x.values)).map((r) => ({ ...r, decision: str(r.decision, ""), use: { days: money(r.use.days), handled: money(r.use.handled), rate: typeof r.use.rate === "number" ? r.use.rate : null, notes: money(r.use.notes) } })),
     deletedIds: Array.isArray(s.deletedIds) ? s.deletedIds.filter((k): k is string => typeof k === "string") : [],
+    reportNote: isObj(s.reportNote) ? { good: str(s.reportNote.good, ""), bad: str(s.reportNote.bad, ""), next: str(s.reportNote.next, "") } : d.reportNote,
   };
 }
 

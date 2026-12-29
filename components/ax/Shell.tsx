@@ -14,6 +14,7 @@ import { useBids, useInquiries, useOrders } from "@/lib/hooks";
 import { openProject } from "@/lib/todo";
 import { SaveGuard } from "./SaveGuard";
 import { sweepPhotos } from "@/lib/photoStore";
+import { canOffline, isInstalled, prepareOffline, shouldPrepare, useOnline } from "@/lib/offline";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -21,7 +22,7 @@ import { PageTransition } from "../PageTransition";
 function NavList({ onNavigate, onFuture }: { onNavigate?: () => void; onFuture: (m: FutureMenu) => void }) {
   const here = menuOf(usePathname())?.href;
   const { role } = useApp();
-  /* 향후 확장은 기본으로 접어 둔다 — 실제 모듈 9개가 스크롤 밖으로 밀리지 않게 */
+  /* 향후 확장은 기본으로 접어 둔다 — 실제 메뉴가 스크롤 밖으로 밀리지 않게 */
   const [openFuture, setOpenFuture] = useState(false);
   const nextCount = AX_FUTURE.filter((m) => m.tier === "NEXT").length;
 
@@ -164,6 +165,14 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [hydrated, loadBroken, isEmbedded]);
 
+  /* 신호가 없는 현장에서도 열리게 — 실데이터로 쓰거나 설치한 기기에서만, 화면이 다 뜬 뒤에 조용히 (v27) */
+  const online = useOnline();
+  useEffect(() => {
+    if (!hydrated || isEmbedded || !canOffline() || !(dataMode === "real" || isInstalled()) || !shouldPrepare()) return;
+    const t = setTimeout(() => void prepareOffline(), 6000);
+    return () => clearTimeout(t);
+  }, [hydrated, isEmbedded, dataMode]);
+
   /* 상단바 실제 높이를 CSS 변수로 — 하위의 sticky 요소가 가려지지 않게 */
   useEffect(() => {
     const el = topbarRef.current;
@@ -297,6 +306,9 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {hydrated && !online && (
+          <p role="status" className="no-print border-b border-line bg-soft px-4 py-2 text-center text-xs font-semibold text-ink-2" data-testid="offline-bar">신호가 없습니다 · 적은 내용은 이 기기에 그대로 저장됩니다</p>
+        )}
         <SaveGuard />
         <main className="flex-1 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] lg:pb-8">
           <PageTransition>{children}</PageTransition>

@@ -2,14 +2,32 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "@/components/Toast";
+import { fmtTime } from "@/lib/store";
+import { canOffline, prepareOffline, readOffline } from "@/lib/offline";
 
 /* ---------------------------------------------------------------------------
    앱으로 설치 (v18) — 현장에서 폰 홈 화면에 올려 바로 여는 안내.
    Chrome/Edge는 beforeinstallprompt를 잡아 버튼 하나로, iOS Safari는 공유 메뉴 안내.
-   이미 설치된 창(standalone)에서는 상태만 보여준다. 오프라인 캐시는 없다 — 그렇게 말하지 않는다.
+   이미 설치된 창(standalone)에서는 상태만 보여준다. v27부터 신호 없이도 열린다(lib/offline.ts).
 --------------------------------------------------------------------------- */
 
 type BIP = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+
+/** 신호 없이도 열리는지 (v27) */
+function OfflineRow() {
+  const [s, setS] = useState<{ ok: boolean; ready: string | null }>({ ok: false, ready: null });
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { const f = () => setS({ ok: canOffline(), ready: readOffline().ready }); f(); window.addEventListener("shine-offline", f); return () => window.removeEventListener("shine-offline", f); }, []);
+  return (
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3" data-testid="offline-row">
+      <p className="min-w-0 flex-1 basis-48 text-xs text-ink-2">
+        <b className="text-ink">신호 없이 열기</b> · {!s.ok ? "이 브라우저에서는 쓸 수 없습니다." : s.ready ? `준비됨 (${fmtTime(s.ready)})` : "아직 준비 전"}
+        <span className="mt-0.5 block text-[0.6875rem] text-muted">AX 화면을 기기에 담아 둡니다. 지하나 외딴 현장에서도 열리고, 적은 내용과 사진은 원래 이 기기에 저장됩니다. 새 버전 받기와 고객 사이트는 신호가 있어야 합니다.</span>
+      </p>
+      {s.ok && <button type="button" disabled={busy} onClick={async () => { setBusy(true); const ok = await prepareOffline(); setBusy(false); toast(ok ? "준비했습니다 — 신호가 없어도 열립니다" : "담지 못했습니다 — 신호가 좋은 곳에서 다시 눌러 주세요", ok ? "ok" : "info"); }} className="tap btn btn-ghost btn-sm disabled:opacity-60">{busy ? "담는 중…" : s.ready ? "다시 담기" : "지금 준비"}</button>}
+    </div>
+  );
+}
 
 export function InstallCard() {
   const [standalone, setStandalone] = useState(false);
@@ -63,7 +81,7 @@ export function InstallCard() {
           )}
         </ol>
       )}
-      <p className="mt-2 text-[0.6875rem] text-muted">오프라인 저장(캐시)은 넣지 않았습니다 — 네트워크가 끊기면 새 화면은 열리지 않습니다.</p>
+      <OfflineRow />
     </div>
   );
 }

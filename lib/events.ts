@@ -39,6 +39,7 @@ export type EventName =
   | "ax_photo_add"
   | "ax_photo_print"
   | "ax_order_print"
+  | "ax_report_print"
   | "export_evidence"
   | "theme_change"
   | "demo_reset";
@@ -117,6 +118,7 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_photo_add: "AX · 현장 사진 올리기",
   ax_photo_print: "AX · 사진대지 인쇄",
   ax_order_print: "AX · 발주서 인쇄",
+  ax_report_print: "AX · PILOT 보고서 인쇄",
   export_evidence: "AX · Evidence Log 내보내기",
   theme_change: "테마 변경",
   demo_reset: "Demo Reset",

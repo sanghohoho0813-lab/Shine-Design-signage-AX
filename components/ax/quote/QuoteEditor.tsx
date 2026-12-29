@@ -5,7 +5,7 @@ import type { Project, Quote, QuoteLine } from "@/lib/data";
 import { costTotal } from "@/lib/data";
 import { parseAmount } from "@/lib/amount";
 import { localDate } from "@/lib/date";
-import { LINE_NAMES, UNITS, emptyLine, filledLines, lineAmount, parseQuoteRows, priceAs, priceBook, pricesFor, quoteTotals, roundDownDiscount, supplyForMargin, validUntil, type PriceHit } from "@/lib/quote";
+import { LINE_NAMES, UNITS, emptyLine, filledLines, isBlankLine, lineAmount, parseQuoteRows, priceAs, priceBook, pricesFor, quoteTotals, roundDownDiscount, supplyForMargin, validUntil, type PriceHit } from "@/lib/quote";
 import { useSession } from "@/lib/hooks";
 import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
@@ -38,7 +38,7 @@ export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Proje
   const take = (ids: string[]) => (x: Quote) => { const left = x.lines.filter((l) => !ids.includes(l.id)); return { lines: left.length ? left : [emptyLine()] }; };
   /** 빈 줄만 있으면 바꿔 넣고, 쓰던 줄이 있으면 그 뒤에 붙인다. at이 있으면 그 자리에 */
   const insert = (lines: QuoteLine[], vat: Quote["vat"] = q.vat, at?: number) => {
-    const mine = filledLines(q);
+    const mine = q.lines.filter((l) => !isBlankLine(l));
     const fresh = !mine.length;
     // 부가세 기준이 다른 견적의 단가를 그대로 섞으면 금액이 10% 틀어진다. 첫 줄이면 기준을 따라가고, 아니면 단가를 바꾼다
     const add = fresh || vat === q.vat ? lines : lines.map((l) => ({ ...l, price: priceAs({ price: l.price, vat }, q.vat) }));
@@ -46,12 +46,12 @@ export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Proje
     onEdit({ ...(fresh ? { vat } : {}), lines: [...mine.slice(0, i), ...add, ...mine.slice(i)] });
     setSheet(null);
     const was = q.vat;
-    toastUndo(`품목 ${lines.length}줄을 넣었습니다${add !== lines ? " — 부가세 기준에 맞춰 단가를 바꿨습니다" : ""}`, () => onEdit((x) => { const r = take(add.map((l) => l.id))(x); return fresh && !filledLines(r).length ? { ...r, vat: was } : r; }));
+    toastUndo(`품목 ${lines.length}줄을 넣었습니다${add !== lines ? " — 부가세 기준에 맞춰 단가를 바꿨습니다" : ""}`, () => onEdit((x) => { const r = take(add.map((l) => l.id))(x); return fresh && r.lines.every(isBlankLine) ? { ...r, vat: was } : r; }));
   };
   const drop = (l: QuoteLine) => {
     const i = q.lines.findIndex((x) => x.id === l.id);
     onEdit(take([l.id]));
-    if (l.name.trim() || l.price) toastUndo(`'${l.name || "품목"}' 줄을 지웠습니다`, () => onEdit((x) => { if (x.lines.some((y) => y.id === l.id)) return {}; const xs = x.lines.filter((y) => y.name.trim() || y.spec.trim() || y.price); xs.splice(Math.min(i, xs.length), 0, l); return { lines: xs }; }));
+    if (l.name.trim() || l.price) toastUndo(`'${l.name || "품목"}' 줄을 지웠습니다`, () => onEdit((x) => { if (x.lines.some((y) => y.id === l.id)) return {}; const xs = x.lines.filter((y) => !isBlankLine(y)); xs.splice(Math.min(i, xs.length), 0, l); return { lines: xs }; }));
   };
   /** 품목 칸에 엑셀 표를 바로 붙여넣었을 때 */
   const pasteAt = (text: string, i: number) => {

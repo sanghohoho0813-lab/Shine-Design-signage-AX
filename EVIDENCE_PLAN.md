@@ -31,6 +31,8 @@ Before / Baseline (4주 측정값)
 → Screenshot / Report (증빙·리포트 인쇄)
 ```
 
+PILOT 4주 뒤의 중간 결과는 `/ax/evidence/report`(v28)가 위 항목 중 Baseline · Action · Result · KPI · 사용 기록을 한 장으로 묶는다.
+
 ## Adoption KPI
 - Weekly Active User (AX Owner 포함 3인 기준)
 - 오늘 할 일 Action 확인률 / 완료률

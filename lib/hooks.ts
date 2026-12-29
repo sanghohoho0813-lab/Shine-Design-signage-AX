@@ -6,7 +6,7 @@
 --------------------------------------------------------------------------- */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./store";
-import { ARCHIVE_VOID, marginOf } from "./data";
+import { isLost, isVoid, marginOf } from "./data";
 import { kpiNow } from "./kpi";
 import { resolveBids } from "./bids";
 import { resolveOrders } from "./production";
@@ -51,8 +51,8 @@ export function useKpiNow(): Record<string, string> {
   const { projects, archivedProjects, inquiries, team } = useApp();
   const bidStates = useVisibleBidStates();
   return useMemo(() => {
-    const drop = new Set(archivedProjects.filter((p) => (ARCHIVE_VOID as readonly string[]).includes(p.archived?.reason ?? "")).map((p) => p.id));
-    return kpiNow(projects, inquiries.filter((q) => !drop.has("pi-" + q.id)), marginOf as never, bidStates, team.length, archivedProjects.filter((p) => p.fromInquiry && !drop.has(p.id)));
+    const drop = new Set(archivedProjects.filter(isVoid).map((p) => p.id));
+    return kpiNow(projects, inquiries.filter((q) => !drop.has("pi-" + q.id)), marginOf as never, bidStates, team.length, archivedProjects.filter((p) => p.fromInquiry && !isVoid(p) && !isLost(p)));
   }, [projects, archivedProjects, inquiries, bidStates, team]);
 }
 
@@ -87,13 +87,13 @@ export function useActivity() {
 /** 오늘 할 일 — 대시보드와 주간 점검이 같은 목록을 본다 (v20) */
 export function useTodo() {
   const inquiries = useInquiries();
-  const { projects, team, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews } = useApp();
+  const { projects, archivedProjects, team, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews } = useApp();
   const bids = useBids();
   const orders = useOrders();
   const today = localDate();
   return useMemo(
-    () => buildTodo({ projects, inquiries, bids, orders, team, today, staff: role === "staff", review: dataMode === "real" ? dueReview(weeklyReviews, pilotStartedAt, today) : null, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } }),
-    [projects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews],
+    () => buildTodo({ projects, archived: archivedProjects, inquiries, bids, orders, team, today, staff: role === "staff", review: dataMode === "real" ? dueReview(weeklyReviews, pilotStartedAt, today) : null, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } }),
+    [projects, archivedProjects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews],
   );
 }
 

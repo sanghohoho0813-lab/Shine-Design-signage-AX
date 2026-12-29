@@ -98,6 +98,8 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   captureBaseline: (values: Record<string, string>, note?: string) => void;
   /** v21 — 그 주의 점검을 저장(있으면 고쳐 쓴다) */
   saveReview: (r: Omit<WeeklyReview, "at" | "by" | "stage"> & { stage?: DeliveryStage }) => void;
+  /** v28 — PILOT 보고서에 적는 세 줄 */
+  setReportNote: (n: PersistedState["reportNote"]) => void;
   setBidStatus: (id: string, status: BidStatus, seedStatus: BidStatus) => void;
   /** 결과 입력. 낙찰이면 파이프라인에 '승인' 단계 프로젝트를 만든다 */
   setBidResult: (id: string, result: BidResult, seed: { status: BidStatus; institution: string; project: string; amount: number; deadline: string }, note?: string) => void;
@@ -516,7 +518,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsendQuote: (id, quoteId) => {
         const prev = find(id);
         if (!prev) return null;
-        mutProject(id, (p, at) => ({ ...p, quotes: p.quotes?.map((x) => { if (x.id !== quoteId || !x.sent) return x; const { sent: _s, ...rest } = x; void _s; return { ...rest, unsentAt: at, updatedAt: at }; }) }));
+        mutProject(id, (p, at) => ({ ...revive(p, quoteId), quotes: p.quotes?.map((x) => { if (x.id !== quoteId || !x.sent) return x; const { sent: _s, ...rest } = x; void _s; return { ...rest, unsentAt: at, updatedAt: at }; }) }));
         track("ax_undo", { id, kind: "quote" });
         return prev;
       },
@@ -547,7 +549,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? {
                 // 시드는 원본 배열에 남긴다(시연 모드로 돌아가면 다시 보인다). 사람이 넣은 시연 기록만 지운다
                 projects: x.projects.filter((p) => isSeedProjectId(p.id) && !p.id.startsWith("pb-")),
-                inquiries: [], actionStates: {}, actionLog: [], weeklyReviews: [], baselines: [], bidStates: {}, readAlerts: [],
+                reportNote: { good: "", bad: "", next: "" }, inquiries: [], actionStates: {}, actionLog: [], weeklyReviews: [], baselines: [], bidStates: {}, readAlerts: [],
                 customBids: [], bidChecks: {}, customOrders: [], orderStates: {},
               }
             : {}),
@@ -616,6 +618,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mut((x, at) => ({ weeklyReviews: [...x.weeklyReviews.filter((w) => w.week !== r.week), { ...r, at, ...by, stage: r.stage ?? x.deliveryStage }].sort((a, b) => a.week.localeCompare(b.week)) }));
         track("ax_weekly_review", { week: r.week });
       },
+
+      setReportNote: (n) => { if (JSON.stringify(n) !== JSON.stringify(now.current.reportNote)) mut(() => ({ reportNote: n })); },
 
       /* ------------------------------ 입찰 ------------------------------ */
       setBidStatus: (id, status, seedStatus) => {

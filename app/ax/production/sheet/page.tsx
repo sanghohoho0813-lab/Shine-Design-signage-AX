@@ -40,16 +40,17 @@ function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Proje
   const [cost, setCost] = useState(!isInHouse(o.partner));
   const live: ProductionOrder = { ...o, ...f };
   const s = orderSheet(live, p, cost);
-  const quoteLines = linesFromQuote(p);
+  const quote = linesFromQuote(p);
   const demo = !o.custom;
 
   /* 자동 저장 — 견적서와 같은 방식 */
-  const dirty = useRef(false), latest = useRef(f), save = useRef(updateOrder);
-  latest.current = f; save.current = updateOrder;
+  const dirty = useRef<Partial<typeof f>>({}), save = useRef(updateOrder);
+  save.current = updateOrder;
   const [pending, setPending] = useState(false);
-  const flush = () => { if (!dirty.current) return; dirty.current = false; setPending(false); save.current(o.id, latest.current); };
+  // 바꾼 칸만 저장한다 — 다른 탭에서 적은 칸을 옛 값으로 덮지 않게
+  const flush = () => { const patch = dirty.current; if (!Object.keys(patch).length) return; dirty.current = {}; setPending(false); save.current(o.id, patch); };
   const fl = useRef(flush); fl.current = flush;
-  const edit = (patch: Partial<typeof f>) => { dirty.current = true; setPending(true); setF((x) => ({ ...x, ...patch })); };
+  const edit = (patch: Partial<typeof f>) => { dirty.current = { ...dirty.current, ...patch }; setPending(true); setF((x) => ({ ...x, ...patch })); };
   useEffect(() => { if (!pending) return; const t = setTimeout(() => fl.current(), 500); return () => clearTimeout(t); }, [f, pending]);
   useEffect(() => {
     const now = () => flushSync(() => fl.current());
@@ -57,6 +58,9 @@ function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Proje
     window.addEventListener("pagehide", now); document.addEventListener("visibilitychange", hidden);
     return () => { window.removeEventListener("pagehide", now); document.removeEventListener("visibilitychange", hidden); fl.current(); };
   }, []);
+
+  // 다른 탭이 바꾼 칸은 따라간다. 내가 지금 고치는 칸은 그대로
+  useEffect(() => { setF((x) => ({ detail: o.detail ?? "", place: o.place ?? "", memo: o.memo ?? "", ...Object.fromEntries(Object.keys(dirty.current).map((k) => [k, x[k as keyof typeof x]])) })); }, [o.detail, o.place, o.memo]);
 
   const print = () => {
     if (/KAKAOTALK/i.test(navigator.userAgent)) { toast("카카오톡 안에서는 인쇄가 열리지 않습니다 — 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요", "info"); return; }
@@ -101,7 +105,7 @@ function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Proje
             <div>
               <div className="flex flex-wrap items-end justify-between gap-2">
                 <label htmlFor="od-detail" className="text-xs font-semibold text-ink-2">사양 <span className="font-normal text-muted">(한 줄에 하나)</span></label>
-                {!demo && quoteLines && f.detail.trim() !== quoteLines && <button type="button" onClick={() => { const was = f.detail; edit({ detail: was.trim() ? `${was.trimEnd()}\n${quoteLines}` : quoteLines }); toastUndo("견적 품목을 단가 없이 가져왔습니다", () => edit({ detail: was })); }} className="tap btn btn-ghost btn-sm">⧉ 견적 품목 가져오기</button>}
+                {!demo && quote && !f.detail.includes(quote.text) && <button type="button" onClick={() => { const was = f.detail; edit({ detail: was.trim() ? `${was.trimEnd()}\n${quote.text}` : quote.text }); toastUndo(`${quote.rev}차 견적${quote.draft ? " 초안" : ""}에서 단가 없이 가져왔습니다${quote.skipped.length ? ` (뺀 것: ${quote.skipped.join(", ")})` : ""}`, () => edit({ detail: was })); }} className="tap btn btn-ghost btn-sm">⧉ 견적 품목 가져오기 ({quote.rev}차{quote.draft ? " 초안" : ""})</button>}
               </div>
               <textarea id="od-detail" disabled={demo} value={f.detail} onChange={(e) => edit({ detail: e.target.value })} rows={6} className="input mt-1" placeholder={"예:\n층별안내사인 · 갈바 2T 분체도장 · 600×900 · 5EA\n문자 실크 인쇄, 색상 PANTONE 7540C"} />
             </div>

@@ -133,7 +133,11 @@ export interface ProjectPhoto {
 
 /** 보관 사유. 앞의 셋은 '없던 일'이라 문의 전환율에서 빼고, 나머지는 놓친 일이라 분모에 남긴다 (v23) */
 export const ARCHIVE_VOID = ["중복 등록", "잘못 입력", "스팸·광고"] as const;
-export const ARCHIVE_REASONS = [...ARCHIVE_VOID, "다른 업체로 결정", "발주 취소", "보류·무기한 연기"] as const;
+/** 수주가 되지 않은(취소된) 일 — 이력에는 남지만 수주액·전환으로 세지 않는다 (v26) */
+export const ARCHIVE_LOST = ["다른 업체로 결정", "발주 취소", "보류·무기한 연기"] as const;
+export const ARCHIVE_REASONS = [...ARCHIVE_VOID, ...ARCHIVE_LOST] as const;
+export const isVoid = (p: Pick<Project, "archived">) => (ARCHIVE_VOID as readonly string[]).includes(p.archived?.reason ?? "");
+export const isLost = (p: Pick<Project, "archived">) => (ARCHIVE_LOST as readonly string[]).includes(p.archived?.reason ?? "");
 
 /* v23 — 견적서. 합계는 저장하지 않는다(줄에서 계산) */
 export interface QuoteLine {

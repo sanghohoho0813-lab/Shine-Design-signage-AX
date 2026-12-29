@@ -210,6 +210,8 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
     team: Array.from(new Set([...mine.team, ...theirs.team])),
     pilotStartedAt: mine.pilotStartedAt ?? theirs.pilotStartedAt,
     deletedIds,
+    // 보고서의 세 줄 — 내가 비워 둔 칸만 상대 것으로 채운다. 둘 다 적었으면 이어 붙이지 않고 최근 파일 쪽
+    reportNote: Object.fromEntries((["good", "bad", "next"] as const).map((k) => { const a = mine.reportNote[k], b = theirs.reportNote[k]; return [k, !a.trim() || (b.trim() && a !== b && (theirs.updatedAt ?? "") > (mine.updatedAt ?? "")) ? b : a]; })) as PersistedState["reportNote"],
     readAlerts: opts.sameUser ? Array.from(new Set([...mine.readAlerts, ...theirs.readAlerts])) : mine.readAlerts,
     updatedAt,
   };

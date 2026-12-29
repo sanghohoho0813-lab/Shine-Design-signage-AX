@@ -52,6 +52,8 @@ export function quietDays(p: Project, today: string, outside?: Map<string, strin
 
 export function buildTodo(input: {
   projects: Project[];
+  /** 거래처의 마지막 연락을 셀 때만 — 치운 일도 최근에 한 일이다 */
+  archived?: Project[];
   inquiries: Inquiry[];
   bids: ResolvedBid[];
   orders: ResolvedOrder[];
@@ -151,7 +153,7 @@ export function buildTodo(input: {
       if (left.length) out.push({ id: "doc-" + p.id, label: `${p.client} 완료 증빙 챙기기`, why: `남은 증빙: ${left.join(" · ")}`, href: "/ax/evidence#closeout", tone: "var(--ic-evidence)" });
     });
   // v26 — 다시 연락할 거래처. 하루에 한 곳만: 급하지 않은 일이 목록을 덮지 않게
-  const recall = input.backup?.real ? buildClients(projects, [], today).filter((c) => c.recall !== null).sort((a, b) => b.recall! - a.recall!)[0] : undefined;
+  const recall = input.backup?.real ? buildClients(projects, input.archived ?? [], today).filter((c) => c.recall !== null).sort((a, b) => b.recall! - a.recall!)[0] : undefined;
   if (recall) out.push({ id: "cl-" + recall.projects[0].id, label: `${recall.name}에 안부 전화`, why: `마지막 기록 뒤 ${months(recall.recall!)} — 설치한 사인 상태와 추가 계획을 물어보세요`, href: "/ax/clients", tone: "var(--ic-crm)" });
   if (input.review)
     out.push({

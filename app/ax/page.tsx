@@ -7,6 +7,7 @@ import { STAGES, fmtKRWshort, costTotal, IMG } from "@/lib/data";
 import { partnerSummary } from "@/lib/production";
 import { useBids, useInquiries, useOrders, useSession, useTodo, todayIso as todayLocal } from "@/lib/hooks";
 import { effectiveState, openProject } from "@/lib/todo";
+import { WhatsNew } from "@/components/ax/WhatsNew";
 import { addDays, isDate } from "@/lib/date";
 import { PilotReadiness, usePilotGates } from "@/components/ax/Pilot";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -166,6 +167,8 @@ export default function AxDashboard() {
           </p>
         )}
       </section>
+
+      <WhatsNew staff={role === "staff"} returning={dataMode === "real"} />
 
       <div className="grid gap-5 xl:grid-cols-3">
         {/* Pipeline snapshot */}

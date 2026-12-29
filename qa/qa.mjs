@@ -55,7 +55,8 @@ function findChrome() {
 const exe = findChrome();
 const browser = await chromium.launch({ ...(exe ? { executablePath: exe } : {}), args: ["--no-sandbox"] });
 async function newCtx(opts = {}) {
-  const ctx = await browser.newContext(opts);
+  // 화면 담기(서비스 워커)는 v27-offline에서만 — 나머지 블록에서는 막아서 늘 새 빌드를 본다
+  const ctx = await browser.newContext({ serviceWorkers: "block", ...opts });
   ctx.setDefaultTimeout(10000); // 못 찾으면 30초씩 기다리지 않는다
   await ctx.clock.setSystemTime(QA_TIME);
   return ctx;
@@ -311,11 +312,11 @@ if (want("b3-ai-overlay")) {
   await p.waitForURL(BASE + "/ax").catch(() => {});
   ok("why-ax: return CTA", p.url().endsWith("/ax"));
 
-  // 시연 모드 11단계
+  // 시연 모드 13단계
   await visit(p, "/ax/settings");
   await p.click('button:has-text("시연 모드 시작")');
   await p.waitForURL("**/ax/why-ax").catch(() => {}); await p.waitForTimeout(500);
-  ok("presentation: starts on why-ax, 11 steps", (await body(p)).includes("1 / 11"));
+  ok("presentation: starts on why-ax, 13 steps", (await body(p)).includes("1 / 13"));
   await p.click('button:has-text("다음 →")'); await p.waitForURL(BASE + "/").catch(() => {}); await p.waitForTimeout(400);
   ok("presentation: navigates to customer home", p.url() === BASE + "/");
   for (let i = 0; i < 4; i++) { await p.click('button:has-text("다음 →")'); await p.waitForTimeout(500); }
@@ -848,7 +849,7 @@ if (want("v16")) {
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
 for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
-    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/production/sheet?o=m1", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/why-ax", "/ax/settings"];
+    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/production/sheet?o=m1", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/evidence/report", "/ax/why-ax", "/ax/settings"];
   {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
@@ -1706,7 +1707,7 @@ const axeRun = async (p, rules) => {
 };
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
-const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings", "/ax/clients"];
+const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings", "/ax/clients", "/ax/evidence/report"];
 const IMG_DIR = new URL("../public/images/", import.meta.url).pathname;
 const JPG = ["ax_signature_output.jpg", "ax_report_evidence.jpg", "ax_cover_main.jpg"].map((f) => IMG_DIR + f);
 if (want("a11y-desktop")) {
@@ -1738,7 +1739,7 @@ if (want("a11y-desktop")) {
 if (want("a11y-phone")) {
   const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const p = await ctx.newPage(); await seed(p, A11Y_STATE, "/ax"); const bad = [];
-  for (const r of [...ALL_ROUTES, "/ax/quotes/sheet?p=pc-1"]) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
+  for (const r of [...ALL_ROUTES, "/ax/quotes/sheet?p=pc-1", "/ax/production/sheet?o=mc-1"]) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
   ok(`a11y phone: ${ALL_ROUTES.length} screens, real data — 0 violations`, bad.length === 0, bad.slice(0, 5).join(" | "));
   await ctx.close();
 }
@@ -2276,6 +2277,12 @@ if (want("v24-review-quote")) {
   await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "계단 안내사인\t아크릴\t4\tEA\t50000\n계\t\t\t\t200000"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(150);
   ok("paste into a cell: '계단' kept, the total row reported", (await p.locator('[data-testid="q-lines"] input[aria-label$="이름"]').evaluateAll((xs) => xs.map((x) => x.value))).join() === "설치비,계단 안내사인,운반비" && (await body(p)).includes("1줄은 건너뛰었습니다"));
   for (const n of [3, 2]) await p.click(`[aria-label="품목 ${n} 지우기"]`);
+  // 규격만 적어 둔 줄은 빈 줄이 아니다
+  await p.click('button:has-text("품목 추가")'); await p.fill('[aria-label="품목 2 규격"]', "갈바 2T 먼저 적음"); await p.click('button:has-text("품목 추가")');
+  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "가\t나\t1\tEA\t100\n다\t라\t1\tEA\t200"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(120);
+  ok("paste: a line with only a spec typed so far is kept", (await p.locator('[data-testid="q-lines"] input[aria-label$="규격"]').evaluateAll((xs) => xs.map((x) => x.value))).includes("갈바 2T 먼저 적음"));
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(80);
+  ok("paste → undo: and still there", (await p.inputValue('[aria-label="품목 2 규격"]')) === "갈바 2T 먼저 적음"); await p.click('[aria-label="품목 2 지우기"]');
   // 패널을 연 뒤 망가뜨리기
   await p.click('button:has-text("보냈어요")'); await p.fill('[aria-label="품목 1 단가"]', ""); await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForTimeout(150);
   ok("send: a price removed while the panel is open still blocks it", (await p.locator('[data-testid="sent-card"]').count()) === 0 && (await S()).budget === 250000000 && (await body(p)).includes("단가가 없습니다"));
@@ -2294,6 +2301,11 @@ if (want("v24-review-quote")) {
   const inq = (id) => ({ id, clientType: "공공기관", projectType: "안내사인", org: "기관" + id, name: "담당", phone: "010", createdAt: "2026-09-10", axStatus: "검토중" });
   await seed(p, { inquiries: ["a", "b"].map(inq), projects: [qp("pi-a", { fromInquiry: true, stage: "완료" }), qp("pi-b", { fromInquiry: true, stage: "완료", archived: { at: "2026-09-14T00:00:00.000Z", reason: "끝난 일 정리" } })] }, "/ax/evidence");
   ok("conversion: a finished order tidied away doesn't lower the rate", (await body(p)).includes("100%"));
+  await seed(p, { inquiries: ["a", "b"].map(inq), projects: [qp("pi-a", { fromInquiry: true, stage: "견적" }), qp("pi-b", { fromInquiry: true, stage: "승인", archived: { at: "2026-09-14T00:00:00.000Z", reason: "발주 취소" } })] }, "/ax/evidence");
+  ok("conversion: an approved order that was cancelled isn't a win (0/2)", /현재값\(PILOT\) 0%/.test(await body(p)), (/현재값\(PILOT\) \d+%/.exec(await body(p)) ?? [])[0]);
+  // 지운 초안을 다른 기기에서 보냈다가 취소
+  await seed(p, { projects: [qp("pc-1", { quotes: [qq("q-z")], deletedQuotes: ["q-z"] })] }, "/ax/quotes/sheet?p=pc-1&q=q-z"); await p.click('button:has-text("보낸 기록 취소")'); await p.waitForTimeout(150);
+  ok("cancelling 'sent' clears an old deletion mark, so a merge can't drop the quote", !(await getState(p)).projects[0].deletedQuotes && !(await getState(p)).projects[0].quotes[0].sent);
   ok("v24 review quote: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
@@ -2378,6 +2390,8 @@ if (want("v25-phone-first")) {
   ok("pipeline: stage filter is one swipeable row, page itself doesn't scroll sideways", await p.evaluate(() => { const t = document.querySelector('[aria-label="단계 필터"]'); return t.scrollWidth > t.clientWidth && t.getBoundingClientRect().height < 60 && document.documentElement.scrollWidth <= innerWidth; }));
   await visit(p, "/ax"); const li = await p.locator('[data-tutorial="todo"] li').first().boundingBox();
   ok("to-do: one task is about two lines, not four", li.height < 96, String(Math.round(li.height)));
+  await visit(p, "/ax"); ok("what's new: shown to people already using it, below the to-do, with four links", (await p.locator('[data-testid="whats-new"] a').count()) === 4 && (await y('[data-testid="whats-new"]')) > (await y('[data-tutorial="todo"]')));
+  await p.click('[data-testid="whats-new"] button'); await visit(p, "/ax"); ok("what's new: once closed it stays closed", (await p.locator('[data-testid="whats-new"]').count()) === 0);
   await visit(p, "/ax/settings"); const heads = await p.evaluate(() => ["pilot", "people", "data", "look", "demo", "ai"].map((id) => document.getElementById(id).getBoundingClientRect().top));
   ok("settings: sections follow the order of the shortcuts above them", heads.every((v, i) => i === 0 || v > heads[i - 1]) && (await body(p)).includes("앱으로 설치"));
   await visit(p, "/inquiry"); const bars = await p.evaluate(() => [...document.querySelectorAll('[role="group"][aria-label^="5단계"] button > span:first-child')].map((e) => Math.round(e.getBoundingClientRect().top)));
@@ -2411,6 +2425,12 @@ if (want("v25-order")) {
   ok("order sheet: sent → 제작중", (await getState(p)).orderStates[o.id].status === "제작중" && (await p.locator('button:has-text("보냈어요")').count()) === 0);
   await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
   ok("order sheet: undo", !(await getState(p)).orderStates[o.id]);
+  // 두 탭 — 서로 다른 칸을 적는다
+  const o2 = await ctx.newPage(); o2.on("pageerror", (e) => errs.push(String(e))); await visit(o2, "/ax/production/sheet?o=" + o.id);
+  await p.fill("#od-detail", "첫째 탭 사양"); await p.waitForTimeout(700); await o2.fill('[aria-label="납품 장소"]', "둘째 탭 장소"); await o2.waitForTimeout(700);
+  o = (await getState(p)).customOrders[0];
+  ok("order sheet in two tabs: each keeps the other's fields and shows them", o.detail === "첫째 탭 사양" && o.place === "둘째 탭 장소" && (await o2.inputValue("#od-detail")) === "첫째 탭 사양" && (await p.inputValue('[aria-label="납품 장소"]')) === "둘째 탭 장소", JSON.stringify([o.detail, o.place]));
+  await o2.close();
   await visit(p, "/ax/production/sheet?o=nope"); ok("order sheet: unknown order explained", (await p.locator('[data-testid="order-missing"]').count()) === 1);
   // 시연 발주
   await p.evaluate((k) => localStorage.setItem(k, "{}"), LS); await visit(p, "/ax/production/sheet?o=m1");
@@ -2451,6 +2471,72 @@ if (want("v26-clients")) {
   await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/clients");
   ok("staff: no amounts", !/만원|억원/.test(await p.textContent("main")));
   ok("v26 clients: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B24. v27 — 신호가 없는 현장 ==================== */
+if (want("v27-offline")) {
+  /* ctx.setOffline은 서비스 워커의 fetch를 막지 못한다. 그래서 중간 서버를 세우고 그것을 꺼서 진짜로 끊는다 */
+  const http = await import("http");
+  const up = new URL(BASE); const socks = new Set(); let srv; let port = 0;
+  const plug = () => new Promise((ok) => { srv = http.createServer((q, r) => { const u = http.request({ host: up.hostname, port: up.port, path: q.url, method: q.method, headers: { ...q.headers, host: up.host } }, (x) => { r.writeHead(x.statusCode, x.headers); x.pipe(r); }); u.on("error", () => r.destroy()); q.pipe(u); }); srv.on("connection", (c) => { socks.add(c); c.on("close", () => socks.delete(c)); }); srv.listen(port, "localhost", () => { port = srv.address().port; ok(); }); });
+  const cut = () => new Promise((ok) => { srv.close(() => ok()); socks.forEach((c) => c.destroy()); });
+  await plug(); const HOST = `http://localhost:${port}`;
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", serviceWorkers: "allow" });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const go = async (path) => { await p.goto(HOST + path, { waitUntil: "load" }); await p.waitForFunction(() => document.documentElement.dataset.ready === "1"); await p.waitForTimeout(80); };
+  const caches_ = () => p.evaluate(async () => { const out = {}; for (const k of await caches.keys()) out[k] = (await (await caches.open(k)).keys()).length; return out; });
+  // 시연만 볼 때는 아무것도 받지 않는다
+  await go("/ax"); await p.evaluate(() => localStorage.setItem("shine-ax-tutorial-seen", "1")); await go("/ax"); await p.waitForTimeout(6600);
+  ok("demo visitor: nothing downloaded for offline", Object.keys(await caches_()).length === 0 && (await p.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)) === 0);
+  await p.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify(st)), [LS, { dataMode: "real", deliveryStage: "PILOT", pilotStartedAt: "2026-09-14T00:00:00.000Z", projects: [qp("pc-1", { contact: { phone: "031-1" } })] }]); await go("/ax");
+  await p.waitForFunction(() => localStorage.getItem("shine-offline-v1"), null, { timeout: 60000 });
+  const c = await caches_();
+  ok("real use: every AX screen and its files are stored by themselves", c["shine-pages-v1"] === 16 && c["shine-assets-v1"] > 20, JSON.stringify(c));
+  ok("only screens are stored, never the work data", await p.evaluate(async () => { const c = await caches.open("shine-pages-v1"); for (const k of await c.keys()) if ((await (await c.match(k)).text()).includes("하남도서관")) return false; return true; }));
+
+  await cut(); await ctx.setOffline(true); // 앞은 진짜 단절, 뒤는 화면의 '신호 없음' 표시용
+  ok("the line is really dead", await p.evaluate(() => fetch("/api-nothing?" + Math.random()).then(() => false, () => true)));
+  const bad = [];
+  for (const r of ["/ax", "/ax/pipeline?open=pc-1", "/ax/briefing", "/ax/weekly", "/ax/quotes", "/ax/quotes/sheet?p=pc-1", "/ax/schedule", "/ax/production", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=pc-1", "/ax/settings"]) { try { await go(r); if (!(await p.locator("header h1").count()) || (await p.locator('[data-testid="ax-error"]').count())) bad.push(r); } catch (e) { bad.push(r + " " + String(e).slice(0, 60)); } }
+  ok("no signal: thirteen screens open, even ones never visited before", bad.length === 0, bad.join(" | "));
+  await go("/ax"); ok("no signal: says so, and that nothing is lost", (await p.textContent('[data-testid="offline-bar"]')).includes("이 기기에 그대로 저장"));
+  await p.locator('nav[aria-label="AX 하단 메뉴"] a[href="/ax/pipeline"]').tap(); await p.waitForURL("**/ax/pipeline", { timeout: 15000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === "1"); await p.waitForSelector("tbody tr");
+  ok("no signal: moving with the menu works too", (await p.textContent("tbody")).includes("하남도서관"));
+  await openRow(p, "하남도서관"); await p.fill('textarea[aria-label="기록 내용"]', "지하 2층 실측 — 신호 없음"); await p.click('form[aria-label="기록 남기기"] button[type="submit"]');
+  await p.setInputFiles('[aria-label="사진 고르기"]', JPG.slice(0, 1)); await p.waitForTimeout(500);
+  let one = (await getState(p)).projects[0];
+  ok("no signal: notes and photos are saved", one.notes?.length === 1 && one.photos?.length === 1);
+  await p.goto(HOST + "/about").catch(() => {}); ok("no signal: a screen that isn't stored explains itself and leads home", (await p.textContent("body")).includes("인터넷에 연결되지 않았습니다") && (await p.locator('a[href="/ax"]').count()) === 1);
+  await plug(); await ctx.setOffline(false); await go("/ax/pipeline"); one = (await getState(p)).projects[0];
+  ok("signal back: bar gone, everything kept", (await p.locator('[data-testid="offline-bar"]').count()) === 0 && one.notes.length === 1);
+  await go("/ax/settings"); ok("settings: shows when it was prepared", (await p.textContent('[data-testid="offline-row"]')).includes("준비됨"));
+  ok("v27 offline: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close(); await cut();
+}
+
+/* ==================== B25. v28 — PILOT 결과 보고서 ==================== */
+if (want("v28-report")) {
+  const { ctx, p } = await page({ width: 1440, height: 950 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await visit(p, "/ax/evidence/report"); ok("demo: no report from demo numbers", (await p.textContent('[data-testid="report-none"]')).includes("시연 값으로는 만들지 않습니다"));
+  const sentOn = (id, on) => qq(id, { no: id, createdAt: on + "T01:00:00.000Z", updatedAt: on + "T01:00:00.000Z", sent: { on, at: on + "T01:00:00.000Z", how: "이메일", by: "박실장" } });
+  const projects = Array.from({ length: 6 }, (_, i) => qp("pc-" + i, { client: "기관" + i, stage: "견적", costs: i < 4 ? { design: 1000000, material: 0, oem: 20000000, direct: 0, transport: 0, install: 0, etc: 0 } : undefined, stageLog: [{ stage: "문의", at: `2026-08-${17 + i}T01:00:00.000Z`, by: i % 2 ? "박실장" : "이팀장" }, { stage: "견적", at: `2026-08-${20 + i}T01:00:00.000Z`, by: "박실장" }], quotes: [sentOn("q" + i, `2026-08-${20 + i}`)], notes: [{ id: "n" + i, at: `2026-09-0${1 + i}T01:00:00.000Z`, kind: "통화", text: "비밀 메모 010-1234", by: "이팀장" }] }));
+  await seed(p, { pilotStartedAt: "2026-08-17T00:00:00.000Z", projects, baselines: [{ at: "2026-08-17T02:00:00.000Z", stage: "PILOT", values: { "quote-lead": "6.0일", "margin-miss": "50%", "per-head": "1.7건" } }], weeklyReviews: [{ week: "2026-08-31", at: "2026-09-05T01:00:00.000Z", decision: "내부 결정 문장", stage: "PILOT", use: { days: 5, handled: 4, rate: 62, notes: 5 }, values: {} }] }, "/ax/evidence");
+  await p.click('a:has-text("PILOT 보고서")'); await p.waitForSelector('[data-testid="report-paper"]');
+  const paper = () => p.locator(".print-area [data-testid=report-paper]").textContent();
+  let t = await paper();
+  ok("report: counted from records — quotes, lead time with cases, baseline next to now", t.includes("보낸 견적서6건") && t.includes("평균 3.0일 (6건") && t.includes("6.0일") && t.includes("평균 62%"), t.slice(0, 200));
+  ok("report: never an improvement rate, a memo, or a weekly decision", !/개선율 \d|\d+% 단축|비밀 메모|010-1234|내부 결정 문장/.test(t));
+  ok("report: limits are printed with it", t.includes("읽을 때 주의할 점") && t.includes("6건 중 4건") && t.includes("이 기기에 저장된 것"));
+  await p.fill('[aria-label="좋아진 것"]', "견적 답변을 챙기는 사람이 정해졌다"); await p.locator('[aria-label="좋아진 것"]').blur(); await p.waitForTimeout(150);
+  t = await paper(); ok("report: the people's own words go on paper and are kept", t.includes("견적 답변을 챙기는 사람이 정해졌다") && (await getState(p)).reportNote.good.includes("정해졌다"));
+  await p.emulateMedia({ media: "print" }); const n = pdfPages(await p.pdf({ preferCSSPageSize: true })); await p.emulateMedia({ media: "screen" });
+  ok("report: five weeks fit on one A4 page, limits come before the numbers", n === 1 && t.indexOf("읽을 때 주의할 점") < t.indexOf("1. 얼마나 썼나"), String(n));
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/evidence/report");
+  ok("report: staff don't see the margin row", !(await paper()).includes("Margin") || !(await paper()).includes("50%"));
+  await p.setViewportSize({ width: 360, height: 780 }); await visit(p, "/ax/evidence/report"); ok("report: fits a 360px phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  ok("v28 report: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 
