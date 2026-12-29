@@ -7,10 +7,10 @@ import type { ResolvedOrder } from "./production";
 import type { ResolvedBid } from "./bids";
 import { isDate } from "./date";
 import { gist, openDues } from "./note";
-import { openProject } from "./todo";
+import { moneyHref, openProject } from "./todo";
 
-export type EvKind = "설치·납기" | "제작 납기" | "입찰 마감" | "다시 볼 일";
-export const EV_KINDS: EvKind[] = ["설치·납기", "제작 납기", "입찰 마감", "다시 볼 일"];
+export type EvKind = "설치·납기" | "제작 납기" | "입찰 마감" | "입금 예정" | "다시 볼 일";
+export const EV_KINDS: EvKind[] = ["설치·납기", "제작 납기", "입찰 마감", "입금 예정", "다시 볼 일"];
 export interface Ev {
   /** 같은 일은 늘 같은 id — 폰 캘린더에 다시 넣어도 두 개가 되지 않는다 */
   id: string;
@@ -25,11 +25,12 @@ export interface Ev {
   out: string;
 }
 
-export function buildEvents(input: { projects: Project[]; orders: ResolvedOrder[]; bids?: ResolvedBid[]; today: string }): Ev[] {
+export function buildEvents(input: { projects: Project[]; orders: ResolvedOrder[]; bids?: ResolvedBid[]; today: string; /** 받을 돈은 대표만 — 직원 역할이면 빼고 부른다 */ money?: boolean }): Ev[] {
   const { projects, orders, today } = input;
   const out: Ev[] = [];
   projects.forEach((p) => {
     if (isDate(p.deadline) && p.stage !== "완료") out.push({ id: "p-" + p.id, date: p.deadline, kind: "설치·납기", title: p.client, sub: `${p.name} · ${p.stage}`, href: openProject(p.id), overdue: p.deadline < today, owner: p.owner, out: `[납기] ${p.client} ${p.name}` });
+    if (input.money) (p.bills ?? []).forEach((b) => { if (b.due && !b.paid) out.push({ id: "m-" + b.id, date: b.due, kind: "입금 예정", title: p.client, sub: `${b.name}${b.issued ? "" : " · 세금계산서 전"}`, href: moneyHref(p.id), overdue: b.due < today, owner: p.owner, out: `[입금 예정] ${p.client} ${b.name}` }); });
     openDues(p).forEach((n) => out.push({ id: "n-" + n.id, date: n.due, kind: "다시 볼 일", title: p.client, sub: gist(n.text, 60), href: openProject(p.id), overdue: n.due < today, owner: n.by ?? p.owner, out: `[다시 보기] ${p.client}` }));
   });
   orders.forEach((o) => {

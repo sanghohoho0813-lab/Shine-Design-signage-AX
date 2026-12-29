@@ -17,7 +17,7 @@ export interface AxMenuItem {
   /** 전역 검색에서 보여줄 한 줄 설명 */
   desc: string;
   /** 같은 그룹 안에서의 톤 단계 (1이 가장 진하다) */
-  tone?: 1 | 2 | 3 | 4;
+  tone?: 1 | 2 | 3 | 4 | 5;
   /** 대표 역할에서만 노출 */
   ceoOnly?: boolean;
 }
@@ -81,11 +81,20 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
         ceoOnly: true,
       },
       {
+        href: "/ax/money",
+        label: "받을 돈",
+        icon: "receipt",
+        color: "var(--mg-ops)",
+        tone: 3,
+        desc: "계약금·잔금 입금 예정 · 세금계산서 · 미수금",
+        ceoOnly: true,
+      },
+      {
         href: "/ax/schedule",
         label: "설치 일정",
         icon: "calendar",
         color: "var(--mg-ops)",
-        tone: 3,
+        tone: 4,
         desc: "납기 · 제작 납기 · 설치일 월 캘린더, 겹침 경고",
       },
       {
@@ -93,7 +102,7 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
         label: "제작·파트너 관리",
         icon: "factory",
         color: "var(--mg-ops)",
-        tone: 4,
+        tone: 5,
         desc: "자체 공장 · 파트너 발주 · 검수 · 설치 연결",
       },
     ],

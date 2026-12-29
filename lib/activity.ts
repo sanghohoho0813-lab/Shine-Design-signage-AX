@@ -9,7 +9,7 @@ import { ACTION_LABELS } from "./state";
 import { dayOf, shortDate } from "./date";
 
 export type ActivityKind =
-  | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout" | "draft" | "quote" | "photo"
+  | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout" | "draft" | "quote" | "photo" | "bill"
   | "action" | "order" | "bid" | "inquiry" | "baseline" | "review";
 
 export interface Activity {
@@ -32,7 +32,7 @@ export interface Activity {
 
 export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
   create: "등록", stage: "단계", back: "되돌림", done: "완료", deadline: "납기", note: "기록", change: "변경", archive: "보관",
-  closeout: "증빙", draft: "견적", quote: "견적", photo: "사진", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
+  closeout: "증빙", draft: "견적", quote: "견적", photo: "사진", bill: "입금", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
 };
 
 const MONEY_FIELDS = ["견적금액", "원가 합계"];
@@ -59,6 +59,8 @@ export function projectActivity(p: Project): Activity[] {
   const shots = new Map<string, { at: string; by?: string; kind: string; n: number }>();
   p.photos?.forEach((x) => { const k = `${x.at}|${x.kind}`; const s = shots.get(k); if (s) s.n++; else shots.set(k, { at: x.at, by: x.by, kind: x.kind, n: 1 }); });
   shots.forEach((x) => out.push({ ...base, at: x.at, by: x.by, kind: "photo", title: `${x.kind} 사진 ${x.n}장` }));
+  // 받을 돈(v30) — 마지막으로 손댄 시각만 안다. 금액은 싣지 않고, 직원에게는 줄째 보이지 않는다
+  p.bills?.forEach((b) => out.push({ ...base, at: b.at, by: b.by, kind: "bill", money: true, title: b.paid ? `${b.name} 입금 (${shortDate(b.paid)})` : b.issued ? `${b.name} 세금계산서 발행 (${shortDate(b.issued)})` : `${b.name} 받을 돈 등록` }));
   if (p.archived) out.push({ ...base, at: p.archived.at, by: p.archived.by, kind: "archive", title: "보관함으로 옮김", detail: p.archived.reason });
   Object.entries(p.closeout ?? {}).forEach(([doc, at]) => { if (at.length > 10) out.push({ ...base, at, kind: "closeout", title: `${doc} 확인` }); });
   return out;
@@ -94,7 +96,7 @@ export function outsideTouches(orders: { projectId: string; orderDate?: string; 
 /** id만 남은 옛 처리 기록을 사람이 읽을 수 있게 */
 const legacyLabel = (id: string) =>
   id.replace(/^engine-/, "엔진 ").replace(/^risk-/, "리스크 ").replace(/^mg-/, "Margin ").replace(/^qc-/, "검수 ").replace(/^inq-/, "문의 ").replace(/^bid-/, "입찰 ")
-    .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ").replace(/^cl-/, "거래처 ").replace(/^do-/, "다시 보기 ");
+    .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ").replace(/^cl-/, "거래처 ").replace(/^do-/, "다시 보기 ").replace(/^bill-/, "입금 확인 ").replace(/^inv-/, "세금계산서 ");
 
 /** v20부터는 actionLog에 처리할 때마다 쌓인다. 그 전 기록은 actionStates의 마지막 상태로 채운다 */
 export function actionActivity(log: ActionLogItem[], states: Record<string, ActionRecord>): (Activity & { state: ActionRecord["state"]; taskId: string })[] {

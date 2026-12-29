@@ -400,7 +400,7 @@ if (want("b4-widths")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   await fresh(p);
   const WIDTHS = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
-  const RR = ["/", "/portfolio", "/inquiry", "/ax", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/settings", "/ax/why-ax"];
+  const RR = ["/", "/portfolio", "/inquiry", "/ax", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/money", "/ax/schedule", "/ax/settings", "/ax/why-ax"];
   const over = [];
   for (const w of WIDTHS) {
     await p.setViewportSize({ width: w, height: 900 });
@@ -849,7 +849,7 @@ if (want("v16")) {
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
 for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
-    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/production/sheet?o=m1", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/evidence/report", "/ax/why-ax", "/ax/settings"];
+    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/money", "/ax/schedule", "/ax/production", "/ax/production/sheet?o=m1", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/evidence/report", "/ax/why-ax", "/ax/settings"];
   {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
@@ -1707,7 +1707,7 @@ const axeRun = async (p, rules) => {
 };
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
-const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings", "/ax/clients", "/ax/evidence/report"];
+const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/money", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings", "/ax/clients", "/ax/evidence/report"];
 const IMG_DIR = new URL("../public/images/", import.meta.url).pathname;
 const JPG = ["ax_signature_output.jpg", "ax_report_evidence.jpg", "ax_cover_main.jpg"].map((f) => IMG_DIR + f);
 if (want("a11y-desktop")) {
@@ -2493,14 +2493,14 @@ if (want("v27-offline")) {
   await p.evaluate(([k, st]) => localStorage.setItem(k, JSON.stringify(st)), [LS, { dataMode: "real", deliveryStage: "PILOT", pilotStartedAt: "2026-09-14T00:00:00.000Z", projects: [qp("pc-1", { contact: { phone: "031-1" } })] }]); await go("/ax");
   await p.waitForFunction(() => localStorage.getItem("shine-offline-v1"), null, { timeout: 60000 });
   const c = await caches_();
-  ok("real use: every AX screen and its files are stored by themselves", c["shine-pages-v1"] === 16 && c["shine-assets-v1"] > 20, JSON.stringify(c));
+  ok("real use: every AX screen and its files are stored by themselves", c["shine-pages-v1"] === 17 && c["shine-assets-v1"] > 20, JSON.stringify(c));
   ok("only screens are stored, never the work data", await p.evaluate(async () => { const c = await caches.open("shine-pages-v1"); for (const k of await c.keys()) if ((await (await c.match(k)).text()).includes("하남도서관")) return false; return true; }));
 
   await cut(); await ctx.setOffline(true); // 앞은 진짜 단절, 뒤는 화면의 '신호 없음' 표시용
   ok("the line is really dead", await p.evaluate(() => fetch("/api-nothing?" + Math.random()).then(() => false, () => true)));
   const bad = [];
-  for (const r of ["/ax", "/ax/pipeline?open=pc-1", "/ax/briefing", "/ax/weekly", "/ax/quotes", "/ax/quotes/sheet?p=pc-1", "/ax/schedule", "/ax/production", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=pc-1", "/ax/settings"]) { try { await go(r); if (!(await p.locator("header h1").count()) || (await p.locator('[data-testid="ax-error"]').count())) bad.push(r); } catch (e) { bad.push(r + " " + String(e).slice(0, 60)); } }
-  ok("no signal: thirteen screens open, even ones never visited before", bad.length === 0, bad.join(" | "));
+  for (const r of ["/ax", "/ax/pipeline?open=pc-1", "/ax/briefing", "/ax/weekly", "/ax/quotes", "/ax/quotes/sheet?p=pc-1", "/ax/money", "/ax/schedule", "/ax/production", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=pc-1", "/ax/settings"]) { try { await go(r); if (!(await p.locator("header h1").count()) || (await p.locator('[data-testid="ax-error"]').count())) bad.push(r); } catch (e) { bad.push(r + " " + String(e).slice(0, 60)); } }
+  ok("no signal: fourteen screens open, even ones never visited before", bad.length === 0, bad.join(" | "));
   await go("/ax"); ok("no signal: says so, and that nothing is lost", (await p.textContent('[data-testid="offline-bar"]')).includes("이 기기에 그대로 저장"));
   await p.locator('nav[aria-label="AX 하단 메뉴"] a[href="/ax/pipeline"]').tap(); await p.waitForURL("**/ax/pipeline", { timeout: 15000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === "1"); await p.waitForSelector("tbody tr");
   ok("no signal: moving with the menu works too", (await p.textContent("tbody")).includes("하남도서관"));
@@ -2656,6 +2656,65 @@ if (want("v29-settings")) {
   ok("settings: a reminder's link lands on an open backup panel", await p.locator('[data-testid="backup-status"]').isVisible() && await p.evaluate(() => { const r = document.querySelector("#backup").getBoundingClientRect(); return r.top > 0 && r.top < innerHeight / 2; }));
   await p.setViewportSize({ width: 1280, height: 900 }); await visit(p, "/ax/settings");
   ok("settings: nothing is folded on a desktop", await p.locator('text=기준 위치 (지금)').first().isVisible() && await p.locator('[data-testid="backup-status"]').isVisible() && !(await p.locator('#data > h2 button').isVisible()));
+  await ctx.close();
+}
+
+/* ==================== B27. v30 — 받을 돈 ==================== */
+if (want("v30-money")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "권유진", projects: [qp("pc-1", { client: "하남도서관", name: "안내사인", stage: "승인", budget: 30000000, quotes: [qq("q1", { lines: [ql("종합안내사인", 1, 30000000)], payment: "계약 시 30%, 검수 완료 후 70%", sent: { on: "2026-09-01", at: "2026-09-01T01:00:00.000Z", how: "이메일" } })] }), qp("pc-2", { client: "구리보건소", stage: "견적", budget: 5000000 })] }, "/ax/pipeline?open=pc-1");
+  await p.waitForSelector("#proj-title");
+  ok("money: the project says it hasn't been split yet, with the amount to receive", (await p.textContent('[data-testid="bill-card"]')).includes("33,000,000원 · 아직 나누지 않음"));
+  await p.click('[data-testid="bill-card"]'); await p.waitForSelector('[data-testid="bill-plans"]');
+  const plans = p.locator('[data-testid="bill-plans"] button');
+  ok("money: the quote's own payment terms are offered first, amounts shown before choosing", (await plans.first().textContent()).includes("견적서 결제 조건") && (await plans.first().textContent()).includes("9,900,000원 · 23,100,000원"));
+  await plans.first().click(); await p.waitForSelector('[data-bill]');
+  const bills = async () => (await getState(p)).projects.find((x) => x.id === "pc-1").bills ?? [];
+  const row = (t) => p.locator(`[data-testid="bill-panel"] li:has-text("${t}")`).first();
+  ok("money: split into two lines that add up", (await bills()).map((b) => b.amount).join() === "9900000,23100000" && (await p.locator('[data-testid="bill-gap"]').count()) === 0);
+  await row("계약금").locator('button:has-text("계산서 냄")').click(); await p.waitForTimeout(60);
+  ok("money: invoice noted for today", (await bills())[0].issued === "2026-09-15");
+  await row("계약금").locator('button:has-text("입금됨")').click();
+  ok("money: asks for day and amount before writing it down", (await p.inputValue('[aria-label="들어온 날"]')) === "2026-09-15" && (await p.inputValue('[aria-label="들어온 돈"]')) === "9900000" && !(await bills())[0].paid);
+  await p.fill('[aria-label="들어온 돈"]', "500만"); await p.waitForTimeout(50);
+  ok("money: a part payment says what will be left", (await row("계약금").textContent()).includes("나머지 4,900,000원"));
+  await p.click('form[aria-label="계약금 입금 적기"] button[type="submit"]'); await p.waitForTimeout(80);
+  let b = await bills();
+  ok("money: the part is closed and the rest is a new line", b.length === 3 && b.filter((x) => x.paid).reduce((n, x) => n + x.amount, 0) === 5000000 && b.reduce((n, x) => n + x.amount, 0) === 33000000);
+  await p.locator('[data-testid="toast-undo"] button').click(); await p.waitForTimeout(80); b = await bills();
+  ok("money: undo puts it back as one unpaid line", b.length === 2 && !b.some((x) => x.paid));
+  await row("잔금").locator('button:has-text("고치기")').click(); await p.fill('[aria-label="받기로 한 날"]', "2026-09-10"); await p.click('form[aria-label="받을 돈 고치기"] button[type="submit"]'); await p.waitForTimeout(80);
+  ok("money: a day that has passed shows as late", (await row("잔금").textContent()).includes("지남"));
+  await p.keyboard.press("Escape"); await p.waitForSelector('[data-testid="money-sheet"]', { state: "detached" });
+  const t = await p.textContent("main");
+  ok("money page: what is left, what is late, grouped by when", t.includes("지난 것") && (await p.textContent('[data-testid="money-summary"]')).includes("2,310") && (await p.locator('[data-group="지난 것"] li').count()) === 1 && (await p.locator('[data-group="받을 날 미정"] li').count()) === 1, (await p.textContent('[data-testid="money-summary"]')));
+  ok("money page: a project still at the quote stage isn't asked for", (await p.locator('[data-testid="money-unplanned"]').count()) === 0);
+  const [dl] = await Promise.all([p.waitForEvent("download"), p.click('button:has-text("엑셀용 CSV")')]);
+  ok("money page: csv has every line", readFileSync(await dl.path(), "utf8").split("\r\n").length === 3);
+  await visit(p, "/ax"); ok("money: today's list tells me to check the late payment", (await p.textContent('[data-tutorial="todo"]')).includes("하남도서관 잔금 입금 확인"));
+  await visit(p, "/ax/schedule"); await p.click('button[aria-label="이전 달"]').catch(() => {}); ok("money: on the calendar for the owner", (await p.textContent("main")).includes("입금 예정"));
+  /* 직원 */
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
+  await visit(p, "/ax/money"); const locked = await p.textContent("main");
+  await visit(p, "/ax"); const dash = await p.textContent("body"); await visit(p, "/ax/pipeline"); await openRow(p, "하남도서관"); const dr = await p.textContent('[role="dialog"]');
+  await visit(p, "/ax/schedule"); const sc = await p.textContent("main");
+  ok("money: staff see nothing of it — page, to-do, project, history, calendar, menu", locked.includes("대표만 보는") && !locked.includes("23,100,000") && !dash.includes("입금 확인") && !dr.includes("받을 돈") && !dr.includes("세금계산서") && !sc.includes("입금 예정") && !dash.includes("받을 돈"));
+  ok("v30 money: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+if (want("v30-money-phone")) {
+  const { ctx, p } = await page({ width: 360, height: 780 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const bl = (id, name, amount, x) => ({ id, at: "2026-09-10T01:00:00.000Z", name, amount, ...x });
+  await seed(p, { projects: [qp("pc-1", { client: "한국도로교통공단 강서운전면허시험장", name: "종합 사인시스템 개선 및 유도사인 교체 사업", stage: "설치", budget: 145000000, bills: [bl("b1", "계약금", 47850000, { due: "2026-09-01", issued: "2026-08-28" }), bl("b2", "잔금", 111650000, { due: "2026-10-30" }), bl("b3", "추가 공사", 3300000, { paid: "2026-09-05", issued: "2026-09-01" })] }), ...Array.from({ length: 6 }, (_, i) => qp("pn-" + i, { client: "양평군청 " + i, stage: "승인", budget: 8000000 }))] }, "/ax/money");
+  ok("money phone: fits 360px, no sideways scroll", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.locator('[data-group="지난 것"] li button').first().tap(); await p.waitForSelector('[data-testid="money-sheet"]');
+  ok("money phone: opens on the late one, ready to write the payment", (await p.locator('form[aria-label="계약금 입금 적기"]').count()) === 1 && await p.evaluate(() => { const s = document.querySelector('[data-testid="money-sheet"]'); return s.scrollWidth <= s.clientWidth && [...s.querySelectorAll("button,input")].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.right <= innerWidth && r.height >= 32); }); }));
+  await p.locator('form[aria-label="계약금 입금 적기"] button[type="submit"]').tap(); await p.waitForTimeout(80); await p.keyboard.press("Escape"); await p.waitForSelector('[data-testid="money-sheet"]', { state: "detached" });
+  ok("money phone: two taps to record it", (await p.locator('[data-group="지난 것"]').count()) === 0 && (await getState(p)).projects.find((x) => x.id === "pc-1").bills.find((x) => x.id === "b1").paid === "2026-09-15");
+  ok("money phone: long 'not split' list is folded", (await p.locator('[data-testid="money-unplanned"] li').count()) === 4 && (await p.textContent('[data-testid="money-unplanned"]')).includes("나머지 2건"));
+  ok("v30 money phone: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 

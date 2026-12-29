@@ -13,6 +13,7 @@
    순수 함수 — 같은 입력이면 같은 결과, 두 번 합쳐도 늘어나지 않는다(qa/unit.mjs가 검사).
 --------------------------------------------------------------------------- */
 import type { Project } from "./data";
+import { mergeBills } from "./bill";
 import type { PersistedState, ReportNote } from "./state";
 import { NOTE_KEYS, isReal } from "./state";
 import { mergePhotos } from "./photo";
@@ -37,6 +38,7 @@ export function lastTouched(p: Project): string {
   for (const l of [p.stageLog, p.deadlineLog, p.notes, p.changeLog, p.photos]) for (const x of l ?? []) if (x.at > t) t = x.at;
   if (p.archived && p.archived.at > t) t = p.archived.at;
   for (const q of p.quotes ?? []) if (q.updatedAt > t) t = q.updatedAt;
+  for (const b of p.bills ?? []) if (b.at > t) t = b.at;
   return t;
 }
 
@@ -83,6 +85,9 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   const deadQ = Array.from(new Set([...(mine.deletedQuotes ?? []), ...(theirs.deletedQuotes ?? [])]));
   set("deletedQuotes", deadQ.length ? deadQ : undefined);
   set("quotes", mergeQuotes(mine.quotes, theirs.quotes, deadQ));
+  const deadB = Array.from(new Set([...(mine.deletedBills ?? []), ...(theirs.deletedBills ?? [])]));
+  set("deletedBills", deadB.length ? deadB : undefined);
+  set("bills", mergeBills(mine.bills, theirs.bills, deadB));
   const deadP = Array.from(new Set([...(mine.deletedPhotos ?? []), ...(theirs.deletedPhotos ?? [])]));
   set("deletedPhotos", deadP.length ? deadP : undefined);
   set("photos", mergePhotos(mine.photos, theirs.photos, deadP));

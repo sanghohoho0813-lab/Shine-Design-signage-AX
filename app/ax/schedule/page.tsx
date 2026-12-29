@@ -17,13 +17,13 @@ import { ink } from "@/components/ax/stage";
    날짜 위에 올려 겹침을 미리 보이게 한다. v29: 입찰 마감과 사람이 정한 '다시 볼 날'도 함께(lib/schedule.ts). 시공팀·차량·장비 배정은 아직 없다.
 --------------------------------------------------------------------------- */
 
-const TONE: Record<EvKind, string> = { "설치·납기": "var(--ic-ops)", "제작 납기": "var(--ic-partner)", "입찰 마감": "var(--ic-crm)", "다시 볼 일": "var(--ic-ai)" };
+const TONE: Record<EvKind, string> = { "설치·납기": "var(--ic-ops)", "제작 납기": "var(--ic-partner)", "입찰 마감": "var(--ic-crm)", "입금 예정": "var(--ic-evidence)", "다시 볼 일": "var(--ic-ai)" };
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 export default function SchedulePage() {
-  const { projects, hydrated } = useApp();
+  const { projects, hydrated, role } = useApp();
   const orders = useOrders();
   const bids = useBids();
   const today = new Date();
@@ -44,7 +44,7 @@ export default function SchedulePage() {
     (document.querySelector(`[data-date="${selected}"]`) as HTMLElement | null)?.focus();
   }, [selected, cur]);
 
-  const events = useMemo<Ev[]>(() => buildEvents({ projects, orders, bids, today: todayIso }), [projects, orders, bids, todayIso]);
+  const events = useMemo<Ev[]>(() => buildEvents({ projects, orders, bids, today: todayIso, money: role !== "staff" }), [projects, orders, bids, todayIso, role]);
   const [exporting, setExporting] = useState(false);
 
   if (!hydrated) return <AxSkeleton variant="cards" />;
@@ -150,7 +150,7 @@ export default function SchedulePage() {
           </div>
         </div>
         <div className={`mt-3 flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted ${view === "week" ? "hidden sm:flex" : "flex"}`}>
-          {EV_KINDS.map((k) => (
+          {EV_KINDS.filter((k) => k !== "입금 예정" || role !== "staff").map((k) => (
             <span key={k} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: TONE[k] }} aria-hidden />{k}</span>
           ))}
           <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--ic-sales)]" aria-hidden />겹침</span>

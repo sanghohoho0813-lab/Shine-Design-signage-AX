@@ -215,7 +215,7 @@ export default function WhyAxPage() {
             <ul className="mt-2 grid gap-2 sm:grid-cols-3">
               {[
                 ["TIME LEAK · 견적·승인 대기", "견적서(지난 단가·답 챙기기) · 프로젝트 관리(단계 이력) · 오늘 할 일 · 설치 일정(겹침 경고)", "문의→견적 소요일"],
-                ["MONEY LEAK · 원가 누락", "견적·원가 관리(원가 실입력) · 보내기 전 Margin 확인 · Margin Guard", "Margin 미달 비율"],
+                ["MONEY LEAK · 원가·미수 누락", "견적·원가 관리(원가 실입력) · 보내기 전 Margin 확인 · 받을 돈(지난 입금·계산서)", "Margin 미달 비율"],
                 ["REVENUE LEAK · 문의 누락", "문의 브릿지 · 내 문의 현황 · 거래처(다시 연락할 때) · 입찰 결과 기록", "문의→수주 전환율 · 낙찰률"],
               ].map(([c, f, k]) => (
                 <li key={c} className="rounded-lg bg-canvas p-3">
@@ -225,7 +225,7 @@ export default function WhyAxPage() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-[0.6875rem] text-muted">업무 화면 10개 중 9개가 이 세 손실에 직접 붙어 있습니다. 증빙은 그 결과를 남기는 화면이고, Why AX·설정은 보조입니다.</p>
+            <p className="mt-2 text-[0.6875rem] text-muted">업무 화면 11개 중 10개가 이 세 손실에 직접 붙어 있습니다. 증빙은 그 결과를 남기는 화면이고, Why AX·설정은 보조입니다.</p>
           </div>
 </Section>
 

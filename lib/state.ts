@@ -9,9 +9,10 @@
    React·브라우저 API를 쓰지 않는다 — qa/unit.mjs가 그대로 불러 검사한다.
 --------------------------------------------------------------------------- */
 import { isDate } from "./date";
-import { seedProjects, STAGES, DEFAULT_TEAM, isSeedProjectId, type Project, type ProductionOrder, type ProductionStatus, type ProjectNote, type ProjectPhoto, type Quote, type Risk, type Stage } from "./data";
+import { seedProjects, STAGES, DEFAULT_TEAM, isSeedProjectId, type Bill, type Project, type ProductionOrder, type ProductionStatus, type ProjectNote, type ProjectPhoto, type Quote, type Risk, type Stage } from "./data";
 import { normalizePhoto } from "./photo";
 import { normalizeQuote } from "./quote";
+import { normalizeBill } from "./bill";
 
 /* -------------------------------- Theme ---------------------------------- */
 /* Unified v3.0 Q-1 — Canonical 팔레트에서 고른 7종. 01은 브랜드 시드(Onyx Gold를
@@ -165,8 +166,9 @@ export type DataMode = "demo" | "real";
     v8: Project.quotes · deletedQuotes
     v9: Project.photos · deletedPhotos
     v10: reportNote (없으면 기본값)
-    v11: ProjectNote.due · done · dueAt (전부 선택) */
-export const SCHEMA_VERSION = 11;
+    v11: ProjectNote.due · done · dueAt (전부 선택)
+    v12: Project.bills · deletedBills */
+export const SCHEMA_VERSION = 12;
 
 /* v21 — 주간 점검 한 번. 그 주의 숫자를 함께 고정한다: 지난주의 '지금 상태'는 나중에 다시 계산할 수 없다 */
 export interface WeeklyReview {
@@ -298,6 +300,11 @@ export function normalizeProject(raw: unknown): Project | null {
     const list = Array.isArray(p.quotes) ? p.quotes.map(normalizeQuote).filter((q): q is Quote => !!q) : [];
     if (list.length) out.quotes = list;
     else delete out.quotes;
+  }
+  if (p.bills !== undefined) {
+    const list = Array.isArray(p.bills) ? p.bills.map(normalizeBill).filter((b): b is Bill => !!b) : [];
+    if (list.length) out.bills = list;
+    else delete out.bills;
   }
   if (p.photos !== undefined) {
     const list = Array.isArray(p.photos) ? p.photos.map(normalizePhoto).filter((x): x is ProjectPhoto => !!x) : [];

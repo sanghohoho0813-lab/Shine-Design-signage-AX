@@ -11,6 +11,7 @@ import { outsideTouches } from "./activity";
 import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
 import { buildClients, months } from "./client";
 import { dateLabel, gist, nextDue } from "./note";
+import { billRows } from "./bill";
 import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
@@ -32,6 +33,7 @@ export const STALE_DAYS = 7;
 /** 이 일수 동안 백업이 없으면 알린다 */
 export const BACKUP_DAYS = 7;
 
+export const moneyHref = (id?: string) => `/ax/money${id ? `?p=${encodeURIComponent(id)}` : ""}`;
 export const openProject = (id: string) => `/ax/pipeline?open=${encodeURIComponent(id)}`;
 
 /** 처리 상태의 유효 기간. '완료'로 표시해도 조건이 그대로면 다음 날 다시 뜬다 —
@@ -160,6 +162,11 @@ export function buildTodo(input: {
   // v26 — 다시 연락할 거래처. 하루에 한 곳만: 급하지 않은 일이 목록을 덮지 않게
   const recall = input.backup?.real ? buildClients(projects, input.archived ?? [], today).filter((c) => c.recall !== null && c.note).sort((a, b) => b.recall! - a.recall!)[0] : undefined;
   if (recall) out.push({ id: "cl-" + recall.note!, label: `${recall.name}에 안부 전화`, why: `마지막 기록 뒤 ${months(recall.recall!)} — 설치한 사인 상태와 추가 계획을 물어보세요`, href: "/ax/clients", tone: "var(--ic-crm)" });
+  // v30 — 받을 돈. 받기로 한 날이 지났는데 안 들어온 것 · 일은 끝났는데 세금계산서를 안 낸 것. 대표만 본다
+  if (!staff) billRows(projects, input.archived ?? [], today).forEach(({ p, b, state, late }) => {
+    if (state === "지남") out.push({ id: "bill-" + b.id, label: `${p.client} ${b.name} 입금 확인`, why: `${dateLabel(b.due!)}까지 받기로 함 · ${late}일 지남${b.issued ? "" : " · 세금계산서 발행 기록 없음"}`, href: moneyHref(p.id), tone: "var(--ic-sales)", owner: p.owner });
+    else if (state === "발행 전" && p.stage === "완료") out.push({ id: "inv-" + b.id, label: `${p.client} ${b.name} 세금계산서 발행`, why: `완료한 프로젝트입니다${b.due ? ` · ${dateLabel(b.due)}까지 받기로 함` : " · 받기로 한 날도 정해 두세요"}`, href: moneyHref(p.id), tone: "var(--ic-evidence)", owner: p.owner });
+  });
   // v29 — 사람이 적어 둔 '다시 볼 날'. 완료한 프로젝트에도 남길 수 있다(하자 확인·잔금)
   projects.forEach((p) => p.notes?.forEach((n) => {
     if (!n.due || n.due > today || (n.done && dayOf(n.dueAt ?? n.at) !== today)) return;
@@ -190,7 +197,7 @@ export function buildTodo(input: {
       });
   }
   // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
-  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^do-/, 88], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^do-/, 88], [/^late-/, 85], [/^bill-/, 78], [/^inv-/, 58], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
   const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
   const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
   return raw

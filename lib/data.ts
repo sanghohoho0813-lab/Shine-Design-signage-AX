@@ -112,6 +112,9 @@ export interface Project {
   /** 현장 사진 — 여기에는 설명만, 사진 파일은 이 기기의 IndexedDB에 (v24, lib/photoStore.ts) */
   photos?: ProjectPhoto[];
   deletedPhotos?: string[];
+  /** v30 — 받을 돈. 계약금·중도금·잔금처럼 나눠 적는다. 규칙은 lib/bill.ts */
+  bills?: Bill[];
+  deletedBills?: string[];
 }
 
 export type PhotoKind = "현장" | "제작" | "설치" | "준공";
@@ -178,6 +181,23 @@ export interface Quote {
   unsentAt?: string;
 }
 
+/** 받을 돈 한 줄 (v30) — 금액은 부가세를 더한 총액(통장에 찍히는 값). 날짜는 모두 YYYY-MM-DD */
+export interface Bill {
+  id: string;
+  /** 마지막으로 고친 시각 — 합칠 때 나중 것을 쓴다 */
+  at: string;
+  by?: string;
+  name: string;
+  amount: number;
+  /** 받기로 한 날 */
+  due?: string;
+  /** 세금계산서를 낸 날 */
+  issued?: string;
+  /** 들어온 날 */
+  paid?: string;
+  /** 들어온 돈이 적은 금액과 다를 때만 */
+  received?: number;
+}
 export type NoteKind = "메모" | "통화" | "현장" | "회의";
 export const NOTE_KINDS: NoteKind[] = ["메모", "통화", "현장", "회의"];
 export interface ProjectNote {

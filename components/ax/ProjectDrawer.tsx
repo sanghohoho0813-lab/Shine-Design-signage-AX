@@ -15,6 +15,9 @@ import { PhotoPanel } from "./photo/PhotoPanel";
 import { STAGE_COLORS, STAGE_INK } from "./stage";
 import { Icons } from "./icons";
 import { StatusChip } from "./quote/StatusChip";
+import { StateChip } from "./bill/BillPanel";
+import { billState, contractTotal, receivedOf } from "@/lib/bill";
+import { moneyHref } from "@/lib/todo";
 
 /* ---------------------------------------------------------------------------
    프로젝트 상세 (v20에서 파이프라인 화면 밖으로 분리) — 폰에서는 바텀시트.
@@ -125,6 +128,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
                 {canSeeMoney && <Info k="예상 원가" v={p.costs ? costTotal(p.costs).toLocaleString() + "원" : "-"} />}
               </dl>
               {canSeeMoney && <QuoteCard project={p} />}
+              {canSeeMoney && <BillCard project={p} />}
               {canSeeMoney && (m !== null || !p.costs) && (
                 <Link href="/ax/quotes" className="tap flex items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm hover:bg-soft">
                   <span className="text-ink-2">예상 Margin <b className="ml-1 tabular-nums text-ink">{m !== null ? `${m.toFixed(1)}%` : "원가 입력 전"}</b></span>
@@ -227,6 +231,26 @@ function QuoteCard({ project: p }: { project: Project }) {
         </span>
       </span>
       <span className="shrink-0 text-xs font-bold text-accent">{!q ? "쓰기 →" : q.sent ? "보기 →" : "이어 쓰기 →"}</span>
+    </Link>
+  );
+}
+
+/** 받을 돈 — 승인부터 보인다. 다 받았으면 한 줄로 끝 (v30) */
+function BillCard({ project: p }: { project: Project }) {
+  const today = localDate();
+  const bills = p.bills ?? [], total = contractTotal(p);
+  if (!bills.length && (STAGES.indexOf(p.stage) < STAGES.indexOf("승인") || !total)) return null;
+  const left = bills.filter((b) => !b.paid).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  const next = left[0], late = left.filter((b) => billState(b, today) === "지남").length;
+  return (
+    <Link href={moneyHref(p.id)} className="tap flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-sm hover:bg-soft" data-testid="bill-card">
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2 text-ink-2">받을 돈 {late > 0 && <StateChip s="지남" />}</span>
+        <span className="block truncate text-xs tabular-nums text-muted">
+          {!bills.length ? `${total!.amount.toLocaleString("ko-KR")}원 · 아직 나누지 않음` : !left.length ? `모두 받았습니다 · ${bills.reduce((n, b) => n + receivedOf(b), 0).toLocaleString("ko-KR")}원` : `${next.name} ${next.amount.toLocaleString("ko-KR")}원 · ${next.due ? `${shortDate(next.due)}까지` : "받을 날 미정"}${left.length > 1 ? ` · 외 ${left.length - 1}건` : ""}`}
+        </span>
+      </span>
+      <span className="shrink-0 text-xs font-bold text-accent">{!bills.length ? "나누기 →" : "보기 →"}</span>
     </Link>
   );
 }

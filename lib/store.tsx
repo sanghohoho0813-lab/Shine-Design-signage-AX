@@ -1,13 +1,14 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type PhotoKind, type ProjectPhoto, type Quote } from "./data";
+import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Bill, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type PhotoKind, type ProjectPhoto, type Quote } from "./data";
 import {
   defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, NOTE_KEYS, SCHEMA_VERSION,
   type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
   type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview, type NoteKey,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
+import { payBill } from "./bill";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
 import { revertChange } from "./undo";
 import { localDate } from "./date";
@@ -82,6 +83,12 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   sendQuote: (id: string, q: Quote, sent: { on: string; how: string }) => Project | null;
   /** 잘못 기록했을 때 — 견적서를 다시 고칠 수 있게 연다. 단계·금액은 그대로 둔다 */
   unsendQuote: (id: string, quoteId: string) => Project | null;
+  /** v30 — 받을 돈. 셋 다 되돌리기용 직전 모습을 돌려준다 */
+  addBills: (id: string, rows: { name: string; amount: number; due?: string }[]) => Project | null;
+  saveBill: (id: string, b: Omit<Bill, "at" | "by">) => Project | null;
+  removeBill: (id: string, billId: string) => Project | null;
+  /** 들어온 돈을 적는다. 적게 들어왔으면 나머지를 새 줄로 남긴다 */
+  receiveBill: (id: string, billId: string, on: string, amount: number) => Project | null;
   setCloseout: (id: string, doc: (typeof CLOSEOUT_DOCS)[number], done: boolean) => void;
   /** v19 — 팀(담당자) 목록. 1인당 KPI의 분모, 담당자 선택지 */
   setTeam: (names: string[]) => void;
@@ -476,6 +483,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const left = photos.filter((x) => !photoIds.includes(x.id));
           return { ...rest, ...(left.length ? { photos: left } : {}), deletedPhotos: [...(p.deletedPhotos ?? []), ...photoIds] };
         });
+        return prev;
+      },
+      addBills: (id, list) => {
+        const prev = find(id);
+        if (!prev || !list.length) return null;
+        mutProject(id, (p, at) => ({ ...p, bills: [...(p.bills ?? []), ...list.map((x) => ({ id: uid("b"), at, ...by, name: x.name, amount: x.amount, ...(x.due ? { due: x.due } : {}) }))] }));
+        track("ax_bill_plan", { id, parts: list.length });
+        return prev;
+      },
+      saveBill: (id, b) => {
+        const prev = find(id);
+        if (!prev) return null;
+        mutProject(id, (p, at) => ({ ...p, bills: p.bills?.some((x) => x.id === b.id) ? p.bills.map((x) => (x.id === b.id ? { ...b, at, ...by } : x)) : [...(p.bills ?? []), { ...b, at, ...by }] }));
+        return prev;
+      },
+      removeBill: (id, billId) => {
+        const prev = find(id);
+        if (!prev?.bills?.some((b) => b.id === billId)) return null;
+        mutProject(id, (p) => { const { bills = [], ...rest } = p; const left = bills.filter((b) => b.id !== billId); return { ...rest, ...(left.length ? { bills: left } : {}), deletedBills: [...(p.deletedBills ?? []), billId] }; });
+        return prev;
+      },
+      receiveBill: (id, billId, on, amount) => {
+        const prev = find(id);
+        if (!prev?.bills?.some((b) => b.id === billId)) return null;
+        const rest = uid("b");
+        mutProject(id, (p, at) => ({ ...p, bills: p.bills?.flatMap((b) => (b.id === billId ? payBill({ ...b, ...by }, on, amount, rest, at) : [b])) }));
+        track("ax_bill_paid", { id });
         return prev;
       },
       saveQuote: (id, q) => {

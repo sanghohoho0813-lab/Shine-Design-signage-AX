@@ -199,7 +199,7 @@ export type IconName = keyof typeof Icons;
  * 그래야 4단계가 어느 배경에서도 다 읽힌다.
  */
 export function menuToneColor(color: string, tone: number = 1, onDark = true) {
-  const step = Math.min(3, Math.max(0, Math.round(tone) - 1));
+  const step = Math.min(4, Math.max(0, Math.round(tone) - 1));
   if (step === 0) return color;
   return onDark
     ? `color-mix(in srgb, ${color} ${100 - step * 15}%, #ffffff)`

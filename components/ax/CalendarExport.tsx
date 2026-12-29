@@ -16,7 +16,7 @@ import { toast } from "@/components/Toast";
 const RANGES = [[14, "2주"], [30, "한 달"], [90, "석 달"]] as const;
 
 export function CalendarExport({ events, onClose }: { events: Ev[]; onClose: () => void }) {
-  const { me } = useApp();
+  const { me, role } = useApp();
   const today = localDate();
   const [days, setDays] = useState(30);
   const [kinds, setKinds] = useState<EvKind[]>(EV_KINDS);
@@ -41,7 +41,7 @@ export function CalendarExport({ events, onClose }: { events: Ev[]; onClose: () 
         <div className="flex-1 space-y-4 p-5">
           <p className="text-sm leading-relaxed text-ink-2">앱을 열지 않아도 폰이 알려 줍니다. 납기와 마감은 <b>전날 오전 9시</b>, 다시 볼 일은 <b>그날 오전 9시</b>입니다.</p>
           <div><p className="text-xs font-semibold text-ink-2">기간</p><div className="mt-1.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="기간">{RANGES.map(([n, l]) => <button key={n} type="button" role="radio" aria-checked={days === n} onClick={() => setDays(n)} className={chip(days === n)}>앞으로 {l}</button>)}</div></div>
-          <div><p className="text-xs font-semibold text-ink-2">담을 것</p><div className="mt-1.5 flex flex-wrap gap-1.5">{EV_KINDS.map((k) => { const n = ahead.filter((e) => e.kind === k).length; return <button key={k} type="button" aria-pressed={kinds.includes(k)} onClick={() => setKinds((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]))} className={chip(kinds.includes(k))}>{k} {n}</button>; })}</div></div>
+          <div><p className="text-xs font-semibold text-ink-2">담을 것</p><div className="mt-1.5 flex flex-wrap gap-1.5">{EV_KINDS.filter((k) => k !== "입금 예정" || role !== "staff").map((k) => { const n = ahead.filter((e) => e.kind === k).length; return <button key={k} type="button" aria-pressed={kinds.includes(k)} onClick={() => setKinds((x) => (x.includes(k) ? x.filter((y) => y !== k) : [...x, k]))} className={chip(kinds.includes(k))}>{k} {n}</button>; })}</div></div>
           <div className="space-y-2 text-sm text-ink-2">
             <label className="tap flex min-h-9 items-center gap-2.5"><input type="checkbox" checked={alarm} onChange={(e) => setAlarm(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" /> 알림도 함께</label>
             {me && <label className="tap flex min-h-9 items-center gap-2.5"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} className="h-4 w-4 accent-[var(--accent)]" /> {me} 담당만</label>}

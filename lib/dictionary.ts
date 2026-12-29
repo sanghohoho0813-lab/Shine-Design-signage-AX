@@ -84,6 +84,22 @@ export const ENTITIES: EntityDef[] = [
     ],
   },
   {
+    entity: "Bill",
+    ko: "받을 돈",
+    sor: { now: "localStorage · projects[].bills", next: "Supabase bills (홈택스·은행 연동 전까지 사람이 입력)" },
+    writer: "대표",
+    update: "나누기 · 세금계산서 발행 · 입금 기록",
+    sensitivity: "높음",
+    retention: "영구",
+    ai: "집계만",
+    fields: [
+      { key: "name / amount", type: "string, number", desc: "계약금·중도금·잔금 · 부가세를 더한 받을 총액" },
+      { key: "due", type: "date?", desc: "받기로 한 날. 없으면 '지남'으로 세지 않음" },
+      { key: "issued / paid", type: "date?", desc: "세금계산서를 낸 날 · 들어온 날 — 사람이 누른 것만" },
+      { key: "received", type: "number?", desc: "적은 금액과 다르게 들어왔을 때만" },
+    ],
+  },
+  {
     entity: "Photo",
     ko: "현장 사진",
     sor: { now: "파일은 이 기기 IndexedDB(shine-ax-photos) · 설명은 projects[].photos", next: "Supabase Storage + photos" },

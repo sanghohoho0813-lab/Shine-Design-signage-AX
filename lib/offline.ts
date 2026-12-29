@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 
 const KEY = "shine-offline-v1";
-export const OFFLINE_ROUTES = ["/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet", "/ax/schedule", "/ax/production", "/ax/production/sheet", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos", "/ax/evidence/report", "/ax/why-ax", "/ax/settings"];
+export const OFFLINE_ROUTES = ["/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet", "/ax/money", "/ax/schedule", "/ax/production", "/ax/production/sheet", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos", "/ax/evidence/report", "/ax/why-ax", "/ax/settings"];
 
 export interface OfflineState { ready: string | null; build: string }
 /** 빌드할 때 박아 넣는 번호(next.config) — 화면 하나만 바뀌어도 달라진다 */
