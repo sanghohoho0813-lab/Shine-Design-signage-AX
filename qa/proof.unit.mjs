@@ -1,7 +1,7 @@
 /* 시안·승인 단위 테스트 (v32).  실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul";
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("proof", "data", "state", "merge", "todo", "activity", "evidence", "undo", "order", "weekly", "note");
+const L = await loadLib("proof", "data", "state", "merge", "todo", "activity", "evidence", "undo", "tomb", "order", "weekly", "note");
 const { ok, finish } = suite();
 const at = (d, t = "10:00:00") => new Date(`${d}T${t}+09:00`).toISOString();
 const T = "2026-09-15";
@@ -36,6 +36,8 @@ ok("merge: an answer recorded on one phone reaches the other; the same round wri
 const dA = S([F(1, "2026-09-05", { id: "pf-a", at: at("2026-09-08"), note: "3안" })]), dB = S([F(1, "2026-09-06", { id: "pf-b", at: at("2026-09-06"), answer: ans(true, "2026-09-07", { who: "김주무관" }) })]);
 ok("merge: the same round noted on two phones → both lines, and the round reads as approved, not as waiting", [m(dA, dB), m(dB, dA)].every((r) => { const p = P(r); return r.length === 2 && L.twinRevs(p).join() === "1" && L.lastProof(p).id === "pf-b" && L.proofWait(p, T) === null && L.proofGate(p).warn === null && L.nextRev(p) === 2; }));
 ok("merge: an answer recorded later on the other phone still arrives", (() => { const ab = L.mergeStates(S([sent]), S([F(1, "2026-09-02", { id: "pf-b" })])).state; const later = S([F(1, "2026-09-02", { id: "pf-b", at: at("2026-09-12"), answer: ans(true, "2026-09-12") })]); return one(L.mergeStates(ab, later).state).proofs.some((x) => x.id === "pf-b" && x.answer?.ok); })());
+ok("tombs: each phone deletes the other line of a doubled round → the approval is not lost", (() => { const A = F(1, "2026-09-05", { id: "pf-a" }), C = F(1, "2026-09-06", { id: "pf-b", answer: ans(true, "2026-09-07") }); const r = m(S([A], { deletedProofs: [L.tomb(C, true)] }), S([C], { deletedProofs: [L.tomb(A, false)] })); return r.length === 2 && L.approvedProof(P(r)).id === "pf-b"; })());
+ok("tombs: deleting a waiting line doesn't delete an answer that arrived elsewhere", (() => { const w = F(1, "2026-09-05", { id: "pf-a" }); return m(S(undefined, { deletedProofs: [L.tomb({ ...w, at: at("2026-09-09") }, false)] }), S([{ ...w, at: at("2026-09-08"), answer: ans(true, "2026-09-08") }]))?.[0].answer.ok === true; })());
 ok("merge: settles", (() => { const ab = L.mergeStates(dA, dB).state, ba = L.mergeStates(dB, ab).state; return !L.mergeStates(ab, ba).summary.any; })());
 ok("merge: a round undone here does not delete the one recorded there", m(S(undefined, { deletedProofs: ["pf-a"] }), dB)[0].answer.ok);
 ok("undo: an answer taken back doesn't return from another device", (() => { const b = P([sent]), a = P([done]); const u = L.settleUndo(L.revertChange(b, a, a), a, at("2026-09-05", "10:00:05")); return !u.proofs[0].answer && !m(L.normalizeState({ projects: [u], updatedAt: at(T) }), S([done]))[0].answer; })());

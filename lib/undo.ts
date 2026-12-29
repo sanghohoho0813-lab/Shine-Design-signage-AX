@@ -4,6 +4,8 @@
    되돌리기를 누르면 메모까지 사라졌다. 이제 세 시점(하기 전·한 직후·지금)을 비교해
    그 행동이 바꾼 필드와 그 행동이 더한 이력 줄만 걷어낸다.
 --------------------------------------------------------------------------- */
+import { mergeTombs, tomb, type Row } from "./tomb";
+
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
 export function revertChange<T extends object>(before: T, after: T, current: T): T {
@@ -32,28 +34,25 @@ export function revertChange<T extends object>(before: T, after: T, current: T):
 }
 
 /** 되돌린 것도 '지금 고친 것'이다(v30) — 그 사이 다른 기기와 합쳤다면, 옛 시각 그대로는 되돌리기 전 모습이 다시 이긴다.
-    받을 돈과 시안처럼 '같은 id는 나중 것'으로 합치는 목록에 쓴다. 사라진 줄은 '지운 것'으로 남기고,
-    지웠다가 되살린 줄은 새 id를 준다 — 옛 id는 다른 기기에 '지운 것'으로 가 있을 수 있다 */
-type Row = { id: string; at: string };
-const LISTS = [["bills", "deletedBills"], ["proofs", "deletedProofs"]] as const;
+    받을 돈과 시안에 쓴다. 되돌려 없어진 줄은 '지운 표시'를 남기고(lib/tomb.ts), 되살아난 줄은 지금 시각을 얻어 그 표시보다 나중이 된다 */
+const LISTS = [["bills", "deletedBills", "paid"], ["proofs", "deletedProofs", "answer"]] as const;
+const CLOCKS = [["amount", "amountAt"], ["paid", "paidAt"], ["received", "paidAt"], ["issued", "issuedAt"]] as const;
+type Loose = Row & Record<string, unknown>;
 export function settleUndo<T extends object>(next: T, was: T, at: string): T {
   let out = next as Record<string, unknown>;
   const before = was as Record<string, unknown>;
-  for (const [key, deadKey] of LISTS) {
-    const rows = out[key] as Row[] | undefined, old = new Map(((before[key] ?? []) as Row[]).map((r) => [r.id, r]));
-    const kept = new Set((rows ?? []).map((r) => r.id)), gone = [...old.keys()].filter((id) => !kept.has(id));
-    const changed = (r: Row) => !same(old.get(r.id), r);
+  for (const [key, deadKey, mark] of LISTS) {
+    const rows = out[key] as Loose[] | undefined, old = new Map(((before[key] ?? []) as Loose[]).map((r) => [r.id, r]));
+    const kept = new Set((rows ?? []).map((r) => r.id)), gone = [...old.values()].filter((r) => !kept.has(r.id));
+    const changed = (r: Loose) => !same(old.get(r.id), r);
     if (!gone.length && !(rows ?? []).some(changed)) continue;
-    const dead = new Set([...((before[deadKey] ?? []) as string[]), ...((out[deadKey] ?? []) as string[]), ...gone]), used = new Set([...kept, ...old.keys(), ...dead]);
-    const fresh = (id: string) => { let k = id; while (used.has(k)) k += "r"; used.add(k); return k; };
     const list = rows?.map((r) => {
       if (!changed(r)) return r;
-      // 받을 돈은 입금과 계산서를 따로 견준다(mergeBill) — 되돌린 쪽의 시각을 새로 적는다
-      const o = (old.get(r.id) ?? {}) as Record<string, unknown>, n = r as unknown as Record<string, unknown>;
-      const money = key === "bills" && ["amount", "paid", "received"].some((k) => !same(o[k], n[k])), paper = key === "bills" && !same(o.issued, n.issued);
-      return { ...r, at, ...(money ? { moneyAt: at } : {}), ...(paper ? { issuedAt: at } : {}), ...(dead.has(r.id) ? { id: fresh(r.id) } : {}) };
+      const o = old.get(r.id) ?? ({} as Loose);
+      return { ...r, at, ...(key === "bills" ? Object.fromEntries(CLOCKS.filter(([f]) => !same(o[f], r[f])).map(([, k]) => [k, at])) : {}) };
     });
-    out = { ...out, ...(list ? { [key]: list } : {}), ...(dead.size ? { [deadKey]: [...dead] } : {}) };
+    const dead = mergeTombs(before[deadKey] as string[] | undefined, out[deadKey] as string[] | undefined, gone.map((r) => tomb(r, !!r[mark])));
+    out = { ...out, ...(list ? { [key]: list } : {}), ...(dead.length ? { [deadKey]: dead } : {}) };
   }
   return out as T;
 }

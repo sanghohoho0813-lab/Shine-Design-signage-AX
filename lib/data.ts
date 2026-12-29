@@ -114,6 +114,7 @@ export interface Project {
   deletedPhotos?: string[];
   /** v30 — 받을 돈. 계약금·중도금·잔금처럼 나눠 적는다. 규칙은 lib/bill.ts */
   bills?: Bill[];
+  /** 지운 표시 — lib/tomb.ts */
   deletedBills?: string[];
   /** v32 — 보낸 시안과 받은 답. 규칙은 lib/proof.ts */
   proofs?: Proof[];
@@ -218,9 +219,10 @@ export interface Bill {
   paid?: string;
   /** 들어온 돈이 적은 금액과 다를 때만 */
   received?: number;
-  /** 금액·입금을 마지막으로 바꾼 시각 / 계산서를 마지막으로 바꾼 시각 — 합칠 때 따로 견준다.
-      한쪽이 입금을 적고 다른 쪽이 계산서를 적었으면 둘 다 살아야 한다 */
-  moneyAt?: string;
+  /** 금액 · 입금 · 계산서를 각각 마지막으로 바꾼 시각 — 합칠 때 따로 견준다.
+      한쪽이 입금을 적고 다른 쪽이 금액이나 계산서를 고쳤으면 둘 다 살아야 한다 */
+  amountAt?: string;
+  paidAt?: string;
   issuedAt?: string;
   /** 한 번에 나눈 줄들의 표시. 두 기기에서 따로 나눈 것이 함께 있는지 알아보는 데만 쓴다 */
   plan?: string;

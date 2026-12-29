@@ -9,6 +9,7 @@
 import { STAGES, isLost, isVoid, type Bill, type Project } from "./data";
 import { dayOf, daysBetween, isDate } from "./date";
 import { lastSent, quoteTotals } from "./quote";
+import { mergeRows } from "./tomb";
 
 export type BillState = "입금" | "지남" | "입금 대기" | "발행 전";
 export function billState(b: Pick<Bill, "paid" | "issued" | "due">, today: string): BillState {
@@ -49,7 +50,14 @@ export function splitAmount(total: number, parts: Part[]): { name: string; amoun
 }
 
 /** 겹친 기록이 있는 프로젝트 — 화면의 합계에 들어가는 것만 */
-export const conflicted = (projects: Project[], archived: Project[]) => counted(projects, archived).filter((p) => billConflict(p));
+export const conflicted = (projects: Project[], archived: Project[]) => [...projects, ...archived.filter((p) => !isVoid(p))].filter((p) => billConflict(p));
+/** 사람이 골라 겹침이 풀렸으면 남은 줄을 한 묶음으로 — 나중에 금액이 늘어도 다시 '두 벌'이라고 하지 않게 */
+export function onePlan(p: Project, at: string): Project {
+  const keys = new Set((p.bills ?? []).map((b) => b.plan).filter(Boolean));
+  if (keys.size < 2 || billConflict(p)) return p;
+  const plan = [...keys].sort()[0];
+  return { ...p, bills: p.bills!.map((b) => (b.plan && b.plan !== plan ? { ...b, plan, at } : b)) };
+}
 
 export interface BillRow { p: Project; b: Bill; state: BillState; /** 약속한 날에서 며칠 지났는지 */ late: number }
 /** 살아 있는 프로젝트와, 치웠지만 받을 돈이 남았을 수 있는 프로젝트. 취소된 일은 이미 들어온 돈만 센다(통장과 맞아야 한다). 스팸·중복은 뺀다 */
@@ -89,11 +97,10 @@ export function monthFlow(rows: BillRow[], today: string, n = 6): { month: strin
 export function payBill(b: Bill, on: string, amount: number, newId: string, at: string): Bill[] {
   const got = Math.max(0, Math.round(amount));
   if (!got) return [b];
-  const { received: _r, ...old } = b; void _r;
-  const rest = { ...old, moneyAt: at };
-  if (got >= b.amount) return [{ ...rest, paid: on, at, ...(got !== b.amount ? { received: got } : {}) }];
+  const { received: _r, ...rest } = b; void _r;
+  if (got >= b.amount) return [{ ...rest, paid: on, at, paidAt: at, ...(got !== b.amount ? { received: got } : {}) }];
   const base = b.name.replace(/ \(나머지\)$/, "");
-  return [{ ...rest, amount: got, paid: on, at }, { ...rest, id: newId, name: `${base} (나머지)`, amount: b.amount - got, at, from: b.id, whole: b.amount }];
+  return [{ ...rest, amount: got, paid: on, at, amountAt: at, paidAt: at }, { ...rest, id: newId, name: `${base} (나머지)`, amount: b.amount - got, at, from: b.id, whole: b.amount }];
 }
 
 const won = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -123,24 +130,26 @@ export function normalizeBill(raw: unknown): Bill | null {
   const day = (k: string) => (isDate(x[k]) ? { [k]: x[k] } : {});
   const time = (v: unknown) => (typeof v === "string" && !Number.isNaN(Date.parse(v)) ? v : "");
   const got = Math.round(Number(x.received));
-  return { id: x.id, name: typeof x.name === "string" && x.name.trim() ? x.name : "받을 돈", amount, at: time(x.at) || new Date(0).toISOString(), ...(typeof x.by === "string" ? { by: x.by } : {}), ...day("due"), ...day("issued"), ...day("paid"), ...(isDate(x.paid) && Number.isFinite(got) && got > 0 && got !== amount ? { received: got } : {}), ...(time(x.moneyAt) ? { moneyAt: time(x.moneyAt) } : {}), ...(time(x.issuedAt) ? { issuedAt: time(x.issuedAt) } : {}), ...(typeof x.plan === "string" && x.plan ? { plan: x.plan } : {}), ...(typeof x.from === "string" && x.from ? { from: x.from } : {}), ...(Number(x.whole) > 0 ? { whole: Math.round(Number(x.whole)) } : {}) } as Bill;
+  return { id: x.id, name: typeof x.name === "string" && x.name.trim() ? x.name : "받을 돈", amount, at: time(x.at) || new Date(0).toISOString(), ...(typeof x.by === "string" ? { by: x.by } : {}), ...day("due"), ...day("issued"), ...day("paid"), ...(isDate(x.paid) && Number.isFinite(got) && got > 0 && got !== amount ? { received: got } : {}), ...(time(x.amountAt) ? { amountAt: time(x.amountAt) } : {}),
+    // 시각이 없는 옛 기록 — 적혀 있는 입금·계산서는 그 줄을 마지막으로 고친 때의 것으로 본다. '바꾼 적 없음'으로 두면 다른 쪽에 진다
+    ...(time(x.paidAt) ? { paidAt: time(x.paidAt) } : isDate(x.paid) && time(x.at) ? { paidAt: time(x.at) } : {}), ...(time(x.issuedAt) ? { issuedAt: time(x.issuedAt) } : isDate(x.issued) && time(x.at) ? { issuedAt: time(x.at) } : {}), ...(typeof x.plan === "string" && x.plan ? { plan: x.plan } : {}), ...(typeof x.from === "string" && x.from ? { from: x.from.split("@")[0] } : {}), ...(Number(x.whole) > 0 ? { whole: Math.round(Number(x.whole)) } : {}) } as Bill;
 }
-/** 같은 줄을 두 기기에서 고쳤다 — 이름·날짜는 나중에 고친 쪽, 입금(금액)과 계산서는 각각 나중에 적은 쪽 */
+/** 같은 줄을 두 기기에서 고쳤다 — 이름·날짜는 나중에 고친 쪽, 금액·입금·계산서는 각각 나중에 적은 쪽.
+    입금을 적은 뒤 다른 쪽에서 금액이 바뀌었으면, 실제로 들어온 돈을 따로 적어 둔다 */
 function mergeBill(a: Bill, b: Bill): Bill {
   const base = a.at !== b.at ? (a.at > b.at ? a : b) : JSON.stringify(a) < JSON.stringify(b) ? a : b;
-  const later = (k: "moneyAt" | "issuedAt") => ((a[k] ?? "") === (b[k] ?? "") ? base : (a[k] ?? "") > (b[k] ?? "") ? a : b);
-  const m = later("moneyAt"), i = later("issuedAt");
-  const { paid: _p, received: _r, moneyAt: _m, issued: _i, issuedAt: _t, ...rest } = base; void _p; void _r; void _m; void _i; void _t;
-  return { ...rest, amount: m.amount, ...(m.paid ? { paid: m.paid } : {}), ...(m.received !== undefined ? { received: m.received } : {}), ...(m.moneyAt ? { moneyAt: m.moneyAt } : {}), ...(i.issued ? { issued: i.issued } : {}), ...(i.issuedAt ? { issuedAt: i.issuedAt } : {}) };
+  const later = (k: "amountAt" | "paidAt" | "issuedAt") => ((a[k] ?? "") === (b[k] ?? "") ? base : (a[k] ?? "") > (b[k] ?? "") ? a : b);
+  const n = later("amountAt"), m = later("paidAt"), i = later("issuedAt");
+  const { paid: _p, received: _r, amountAt: _n, paidAt: _m, issued: _i, issuedAt: _t, ...rest } = base; void _p; void _r; void _n; void _m; void _i; void _t;
+  const got = m.paid ? m.received ?? m.amount : undefined;
+  return { ...rest, amount: n.amount, ...(n.amountAt ? { amountAt: n.amountAt } : {}), ...(m.paid ? { paid: m.paid } : {}), ...(got !== undefined && got !== n.amount ? { received: got } : {}), ...(m.paidAt ? { paidAt: m.paidAt } : {}), ...(i.issued ? { issued: i.issued } : {}), ...(i.issuedAt ? { issuedAt: i.issuedAt } : {}) };
 }
-/** 합치기 — 사람이 지운 줄만 빼고 모두 살린다. **저절로 지우지 않는다**: 돈 기록을 규칙이 짐작해 버리면 진짜 입금이 사라진다.
-    두 기기에서 따로 적어 겹친 것은 billConflict가 찾아 화면에 보이고, 사람이 고른다 */
+/** 합치기 — 모두 살린다. **저절로 지우지 않는다**: 돈 기록을 규칙이 짐작해 버리면 진짜 입금이 사라진다.
+    사람이 지운 줄도 '그 사람이 본 모습'까지만 지운다(lib/tomb.ts). 겹친 것은 billConflict가 찾아 화면에 보이고, 사람이 고른다 */
 export function mergeBills(a: Bill[] | undefined, b: Bill[] | undefined, dead: string[]): Bill[] | undefined {
-  if (!a && !b) return undefined;
-  const m = new Map((a ?? []).map((x) => [x.id, x]));
-  for (const x of b ?? []) { const cur = m.get(x.id); m.set(x.id, cur ? mergeBill(cur, x) : x); }
-  const out = [...m.values()].filter((x) => !dead.includes(x.id));
-  return out.length ? out : undefined;
+  const rows = mergeRows(a, b, dead, { same: mergeBill, marked: (x) => !!x.paid, group: () => "" });
+  // 한쪽은 일부 입금으로 줄을 나눴고, 다른 쪽은 나누기 전의 줄 전체에 계산서를 냈다 — 그 계산서는 나머지에도 걸려 있다
+  return rows?.map((x) => { if (!x.from || x.issued || x.issuedAt) return x; const up = [...(a ?? []), ...(b ?? [])].find((y) => y.id === x.from && y.issued && y.amount >= (x.whole ?? Infinity)); return up ? { ...x, issued: up.issued, issuedAt: up.issuedAt ?? up.at } : x; });
 }
 /** 겹친 기록 — ① 따로 나눈 묶음이 둘 이상이고 합이 계약금액을 넘는다  ② 일부 입금의 '나머지'가 겹치거나, 원래 줄이 되돌려졌는데 나머지가 남았다.
     한쪽을 지워 합이 맞으면 저절로 사라진다 */
@@ -152,8 +161,10 @@ export function billConflict(p: Pick<Project, "bills" | "quotes" | "budget">): B
     if (!total || planned.reduce((n, b) => n + b.amount, 0) > total.amount) return { kind: "plan", sets: keys.map((k) => planned.filter((b) => b.plan === k)) };
   }
   for (const up of bills) {
-    const rows = bills.filter((b) => b.from === up.id && !b.paid);
-    if (rows.length && (rows.length > 1 || up.amount >= rows[0].whole!) && up.amount + rows.reduce((n, b) => n + b.amount, 0) > rows[0].whole!) return { kind: "rest", name: up.name, rows };
+    const all = bills.filter((b) => b.from === up.id), rows = all.filter((b) => !b.paid), whole = Math.max(0, ...all.map((b) => b.whole ?? 0));
+    // 원래 줄은 적어 둔 금액과 실제로 들어온 돈 중 큰 쪽으로 — 여기서 일부만, 저기서 전부 받았다고 적었으면 나머지는 없는 돈이다
+    const main = Math.max(up.amount, receivedOf(up));
+    if (rows.length && (all.length > 1 || main >= whole) && main + all.reduce((n, b) => n + b.amount, 0) > whole) return { kind: "rest", name: up.name, rows };
   }
   return null;
 }

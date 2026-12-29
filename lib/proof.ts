@@ -8,6 +8,7 @@
 --------------------------------------------------------------------------- */
 import { STAGES, type Project, type Proof } from "./data";
 import { daysBetween, isDate, shortDate } from "./date";
+import { mergeRows } from "./tomb";
 
 export const PROOF_HOW = ["카톡·문자", "이메일", "직접 보여줌"] as const;
 /** 보낸 뒤(또는 수정 요청을 받은 뒤) 이 일수가 지나면 알린다 */
@@ -72,14 +73,10 @@ export function normalizeProof(raw: unknown): Proof | null {
     ...(a && isDate(a.on) ? { answer: { ok: a.ok === true, on: a.on, at: time(a.at) || at, ...(s(a.who) ? { who: s(a.who) } : {}), ...(s(a.note) ? { note: s(a.note) } : {}), ...(s(a.by) ? { by: s(a.by) } : {}) } } : {}),
   };
 }
-/** 합치기 — 같은 줄은 나중에 고친 것, 사람이 지운 줄만 뺀다. 두 기기에서 같은 차수를 따로 적었으면 둘 다 둔다:
-    승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다(twinRevs가 찾아 화면이 알린다) */
-export function mergeProofs(a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): Proof[] | undefined {
-  if (!a && !b) return undefined;
-  const m = new Map((a ?? []).map((x) => [x.id, x]));
-  for (const x of b ?? []) { const cur = m.get(x.id); if (!cur || x.at > cur.at) m.set(x.id, x); }
-  const out = [...m.values()].filter((x) => !dead.includes(x.id));
-  return out.length ? out : undefined;
-}
+/** 합치기 — 같은 줄은 나중에 고친 것. 두 기기에서 같은 차수를 따로 적었으면 둘 다 둔다:
+    승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다(twinRevs가 찾아 화면이 알린다).
+    지운 줄은 '지운 사람이 본 모습'까지만 지운다 — 그 뒤에 다른 기기에서 받은 답은 살아남는다 */
+export const mergeProofs = (a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): Proof[] | undefined =>
+  mergeRows(a, b, dead, { same: (x, y) => (y.at > x.at ? y : x), marked: (x) => !!x.answer, group: (x) => String(x.rev) });
 /** 두 줄 이상인 차수들 */
 export const twinRevs = (p: Pick<Project, "proofs">): number[] => { const n = new Map<number, number>(); p.proofs?.forEach((x) => n.set(x.rev, (n.get(x.rev) ?? 0) + 1)); return [...n].filter(([, c]) => c > 1).map(([r]) => r); };

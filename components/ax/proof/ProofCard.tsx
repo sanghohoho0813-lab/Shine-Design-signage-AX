@@ -48,6 +48,9 @@ function ProofSheet({ project: p, onClose }: { project: Project; onClose: () => 
   const today = localDate();
   const list = byRev(p), last = list[0], w = proofWait(p, today);
   const [form, setForm] = useState<null | "send" | "ok" | "fix">(last ? null : "send");
+  /* 두 기기에서 따로 적어 같은 차수가 둘일 때 — 위에 보이지 않는 줄의 답도 적을 수 있어야 한다 */
+  const [target, setTarget] = useState<string | null>(null);
+  const about = list.find((x) => x.id === target) ?? last;
   const undo = (msg: string, prev: Project | null) => { if (prev) toastUndo(msg, () => restoreProject(prev)); };
   const say = async (again: boolean) => { const ok = await copyText(proofMessage(p, last, COMPANY, again)); toast(ok ? "문구를 복사했습니다 — 카톡이나 메일에 붙여넣으세요" : "복사할 수 없습니다", ok ? "ok" : "info"); };
   const tel = p.contact?.phone?.replace(/[^\d+]/g, "");
@@ -76,12 +79,12 @@ function ProofSheet({ project: p, onClose }: { project: Project; onClose: () => 
           )}
           {(form === "send" || !last) && <SendForm project={p} onDone={() => setForm(null)} first={!last} onCancel={last ? () => setForm(null) : onClose} />}
           {last && (form === "ok" || form === "fix") && (
-            <AnswerForm key={form} ok={form === "ok"} proof={last} who={p.contact?.name ?? ""} onCancel={() => setForm(null)} onSave={(a) => { undo(a.ok ? `${last.rev}차 시안 승인을 적었습니다` : `${last.rev}차 수정 요청을 적었습니다`, answerProof(p.id, last.id, a)); setForm(null); }} />
+            <AnswerForm key={form + about.id} ok={form === "ok"} proof={about} who={p.contact?.name ?? ""} onCancel={() => { setForm(null); setTarget(null); }} onSave={(a) => { undo(a.ok ? `${about.rev}차 시안 승인을 적었습니다` : `${about.rev}차 수정 요청을 적었습니다`, answerProof(p.id, about.id, a)); setForm(null); setTarget(null); }} />
           )}
           {twinRevs(p).length > 0 && <p className="rounded-xl bg-[var(--ic-sales)]/8 px-3.5 py-2.5 text-xs leading-relaxed text-ink-2" data-testid="proof-twin">{twinRevs(p).join("·")}차가 두 줄입니다. 두 기기에서 따로 적은 것입니다. 같은 시안이면 ⋯에서 한 줄을 지우세요.</p>}
           {list.length > 0 && (
             <ol className="space-y-2" aria-label="차수별 시안">
-              {list.map((x) => <Item key={x.id} p={p} x={x} onReset={() => undo(`${x.rev}차의 답을 지웠습니다`, answerProof(p.id, x.id, null))} onRemove={() => undo(`${x.rev}차 시안 기록을 지웠습니다`, removeProof(p.id, x.id))} />)}
+              {list.map((x) => <Item key={x.id} p={p} x={x} onAnswer={!x.answer && x.id !== last.id ? (ok) => { setTarget(x.id); setForm(ok ? "ok" : "fix"); } : undefined} onReset={() => undo(`${x.rev}차의 답을 지웠습니다`, answerProof(p.id, x.id, null))} onRemove={() => undo(`${x.rev}차 시안 기록을 지웠습니다`, removeProof(p.id, x.id))} />)}
             </ol>
           )}
           <p className="text-[0.6875rem] leading-relaxed text-muted">여기 적는 것은 받은 답의 기록입니다. 고객이 이 앱에서 직접 승인하는 것이 아니므로, 카톡이나 메일의 답장은 지우지 말고 두세요. 승인한 차수는 발주서에 함께 적힙니다.</p>
@@ -91,7 +94,7 @@ function ProofSheet({ project: p, onClose }: { project: Project; onClose: () => 
   );
 }
 
-function Item({ p, x, onReset, onRemove }: { p: Project; x: Proof; onReset: () => void; onRemove: () => void }) {
+function Item({ p, x, onAnswer, onReset, onRemove }: { p: Project; x: Proof; onAnswer?: (ok: boolean) => void; onReset: () => void; onRemove: () => void }) {
   const [more, setMore] = useState(false);
   const pics = (x.photos ?? []).map((id) => p.photos?.find((ph) => ph.id === id)).filter((ph): ph is NonNullable<typeof ph> => !!ph);
   return (
@@ -104,7 +107,7 @@ function Item({ p, x, onReset, onRemove }: { p: Project; x: Proof; onReset: () =
       {x.note && <p className="mt-1.5 whitespace-pre-wrap break-words text-[0.8125rem] leading-relaxed text-ink-2">{x.note}</p>}
       {pics.length > 0 && <ul className="mt-2 grid grid-cols-4 gap-1.5">{pics.map((ph) => <li key={ph.id} className="aspect-square overflow-hidden rounded-lg border border-line"><PhotoImg photo={ph} size="thumb" className="h-full w-full object-cover" alt={`${x.rev}차 시안`} /></li>)}</ul>}
       {x.answer && <p className="mt-2 rounded-lg bg-canvas px-3 py-2 text-xs leading-relaxed text-ink-2"><b className="text-ink">{x.answer.ok ? "승인" : "수정 요청"}</b> · {dateLabel(x.answer.on)}{x.answer.who ? ` · ${x.answer.who}` : ""}{x.answer.note && <span className="mt-0.5 block whitespace-pre-wrap break-words">{x.answer.note}</span>}</p>}
-      {more && <div className="mt-2 flex flex-wrap gap-1.5">{x.answer && <button type="button" onClick={() => { setMore(false); onReset(); }} className="tap btn btn-ghost btn-sm">답 지우기</button>}<button type="button" onClick={onRemove} className="tap btn btn-ghost btn-sm text-[var(--ink-risk)]">이 차수 지우기</button></div>}
+      {more && <div className="mt-2 flex flex-wrap gap-1.5">{onAnswer && <><button type="button" onClick={() => { setMore(false); onAnswer(true); }} className="tap btn btn-ghost btn-sm">승인 받음</button><button type="button" onClick={() => { setMore(false); onAnswer(false); }} className="tap btn btn-ghost btn-sm">수정 요청 받음</button></>}{x.answer && <button type="button" onClick={() => { setMore(false); onReset(); }} className="tap btn btn-ghost btn-sm">답 지우기</button>}<button type="button" onClick={onRemove} className="tap btn btn-ghost btn-sm text-[var(--ink-risk)]">이 차수 지우기</button></div>}
     </li>
   );
 }

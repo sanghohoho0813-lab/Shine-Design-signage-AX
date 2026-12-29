@@ -9,7 +9,8 @@ import {
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
 import { nextRev } from "./proof";
-import { payBill } from "./bill";
+import { onePlan, payBill } from "./bill";
+import { mergeTombs, tomb } from "./tomb";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
 import { revertChange, settleUndo } from "./undo";
 import { localDate } from "./date";
@@ -508,7 +509,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeProof: (id, pid) => {
         const prev = find(id);
         if (!prev?.proofs?.some((x) => x.id === pid)) return null;
-        mutProject(id, (p) => { const { proofs = [], ...rest } = p; const left = proofs.filter((x) => x.id !== pid); return { ...rest, ...(left.length ? { proofs: left } : {}), deletedProofs: [...(p.deletedProofs ?? []), pid] }; });
+        mutProject(id, (p) => { const { proofs = [], ...rest } = p; const left = proofs.filter((x) => x.id !== pid); return { ...rest, ...(left.length ? { proofs: left } : {}), deletedProofs: mergeTombs(p.deletedProofs, proofs.filter((x) => x.id === pid).map((x) => tomb(x, !!x.answer))) }; });
         return prev;
       },
       addBills: (id, list) => {
@@ -527,9 +528,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? p.bills.map((x) => {
               if (x.id !== b.id) return x;
               // 폼은 보이는 칸만 돌려준다 — 나눈 묶음 표시 같은 안 보이는 것은 이어받고, 무엇을 바꿨는지에 따라 시각을 적는다
-              const money = x.amount !== b.amount || x.paid !== b.paid || x.received !== b.received, paper = x.issued !== b.issued;
-              const keep = { ...(x.plan ? { plan: x.plan } : {}), ...(x.from ? { from: x.from, whole: x.whole } : {}), ...(x.moneyAt ? { moneyAt: x.moneyAt } : {}), ...(x.issuedAt ? { issuedAt: x.issuedAt } : {}) };
-              return { ...keep, ...b, at, ...by, ...(money ? { moneyAt: at } : {}), ...(paper ? { issuedAt: at } : {}) };
+              const amount = x.amount !== b.amount, money = x.paid !== b.paid || x.received !== b.received, paper = x.issued !== b.issued;
+              const keep = { ...(x.plan ? { plan: x.plan } : {}), ...(x.from ? { from: x.from, whole: x.whole } : {}), ...(x.amountAt ? { amountAt: x.amountAt } : {}), ...(x.paidAt ? { paidAt: x.paidAt } : {}), ...(x.issuedAt ? { issuedAt: x.issuedAt } : {}) };
+              return { ...keep, ...b, at, ...by, ...(amount ? { amountAt: at } : {}), ...(money ? { paidAt: at } : {}), ...(paper ? { issuedAt: at } : {}) };
             })
           : [...(p.bills ?? []), { ...b, at, ...by }] }));
         return prev;
@@ -537,7 +538,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removeBill: (id, ...ids) => {
         const prev = find(id);
         if (!prev?.bills?.some((b) => ids.includes(b.id))) return null;
-        mutProject(id, (p) => { const { bills = [], ...rest } = p; const left = bills.filter((b) => !ids.includes(b.id)); return { ...rest, ...(left.length ? { bills: left } : {}), deletedBills: [...(p.deletedBills ?? []), ...ids] }; });
+        mutProject(id, (p, at) => { const { bills = [], ...rest } = p; const left = bills.filter((b) => !ids.includes(b.id)); return onePlan({ ...rest, ...(left.length ? { bills: left } : {}), deletedBills: mergeTombs(p.deletedBills, bills.filter((b) => ids.includes(b.id)).map((b) => tomb(b, !!b.paid))) }, at); });
         return prev;
       },
       receiveBill: (id, billId, on, amount) => {

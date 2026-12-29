@@ -15,6 +15,7 @@
 import type { Project } from "./data";
 import { mergeBills } from "./bill";
 import { mergeProofs } from "./proof";
+import { mergeTombs } from "./tomb";
 import type { PersistedState, ReportNote } from "./state";
 import { NOTE_KEYS, isReal } from "./state";
 import { mergePhotos } from "./photo";
@@ -87,10 +88,10 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   const deadQ = Array.from(new Set([...(mine.deletedQuotes ?? []), ...(theirs.deletedQuotes ?? [])]));
   set("deletedQuotes", deadQ.length ? deadQ : undefined);
   set("quotes", mergeQuotes(mine.quotes, theirs.quotes, deadQ));
-  const deadB = Array.from(new Set([...(mine.deletedBills ?? []), ...(theirs.deletedBills ?? [])]));
+  const deadB = mergeTombs(mine.deletedBills, theirs.deletedBills);
   set("deletedBills", deadB.length ? deadB : undefined);
   set("bills", mergeBills(mine.bills, theirs.bills, deadB));
-  const deadF = Array.from(new Set([...(mine.deletedProofs ?? []), ...(theirs.deletedProofs ?? [])]));
+  const deadF = mergeTombs(mine.deletedProofs, theirs.deletedProofs);
   set("deletedProofs", deadF.length ? deadF : undefined);
   set("proofs", mergeProofs(mine.proofs, theirs.proofs, deadF));
   const deadP = Array.from(new Set([...(mine.deletedPhotos ?? []), ...(theirs.deletedPhotos ?? [])]));

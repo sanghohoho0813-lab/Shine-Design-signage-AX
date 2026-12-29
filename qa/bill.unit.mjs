@@ -1,7 +1,7 @@
 /* 받을 돈 단위 테스트 (v30).  실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul";
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("bill", "undo", "data", "state", "merge", "todo", "schedule", "activity");
+const L = await loadLib("bill", "undo", "tomb", "data", "state", "merge", "todo", "schedule", "activity");
 const { ok, finish } = suite();
 const at = (d, t = "10:00:00") => new Date(`${d}T${t}+09:00`).toISOString();
 const T = "2026-09-15";
@@ -50,7 +50,7 @@ ok("csv: opens in a spreadsheet without running a formula", csv.split("\r\n")[1]
 /* 두 기기에서 같은 프로젝트를 따로 나눴다 — 저절로 지우지 않고, 겹쳤다고 알린다 */
 const Q33 = [Q(30000000)];
 const plan = (dev, parts, t, edit = (x) => x) => S(L.splitAmount(33000000, parts).map((x, i) => edit({ id: `${dev}${i}`, at: at(T, t), plan: dev, ...x }, i)), { quotes: Q33 });
-const paidFirst = (x, i) => (i ? x : { ...x, paid: T, at: at(T, "12:00:00"), moneyAt: at(T, "12:00:00") });
+const paidFirst = (x, i) => (i ? x : { ...x, paid: T, at: at(T, "12:00:00"), paidAt: at(T, "12:00:00") });
 const both = (a, b) => [one(L.mergeStates(a, b).state), one(L.mergeStates(b, a).state)], total = (r) => r.reduce((n, b) => n + b.amount, 0);
 ok("merge: two sets are both kept and pointed out, payments intact, whichever way round", both(plan("a", L.PLANS[1], "09:00:00", paidFirst), plan("b", L.PLANS[3], "11:00:00")).every((p) => p.bills.length === 5 && p.bills.some((b) => b.paid) && L.billConflict(p)?.kind === "plan" && L.billConflict(p).sets.length === 2) && !L.billConflict(one(plan("a", L.PLANS[1], "09:00:00"))));
 ok("conflict: gone once what is left adds up, even with a line from each set; extra work is not a conflict", (() => { const p = both(plan("a", L.PLANS[1], "09:00:00", paidFirst), plan("b", L.PLANS[1], "11:00:00"))[0]; const keep = (ids, more = []) => L.billConflict({ ...p, bills: [...p.bills.filter((b) => ids.includes(b.id)), ...more] }); return keep(["a0", "b1"]) === null && keep(["a0", "a1"], [B("x", 5000000, { name: "추가 공사" })]) === null && keep(["a0", "a1", "b1"]) !== null; })());
@@ -59,41 +59,56 @@ const whole = { ...b0, issued: undefined };
 const part = (id, t) => S(L.payBill(whole, T, 400, id, at(T, t)));
 ok("merge: a payment here and an invoice there on the same line both survive", both(part("ra", "09:00:00"), S([{ ...whole, issued: T, at: at(T, "11:00:00"), issuedAt: at(T, "11:00:00") }])).every((p) => { const x = p.bills.find((b) => b.id === "b"); return x.paid === T && x.amount === 400 && x.issued === T && total(p.bills) === 1000 && !L.billConflict(p); }));
 ok("merge: the same part payment noted twice → both remainders kept and pointed out", both(part("ra", "09:00:00"), part("rb", "11:00:00")).every((p) => p.bills.length === 3 && L.billConflict(p)?.kind === "rest" && L.billConflict(p).rows.length === 2));
-ok("merge: paid in full there after a part here → the leftover remainder is pointed out", both(part("ra", "09:00:00"), S([L.payBill(whole, T, 1000, "z", at(T, "11:00:00"))[0]])).every((p) => p.bills.find((b) => b.id === "b").amount === 1000 && L.billConflict(p)?.kind === "rest"));
+ok("merge: paid in full there after a part here → the leftover remainder is pointed out", both(part("ra", "09:00:00"), S([L.payBill(whole, T, 1000, "z", at(T, "11:00:00"))[0]])).every((p) => L.receivedOf(p.bills.find((b) => b.id === "b")) === 1000 && L.billConflict(p)?.kind === "rest"));
 ok("part payments in a row on one phone are not a conflict", (() => { const r1 = L.payBill(whole, T, 400, "r", at(T, "09:00:00")), r2 = L.payBill(r1[1], T, 100, "rr", at(T, "10:00:00")); return L.billConflict({ bills: [r1[0], ...r2], budget: 0 }) === null && total([r1[0], ...r2]) === 1000; })());
-/* 무작위로 — 두 기기에서 아무렇게나 적고 아무 때나 합친다. 적은 입금은 사라지지 않고, 양쪽이 같은 모습으로 모인다 */
+ok("merge: a payment here and a corrected amount there → still paid, and what really came in is kept", both(S([L.payBill(whole, T, 1000, "z", at(T, "09:00:00"))[0]]), S([{ ...whole, amount: 1200, at: at(T, "11:00:00"), amountAt: at(T, "11:00:00") }])).every((p) => p.bills[0].paid === T && p.bills[0].amount === 1200 && L.receivedOf(p.bills[0]) === 1000));
+ok("merge: a payment written before this version (no clock on it) isn't lost to an unrelated later edit", both(S([{ ...whole, at: at(T, "10:00:00"), paid: T }]), S([{ ...whole, issued: T, at: at(T, "11:00:00"), issuedAt: at(T, "11:00:00") }])).every((p) => p.bills[0].paid === T && p.bills[0].issued === T));
+ok("merge: an invoice issued there for the whole line covers the remainder split off here", both(part("ra", "09:00:00"), S([{ ...whole, issued: T, at: at(T, "11:00:00"), issuedAt: at(T, "11:00:00") }])).every((p) => p.bills.every((b) => b.issued === T)));
+/* 지운 표시 — 지운 사람이 본 모습까지만 지운다 */
+const two = L.splitAmount(33000000, L.PLANS[1]).flatMap((x, i) => ["a", "b"].map((d) => ({ id: d + i, at: at(T, "09:00:00"), plan: d, ...x }))), kill = (keep) => S(two.filter((b) => b.plan === keep), { quotes: Q33, deletedBills: two.filter((b) => b.plan !== keep).map((b) => L.tomb(b, !!b.paid)) });
+ok("tombs: two people each keep the other set → neither is lost, it is asked again, and it settles", (() => { const [p] = both(kill("a"), kill("b")); const again = one(L.mergeStates(S(p.bills, { quotes: Q33, deletedBills: p.deletedBills }), kill("b")).state); return p.bills.length === 4 && L.billConflict(p).kind === "plan" && again.bills.length === 4; })());
+ok("tombs: deleting a line doesn't delete a payment the deleter never saw; deleting a paid line knowingly does", (() => { const paidThere = S(two.map((b) => (b.id === "b0" ? { ...b, paid: T, at: at(T, "08:59:00"), paidAt: at(T, "08:59:00") } : b)), { quotes: Q33 }); const knew = S(two.filter((b) => b.id !== "b0"), { quotes: Q33, deletedBills: ["b0|" + at(T, "09:30:00") + "|1"] }); return both(kill("a"), paidThere).every((p) => p.bills.some((b) => b.id === "b0" && b.paid) && !p.bills.some((b) => b.id === "b1")) && both(knew, paidThere).every((p) => !p.bills.some((b) => b.id === "b0")); })());
+ok("tombs: marks written by the previous version (id only) still delete", both(S(two.filter((b) => b.plan === "a"), { quotes: Q33, deletedBills: ["b0", "b1"] }), S(two, { quotes: Q33 })).every((p) => p.bills.length === 2));
+ok("resolved by hand: the kept lines become one set, so a bigger contract later is not called a conflict", (() => { const p = L.onePlan({ ...P("1", { quotes: Q33 }), bills: [two.find((b) => b.id === "a0"), two.find((b) => b.id === "b1")] }, at(T, "12:00:00")); return new Set(p.bills.map((b) => b.plan)).size === 1 && L.billConflict({ ...p, bills: p.bills.map((b) => (b.id === "b1" ? { ...b, amount: 40000000 } : b)) }) === null; })());
+/* 무작위로 — 두 기기에서 나누고·받고·고치고·지우고·되돌리며 아무 때나 합친다.
+   사람이 알고 지우거나 되돌리지 않은 입금은 금액까지 그대로 남고, 양쪽이 같은 모습으로 모이고, 다 사라지는 일은 없다 */
 {
   let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return Math.floor((seed / 0x80000000) * n); };
-  let lost = 0, split = 0, moved = 0;
-  for (let round = 0; round < 300; round++) {
-    let clock = 0; const now = () => new Date(Date.parse(at(T, "08:00:00")) + ++clock * 1000).toISOString();
-    const dev = [0, 1].map(() => P("1", { quotes: Q33 })), paid = new Map(); let n = 0;
-    const st = (p) => L.normalizeState({ projects: [p], updatedAt: at(T) });
-    const sync = (i) => { dev[i] = one(L.mergeStates(st(dev[i]), st(dev[1 - i])).state); };
-    for (let step = 0; step < 14; step++) {
-      const i = rnd(2), p = dev[i], t = now(), open = (p.bills ?? []).filter((b) => !b.paid), b = open[rnd(open.length || 1)], put = (f) => { dev[i] = { ...p, bills: p.bills.flatMap((x) => (x.id === b.id ? f(x) : [x])) }; };
-      const act = rnd(6);
-      if (!p.bills?.length) dev[i] = { ...p, bills: L.splitAmount(33000000, L.PLANS[rnd(4)]).map((x) => ({ id: "k" + n++, at: t, plan: `s${round}-${step}`, ...x })) };
-      else if (act === 0 && b) { put((x) => L.payBill(x, T, x.amount, "", t)); paid.set(b.id, b.amount); }
-      else if (act === 1 && b && b.amount > 10) { const g = 1 + rnd(b.amount - 1); put((x) => L.payBill(x, T, g, "k" + n++, t)); paid.set(b.id, g); }
+  let lost = 0, split = 0, moved = 0, wiped = 0, pays = 0; const st = (p) => L.normalizeState({ projects: [p], updatedAt: at(T) });
+  for (let round = 0; round < 400; round++) {
+    let clock = 0, n = 0; const now = () => new Date(Date.parse(at(T, "08:00:00")) + ++clock * 1000).toISOString();
+    const dev = [0, 1].map(() => P("1", { quotes: Q33 })), prev = [null, null], paid = new Map();
+    const sync = (i) => { const had = dev.every((p) => p.bills?.length); dev[i] = one(L.mergeStates(st(dev[i]), st(dev[1 - i])).state); prev[i] = null; if (had && !dev[i].bills?.length) wiped++; };
+    for (let step = 0; step < 18; step++) {
+      const i = rnd(2), p = dev[i], t = now(), open = (p.bills ?? []).filter((b) => !b.paid), b = open[rnd(open.length || 1)], any = p.bills?.[rnd(p.bills?.length || 1)], undoing = [...paid];
+      const set = (q) => { prev[i] = { before: p, after: q, paid: undoing }; dev[i] = q; }, put = (f) => set({ ...p, bills: p.bills.flatMap((x) => (x.id === b.id ? f(x) : [x])) });
+      const kill = (xs) => { const ids = xs.map((x) => x.id), left = p.bills.filter((x) => !ids.includes(x.id)); set(L.onePlan({ ...p, bills: left.length ? left : undefined, deletedBills: L.mergeTombs(p.deletedBills, xs.map((x) => L.tomb(x, !!x.paid))) }, t)); xs.filter((x) => x.paid).forEach((x) => paid.delete(x.id)); };
+      const act = rnd(10), clash = L.billConflict(p);
+      if (!p.bills?.length) set({ ...p, bills: L.splitAmount(33000000, L.PLANS[rnd(4)]).map((x) => ({ id: "k" + n++, at: t, plan: `s${step}${i}`, ...x })) });
+      else if (act === 0 && b) { put((x) => L.payBill(x, T, x.amount, "", t)); paid.set(b.id, b.amount); pays++; }
+      else if (act === 1 && b && b.amount > 10) { const g = 1 + rnd(b.amount - 1); put((x) => L.payBill(x, T, g, "k" + n++, t)); paid.set(b.id, g); pays++; }
       else if (act === 2 && b) put((x) => [{ ...x, issued: T, at: t, issuedAt: t }]);
       else if (act === 3 && b) put((x) => [{ ...x, due: "2026-10-0" + (1 + rnd(9)), at: t }]);
+      else if (act === 4 && b) put((x) => [{ ...x, amount: x.amount + 1 + rnd(1000), at: t, amountAt: t }]);
+      else if (act === 5 && any && p.bills.length > 1) kill([any]);
+      else if (act === 6 && clash) kill(clash.kind === "plan" ? clash.sets.slice(1).flat() : clash.rows.slice(1));
+      else if (act === 7 && prev[i]) { const u = prev[i]; dev[i] = L.settleUndo(L.revertChange(u.before, u.after, p), p, t); prev[i] = null; const was = new Map(u.paid); p.bills?.filter((x) => x.paid && !dev[i].bills?.find((y) => y.id === x.id)?.paid).forEach((x) => paid.delete(x.id)); /* 눈앞의 입금을 되돌렸다 = 알고 없앴다 */ dev[i].bills?.filter((x) => x.paid && !p.bills?.find((y) => y.id === x.id)?.paid).forEach((x) => paid.set(x.id, was.get(x.id) ?? x.amount)); /* 되살린 입금 */ }
       else sync(i);
     }
     sync(0); sync(1); sync(0);
     const [x, y] = dev.map((p) => new Map((p.bills ?? []).map((b) => [b.id, JSON.stringify(Object.entries(b).sort())])));
     if (x.size !== y.size || [...x].some(([k, v]) => y.get(k) !== v)) split++;
     if (L.mergeStates(st(dev[0]), st(dev[1])).summary.any) moved++;
-    for (const id of paid.keys()) if (!dev[0].bills.find((b) => b.id === id)?.paid) lost++;
+    for (const [id] of paid) if (!dev[0].bills?.find((b) => b.id === id)?.paid) lost++;
   }
-  ok("merge, 300 random histories: no recorded payment is ever lost, both phones end up the same, and it settles", lost === 0 && split === 0 && moved === 0, `lost ${lost} · different ${split} · unsettled ${moved}`);
+  ok("merge, 400 random histories: no payment is lost unless someone knowingly removed it, both phones end up the same, it settles, and nothing is ever wiped out", lost === 0 && split === 0 && moved === 0 && wiped === 0 && pays > 1000, `lost ${lost} of ${pays} · different ${split} · unsettled ${moved} · wiped ${wiped}`);
 }
 /* 되돌리기 → 그 사이 다른 기기가 되돌리기 전 모습을 받아 갔다 */
 const beforeU = P("1", { bills: [b0] }), paidU = { ...beforeU, bills: L.payBill(b0, T, 400, "br", at(T, "11:00:00")) };
 const undone = L.settleUndo(L.revertChange(beforeU, paidU, paidU), paidU, at(T, "11:00:05"));
 const back = m(L.normalizeState({ projects: [undone], updatedAt: at(T) }), L.normalizeState({ projects: [paidU], updatedAt: at(T) }));
 ok("undo: a payment taken back does not return from another device", undone.bills.length === 1 && !undone.bills[0].paid && back.bills.length === 1 && !back.bills[0].paid && back.bills[0].amount === 1000, JSON.stringify(back.bills));
-const delU = { ...beforeU, bills: undefined, deletedBills: ["b"] }, und2 = L.settleUndo(L.revertChange(beforeU, delU, delU), delU, at(T, "12:00:00"));
-ok("undo: a line put back after deleting survives the next merge", (() => { const r = m(L.normalizeState({ projects: [und2], updatedAt: at(T) }), L.normalizeState({ projects: [delU], updatedAt: at(T) })); return r.bills?.length === 1 && r.bills[0].amount === 1000; })(), JSON.stringify(und2.bills));
+const delU = { ...beforeU, bills: undefined, deletedBills: [L.tomb(b0, false)] }, und2 = L.settleUndo(L.revertChange(beforeU, delU, delU), delU, at(T, "12:00:00"));
+ok("undo: a line put back after deleting survives the next merge, under its own name", (() => { const r = m(L.normalizeState({ projects: [und2], updatedAt: at(T) }), L.normalizeState({ projects: [delU], updatedAt: at(T) })); return r.bills?.length === 1 && r.bills[0].id === "b" && r.bills[0].amount === 1000; })(), JSON.stringify(und2.bills));
 ok("undo: other undos leave the money alone", L.settleUndo(ps[0], ps[0], at(T)) === ps[0]);
 finish();
