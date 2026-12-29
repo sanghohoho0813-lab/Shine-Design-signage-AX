@@ -47,10 +47,19 @@ const msg = L.billMessage({ p: ps[0], b: { ...b0, issued: "2026-09-01", due: "20
 ok("message: polite, says the invoice day, and doesn't invent an account number", msg.includes("1,000원(부가세 포함)") && msg.includes("2026.09.01에 발행") && msg.includes("지나쳐 주세요") && !msg.includes("계좌"));
 const csv = L.billsCsv([{ p: P("1", { client: '=1+1,"가"' }), b: b0, state: "입금 대기", late: 0 }]);
 ok("csv: opens in a spreadsheet without running a formula", csv.split("\r\n")[1].startsWith(`"'=1+1,""가"""`) && csv.includes("금액(부가세 포함)"), csv.split("\r\n")[1]);
-const A1 = P("1"), ids = L.planIds(A1, 2);
-const split = (parts, t) => S(L.splitAmount(33000000, parts).map((x, i) => ({ id: L.planIds(A1, parts.length)[i], at: at(T, t), ...x })));
-ok("merge: the same job split on two phones doesn't double what is owed", (() => { const r = m(split(L.PLANS[1], "09:00:00"), split(L.PLANS[2], "11:00:00")).bills; return r.length === 2 && r.reduce((n, b) => n + b.amount, 0) === 33000000 && r[0].amount === 16500000; })());
-ok("ids: a deleted one is never used again", L.planIds({ id: "1", bills: [{ id: ids[0] }], deletedBills: [ids[1]] }, 2).join() === "b-1-3,b-1-4" && L.restId({ bills: [{ id: "k" }, { id: "kr" }] }, "k") === "krr");
+/* 두 기기에서 같은 프로젝트를 따로 나눴다. id는 기기마다 다르다 */
+const plan = (dev, parts, t, edit = (x) => x) => S(L.splitAmount(33000000, parts).map((x, i) => edit({ id: `${dev}${i}`, at: at(T, t), plan: `${at(T, t)}~${dev}`, ...x }, i)));
+const paidFirst = (x, i) => (i ? x : { ...x, paid: T, at: at(T, "12:00:00") });
+const both = (a, b) => [m(a, b).bills, m(b, a).bills], total = (r) => r.reduce((n, b) => n + b.amount, 0);
+ok("merge: split on two phones, neither touched → one set, the later one, whichever way round", both(plan("a", L.PLANS[1], "09:00:00"), plan("b", L.PLANS[2], "11:00:00")).every((r) => r.length === 2 && total(r) === 33000000 && r[0].amount === 16500000));
+ok("merge: two parts here, three there → never a mixture that adds up to more", both(plan("a", L.PLANS[3], "09:00:00"), plan("b", L.PLANS[1], "11:00:00")).every((r) => r.length === 2 && total(r) === 33000000));
+ok("merge: the set with a payment on it wins over a later untouched one", both(plan("a", L.PLANS[1], "09:00:00", paidFirst), plan("b", L.PLANS[1], "11:00:00")).every((r) => r.length === 2 && r[0].paid === T && r[0].id === "a0"));
+ok("merge: both used → both stay, and the page can point at it", (() => { const r = both(plan("a", L.PLANS[1], "09:00:00", paidFirst), plan("b", L.PLANS[1], "11:00:00", paidFirst)); return r.every((x) => x.length === 4) && L.doubled([{ bills: r[0] }]).length === 1 && L.doubled([{ bills: r[0].slice(0, 2) }]).length === 0; })());
+ok("merge: undoing a split here does not delete the split made there", (() => { const a = S(undefined, { deletedBills: ["a0", "a1"] }); return both(a, plan("b", L.PLANS[1], "11:00:00", paidFirst)).every((r) => r.length === 2 && r[0].paid); })());
+ok("merge: settles — merging the result again changes nothing on either side", (() => { const A = plan("a", L.PLANS[1], "09:00:00"), Bb = plan("b", L.PLANS[2], "11:00:00"); const ab = L.mergeStates(A, Bb).state, ba = L.mergeStates(Bb, ab).state; return L.mergeStates(ab, ba).summary.any === false && L.mergeStates(ba, ab).summary.any === false; })());
+const half = (id, t) => S(L.payBill(b0, T, 400, id, at(T, t)));
+ok("merge: the same part payment noted on two phones leaves one remainder", both(half("ra", "09:00:00"), half("rb", "11:00:00")).every((r) => r.length === 2 && total(r) === 1000));
+ok("merge: a part payment undone here drops the remainder that came back from there", (() => { const back = S([{ ...b0, at: at(T, "13:00:00") }], { deletedBills: ["ra"] }); return both(back, half("rb", "11:00:00")).every((r) => r.length === 1 && r[0].amount === 1000 && !r[0].paid); })());
 /* 되돌리기 → 그 사이 다른 기기가 되돌리기 전 모습을 받아 갔다 */
 const beforeU = P("1", { bills: [b0] }), paidU = { ...beforeU, bills: L.payBill(b0, T, 400, "br", at(T, "11:00:00")) };
 const undone = L.settleUndo(L.revertChange(beforeU, paidU, paidU), paidU, at(T, "11:00:05"));

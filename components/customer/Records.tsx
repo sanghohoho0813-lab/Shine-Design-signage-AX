@@ -129,7 +129,7 @@ export default function RecordsList() {
       <div className="mt-4 space-y-6">
         {groups.map((g) => {
           /* 처음에는 기간마다 몇 건씩만(v31) — 폰에서 337줄은 서른 화면이었다. 접은 줄도 문서에는 있어 검색 엔진과 낭독기의 '더 보기' 뒤에 그대로 읽힌다 */
-          const cap = q || period !== "전체" ? 30 : 9, all = open.includes(g.period + q) || g.items.length <= cap + 3;
+          const cap = period !== "전체" ? 30 : 9, all = !!q || open.includes(g.period) || g.items.length <= cap + 3; // 찾는 중이면 접지 않는다
           return (
           <div key={g.period}>
             <div className="sticky top-16 z-10 -mx-1 flex items-baseline gap-2 bg-canvas/95 px-1 py-2 backdrop-blur">
@@ -147,7 +147,7 @@ export default function RecordsList() {
               ))}
             </ul>
             {!all && (
-              <button type="button" onClick={() => setOpen((x) => [...x, g.period + q])} className="tap mt-2 w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-ink-2 hover:bg-soft" data-testid="records-more">
+              <button type="button" onClick={() => setOpen((x) => [...x, g.period])} className="tap mt-2 w-full rounded-xl border border-line bg-surface py-2.5 text-sm font-semibold text-ink-2 hover:bg-soft" data-testid="records-more">
                 {g.period} 나머지 {g.items.length - cap}건 더 보기
               </button>
             )}

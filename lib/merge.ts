@@ -88,11 +88,13 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   set("deletedQuotes", deadQ.length ? deadQ : undefined);
   set("quotes", mergeQuotes(mine.quotes, theirs.quotes, deadQ));
   const deadB = Array.from(new Set([...(mine.deletedBills ?? []), ...(theirs.deletedBills ?? [])]));
-  set("deletedBills", deadB.length ? deadB : undefined);
-  set("bills", mergeBills(mine.bills, theirs.bills, deadB));
+  const bills = mergeBills(mine.bills, theirs.bills, deadB);
+  set("deletedBills", bills.dead.length ? bills.dead : undefined);
+  set("bills", bills.rows);
   const deadF = Array.from(new Set([...(mine.deletedProofs ?? []), ...(theirs.deletedProofs ?? [])]));
-  set("deletedProofs", deadF.length ? deadF : undefined);
-  set("proofs", mergeProofs(mine.proofs, theirs.proofs, deadF));
+  const proofs = mergeProofs(mine.proofs, theirs.proofs, deadF);
+  set("deletedProofs", proofs.dead.length ? proofs.dead : undefined);
+  set("proofs", proofs.rows);
   const deadP = Array.from(new Set([...(mine.deletedPhotos ?? []), ...(theirs.deletedPhotos ?? [])]));
   set("deletedPhotos", deadP.length ? deadP : undefined);
   set("photos", mergePhotos(mine.photos, theirs.photos, deadP));

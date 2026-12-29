@@ -346,7 +346,7 @@ export default function PipelinePage() {
         </Overlay>
       )}
 
-      {current && <ProjectDrawer project={current} view={selView} onClose={() => { setSelId(null); setSelView(null); }} />}
+      {current && <ProjectDrawer project={current} view={selView} onViewed={() => setSelView(null)} onClose={() => { setSelId(null); setSelView(null); }} />}
       {vault && <ArchiveSheet onClose={() => setVault(false)} />}
       <Suspense fallback={null}>
         <OpenFromLink onNew={(c) => { setForClient(c); setCreating(true); }} onOpen={openById} onFind={(v) => { setQ(v); setWho("전체"); setStageFilter("전체"); }} />

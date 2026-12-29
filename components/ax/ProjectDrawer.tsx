@@ -27,7 +27,7 @@ import { moneyHref } from "@/lib/todo";
 
 
 
-export function ProjectDrawer({ project, view, onClose }: { project: Project; /** 'proof'면 시안 기록을 펴고 연다 */ view?: string | null; onClose: () => void }) {
+export function ProjectDrawer({ project, view, onViewed, onClose }: { project: Project; /** 'proof'면 시안 기록을 펴고 연다 */ view?: string | null; /** view를 한 번 쓰고 나면 부른다 — 수정하고 돌아올 때마다 다시 열리지 않게 */ onViewed?: () => void; onClose: () => void }) {
   const { inquiries, markInquiry, team, role, updateProject, moveStage, advanceProject, restoreProject, archiveProject, changeDeadline } = useApp();
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<null | "deadline" | "stage" | "archive">(null);
@@ -128,7 +128,7 @@ export function ProjectDrawer({ project, view, onClose }: { project: Project; /*
                 {canSeeMoney && <Info k="견적금액" v={p.budget ? p.budget.toLocaleString() + "원" : "견적 전"} />}
                 {canSeeMoney && <Info k="예상 원가" v={p.costs ? costTotal(p.costs).toLocaleString() + "원" : "-"} />}
               </dl>
-              <ProofCard project={p} start={view === "proof"} />
+              <ProofCard key={p.id} project={p} start={view === "proof"} onStarted={onViewed} />
               {canSeeMoney && <QuoteCard project={p} />}
               {canSeeMoney && <BillCard project={p} />}
               {canSeeMoney && (m !== null || !p.costs) && (

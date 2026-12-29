@@ -21,10 +21,10 @@ import { usePhotoUpload } from "../photo/usePhotoUpload";
 const COLOR: Record<ProofState, [string, string]> = { 승인: ["var(--ink-evidence)", "var(--ic-evidence)"], "수정 요청": ["var(--ink-sales)", "var(--ic-sales)"], "답 기다림": ["var(--ink-overview)", "var(--ic-overview)"] };
 const Chip = ({ s }: { s: ProofState }) => <span className="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.625rem] font-bold" style={{ color: COLOR[s][0], background: `color-mix(in srgb, ${COLOR[s][1]} 12%, transparent)` }}>{s}</span>;
 
-export function ProofCard({ project: p, start }: { project: Project; start?: boolean }) {
+export function ProofCard({ project: p, start, onStarted }: { project: Project; start?: boolean; onStarted?: () => void }) {
   // 처음부터 열린 채로 그리면 이 창이 프로젝트 창보다 먼저 붙어 그 밑에 깔린다 — 프로젝트 창이 뜬 다음에 연다
   const [open, setOpen] = useState(false);
-  useEffect(() => { if (start) setOpen(true); }, [start, p.id]);
+  useEffect(() => { if (!start) return; setOpen(true); onStarted?.(); }, [start]); // eslint-disable-line react-hooks/exhaustive-deps
   const x = lastProof(p), today = localDate();
   // 시안 이야기가 나올 때부터. 제작이 시작됐는데 기록이 없으면 이제 와서 묻지 않는다
   if (!x && (STAGES.indexOf(p.stage) < STAGES.indexOf("현장·요구사항") || STAGES.indexOf(p.stage) > STAGES.indexOf("승인"))) return null;
@@ -74,7 +74,7 @@ function ProofSheet({ project: p, onClose }: { project: Project; onClose: () => 
               </div>
             </div>
           )}
-          {form === "send" && <SendForm project={p} onDone={() => setForm(null)} first={!last} onCancel={last ? () => setForm(null) : onClose} />}
+          {(form === "send" || !last) && <SendForm project={p} onDone={() => setForm(null)} first={!last} onCancel={last ? () => setForm(null) : onClose} />}
           {last && (form === "ok" || form === "fix") && (
             <AnswerForm key={form} ok={form === "ok"} proof={last} who={p.contact?.name ?? ""} onCancel={() => setForm(null)} onSave={(a) => { undo(a.ok ? `${last.rev}차 시안 승인을 적었습니다` : `${last.rev}차 수정 요청을 적었습니다`, answerProof(p.id, last.id, a)); setForm(null); }} />
           )}

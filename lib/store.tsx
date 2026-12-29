@@ -8,8 +8,8 @@ import {
   type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview, type NoteKey,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
-import { nextRev, proofId } from "./proof";
-import { payBill, planIds, restId } from "./bill";
+import { nextRev } from "./proof";
+import { payBill } from "./bill";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
 import { revertChange, settleUndo } from "./undo";
 import { localDate } from "./date";
@@ -493,7 +493,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addProof: (id, x) => {
         const prev = find(id);
         if (!prev) return null;
-        const rev = nextRev(prev), pid = proofId(prev, rev);
+        const rev = nextRev(prev), pid = uid("pf");
         mutProject(id, (p, at) => ({ ...p, proofs: [...(p.proofs ?? []), { id: pid, at, made: at, ...by, rev, on: x.on, how: x.how, ...(x.note?.trim() ? { note: x.note.trim() } : {}), ...(x.photos?.length ? { photos: x.photos } : {}) }] }));
         track("ax_proof_send", { id, rev });
         return prev;
@@ -515,8 +515,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const prev = find(id);
         if (!prev || !list.length) return null;
         // id를 밖에서 정한다 — 안에서 만들면 되돌리기용 사본과 저장값의 id가 달라 되돌려지지 않는다
-        const ids = planIds(prev, list.length);
-        mutProject(id, (p, at) => ({ ...p, bills: [...(p.bills ?? []), ...list.map((x, i) => ({ id: ids[i], at, ...by, name: x.name, amount: x.amount, ...(x.due ? { due: x.due } : {}) }))] }));
+        const ids = list.map(() => uid("b")), tag = Math.random().toString(36).slice(2, 7);
+        mutProject(id, (p, at) => ({ ...p, bills: [...(p.bills ?? []), ...list.map((x, i) => ({ id: ids[i], at, ...by, plan: `${at}~${tag}`, name: x.name, amount: x.amount, ...(x.due ? { due: x.due } : {}) }))] }));
         track("ax_bill_plan", { id, parts: list.length });
         return prev;
       },
@@ -535,7 +535,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       receiveBill: (id, billId, on, amount) => {
         const prev = find(id);
         if (!prev?.bills?.some((b) => b.id === billId)) return null;
-        const rest = restId(prev, billId);
+        const rest = uid("b");
         mutProject(id, (p, at) => ({ ...p, bills: p.bills?.flatMap((b) => (b.id === billId ? payBill({ ...b, ...by }, on, amount, rest, at) : [b])) }));
         track("ax_bill_paid", { id });
         return prev;

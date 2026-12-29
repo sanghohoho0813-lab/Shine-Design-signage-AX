@@ -218,6 +218,11 @@ export interface Bill {
   paid?: string;
   /** 들어온 돈이 적은 금액과 다를 때만 */
   received?: number;
+  /** 한 번에 나눈 줄들의 표시 '나눈 시각~난수'. 두 기기에서 따로 나눈 것을 합칠 때 가려낸다 */
+  plan?: string;
+  /** 일부 입금 뒤 남은 줄이면 — '원래 줄의 id@만든 시각'과 그때의 전체 금액 */
+  from?: string;
+  whole?: number;
 }
 export type NoteKind = "메모" | "통화" | "현장" | "회의";
 export const NOTE_KINDS: NoteKind[] = ["메모", "통화", "현장", "회의"];

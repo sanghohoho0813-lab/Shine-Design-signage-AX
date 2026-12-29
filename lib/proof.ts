@@ -58,12 +58,6 @@ export function proofMessage(p: Pick<Project, "name">, x: Pick<Proof, "rev" | "n
   ].join("\n");
 }
 
-/** id는 프로젝트와 차수로 — 두 기기에서 같은 차수를 따로 적어도 두 줄이 되지 않는다. 지운 id는 다시 쓰지 않는다 */
-export function proofId(p: Pick<Project, "id" | "proofs" | "deletedProofs">, rev: number): string {
-  const used = new Set([...(p.proofs ?? []).map((x) => x.id), ...(p.deletedProofs ?? [])]);
-  let id = `pf-${p.id}-${rev}`; while (used.has(id)) id += "x";
-  return id;
-}
 export function normalizeProof(raw: unknown): Proof | null {
   if (typeof raw !== "object" || raw === null) return null;
   const x = raw as Record<string, unknown>, s = (v: unknown) => (typeof v === "string" ? v : "");
@@ -77,10 +71,21 @@ export function normalizeProof(raw: unknown): Proof | null {
     ...(a && isDate(a.on) ? { answer: { ok: a.ok === true, on: a.on, at: time(a.at) || at, ...(s(a.who) ? { who: s(a.who) } : {}), ...(s(a.note) ? { note: s(a.note) } : {}), ...(s(a.by) ? { by: s(a.by) } : {}) } } : {}),
   };
 }
-export function mergeProofs(a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): Proof[] | undefined {
-  if (!a && !b) return undefined;
+/** 합치기 — 같은 줄은 나중에 고친 것. 두 기기에서 같은 차수를 같은 날 보냈다고 적었으면 같은 시안이다: 한 줄로 모으고, 받은 답·바뀐 점·그림은 어느 쪽 것이든 살린다.
+    날짜가 다르면 다른 시안일 수 있으니 둘 다 둔다 — 승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다 */
+export function mergeProofs(a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): { rows: Proof[] | undefined; dead: string[] } {
+  if (!a && !b) return { rows: undefined, dead };
   const m = new Map((a ?? []).map((x) => [x.id, x]));
   for (const x of b ?? []) { const cur = m.get(x.id); if (!cur || x.at > cur.at) m.set(x.id, x); }
-  const out = [...m.values()].filter((x) => !dead.includes(x.id)).sort((x, y) => x.rev - y.rev || (x.id < y.id ? -1 : 1));
-  return out.length ? out : undefined;
+  const drop: string[] = [], by = new Map<string, Proof>();
+  for (const x of [...m.values()].filter((y) => !dead.includes(y.id)).sort((p, q) => Number(!!q.answer) - Number(!!p.answer) || (p.at !== q.at ? (p.at < q.at ? 1 : -1) : p.id < q.id ? -1 : 1))) {
+    const k = `${x.rev}|${x.on}`, base = by.get(k);
+    if (!base) { by.set(k, x); continue; }
+    const id = base.id < x.id ? base.id : x.id, photos = [...new Set([...(base.photos ?? []), ...(x.photos ?? [])])], note = base.note ?? x.note;
+    drop.push(id === base.id ? x.id : base.id);
+    // 모은 줄이 원래 어느 줄보다도 나중이어야, 상대 기기가 다시 합칠 때 이 줄로 바뀐다
+    by.set(k, { ...base, id, at: new Date(Date.parse(base.at > x.at ? base.at : x.at) + 1).toISOString(), ...(note ? { note } : {}), ...(photos.length ? { photos } : {}) });
+  }
+  const rows = [...by.values()].sort((x, y) => x.rev - y.rev || (x.on !== y.on ? (x.on < y.on ? -1 : 1) : x.id < y.id ? -1 : 1));
+  return { rows: rows.length ? rows : undefined, dead: [...dead, ...drop] };
 }
