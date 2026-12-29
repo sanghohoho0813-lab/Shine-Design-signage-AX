@@ -176,7 +176,7 @@ export function PilotWizard({ onClose }: { onClose: () => void }) {
 
   const start = () => {
     if (clear && !window.confirm("시연 중 입력한 프로젝트·문의·입찰·발주·Action 기록을 지웁니다. 직전 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
-    app.startPilot({ clearDemoRecords: clear });
+    if (!app.startPilot({ clearDemoRecords: clear })) return;
     toast("PILOT을 시작했습니다 — 실제 프로젝트부터 입력하세요");
     onClose();
     router.push("/ax/pipeline?new=1");

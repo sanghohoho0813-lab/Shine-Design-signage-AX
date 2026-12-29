@@ -159,7 +159,7 @@ const RISK_ALIAS: Record<string, Risk> = {
 
 export function mapProjectRows(
   rows: string[][],
-  opts: { team: string[]; existing: { client: string; name: string }[] },
+  opts: { team: string[]; existing: { client: string; name: string; archived?: boolean }[] },
 ): { rows: ImportRow[]; unknownHeaders: string[]; missingRequired: string[] } {
   if (!rows.length) return { rows: [], unknownHeaders: [], missingRequired: ["client", "name"] };
   const header = rows[0].map((h) => h.trim().replace(/\s+/g, "").toLowerCase());
@@ -167,6 +167,7 @@ export function mapProjectRows(
   const unknownHeaders = rows[0].filter((_, i) => !keys[i]).map((h) => h.trim()).filter(Boolean);
   const missingRequired = ["client", "name"].filter((k) => !keys.includes(k));
   const seen = new Set(opts.existing.map((e) => `${e.client}|${e.name}`));
+  const vault = new Set(opts.existing.filter((e) => e.archived).map((e) => `${e.client}|${e.name}`));
   const out: ImportRow[] = [];
   rows.slice(1).forEach((r, idx) => {
     const line = idx + 2;
@@ -184,7 +185,7 @@ export function mapProjectRows(
     }
     const dupKey = `${client}|${name}`;
     if (seen.has(dupKey)) {
-      out.push({ line, status: "error", notes: ["이미 있는 프로젝트(발주처+사업명 같음) — 건너뜀"] });
+      out.push({ line, status: "error", notes: [vault.has(dupKey) ? "보관함에 있는 프로젝트 — 건너뜀 (다시 쓰려면 보관함에서 되돌리세요)" : "이미 있는 프로젝트(발주처+사업명 같음) — 건너뜀"] });
       return;
     }
     seen.add(dupKey);

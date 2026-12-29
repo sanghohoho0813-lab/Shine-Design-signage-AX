@@ -2,7 +2,7 @@
    실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul"; // 하루가 밀리는 버그는 UTC보다 빠른 시간대에서만 보인다
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data", "weekly", "search");
+const L = await loadLib("date", "state", "merge", "todo", "activity", "evidence", "data", "weekly", "search", "undo", "csv");
 const { ok, finish } = suite();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -86,8 +86,9 @@ ok("todo: quiet for 7 days → 진행 확인", build([quiet]).includes("stale-q"
 ok("todo: a note resets the quiet clock", !build([{ ...quiet, notes: [{ id: "n", at: at("2026-09-14"), kind: "통화", text: "x" }] }]).includes("stale-q"));
 ok("todo: no timestamps (demo seed) → no guess", !build([P("s", { updatedAt: undefined, stageLog: undefined })]).some((i) => i.startsWith("stale")));
 ok("todo: overdue project isn't listed twice as stale", (() => { const ids = build([{ ...quiet, deadline: "2026-09-01" }]); return ids.includes("late-q") && !ids.includes("stale-q"); })());
-const fin = P("d", { stage: "완료", stageLog: [{ stage: "완료", at: at("2026-09-10") }], closeout: { "납품 확인서": at(T) } });
-ok("todo: completed but documents missing → 증빙, stops after 30 days or when complete", build([fin]).includes("doc-d") && !build([{ ...fin, stageLog: [{ stage: "완료", at: at("2026-08-01") }] }]).includes("doc-d") && !build([{ ...fin, closeout: Object.fromEntries(L.CLOSEOUT_DOCS.map((d) => [d, at(T)])) }]).includes("doc-d"));
+const setup = { stage: "설치", at: at("2026-07-01") };
+const fin = P("d", { stage: "완료", stageLog: [setup, { stage: "완료", at: at("2026-09-10") }], closeout: { "납품 확인서": at(T) } });
+ok("todo: completed but documents missing → 증빙, stops after 30 days or when complete", build([fin]).includes("doc-d") && !build([{ ...fin, stageLog: [setup, { stage: "완료", at: at("2026-08-01") }] }]).includes("doc-d") && !build([{ ...fin, closeout: Object.fromEntries(L.CLOSEOUT_DOCS.map((d) => [d, at(T)])) }]).includes("doc-d"));
 const bk = (lastBackupAt, since = null, real = true) => build([P("z", { updatedAt: at(T) })], { backup: { real, lastBackupAt, since } }).filter((i) => i.startsWith("backup"));
 ok("todo: backup reminder — after 7 days, weekly new id, never in demo mode", bk(at("2026-09-08")).length === 1 && bk(at("2026-09-09")).length === 0 && bk(null, at("2026-09-14")).length === 0 && bk(null).length === 1 && bk(null, null, false).length === 0);
 ok("todo: zero budget doesn't divide by zero", !build([P("m", { budget: 0, costs: { design: 1, material: 0, oem: 0, direct: 0, transport: 0, install: 0, etc: 0 } })]).includes("mg-m"));
@@ -110,7 +111,7 @@ const acts = [
   { at: at("2026-09-20", "23:50:00"), kind: "note", title: "c", by: "이팀장" },
   { at: at("2026-09-21", "00:05:00"), kind: "note", title: "next week" },
   { at: at("2026-09-13", "23:59:00"), kind: "note", title: "prev week" },
-  { at: at("2026-09-16"), kind: "inquiry", title: "고객이 넣은 문의" },
+  { at: at("2026-09-16"), kind: "inquiry", title: "고객이 넣은 문의", external: true },
   { at: at("2026-09-15"), kind: "action", title: "x → 확인", taskId: "x" },
   { at: at("2026-09-15"), kind: "action", title: "x → 완료", taskId: "x" },
 ];
@@ -150,6 +151,40 @@ ok("search: case, punctuation and empty query", L.matchText("CI·BI 교체", "ci
 const sp = P("s", { client: "가나시청", notes: [{ id: "1", at: at(T), kind: "현장", text: "3층 복도 벽면이 석재라 앵커 대신 접착으로 시공해야 함" }] });
 ok("search: title hit vs note hit with a snippet", L.matchProject(sp, "가나") === "title" && L.matchProject(sp, "석재").snippet.includes("석재") && L.matchProject(sp, "없는말") === null);
 ok("search: 초성 doesn't match inside long notes", L.matchProject(sp, "ㅇㅋ") === null);
-ok("todo: sorted by urgency — waiting customer, late, risk, … documents last", (() => { const ids = L.buildTodo({ projects: [P("a", { stage: "완료", stageLog: [{ stage: "완료", at: at(T) }] }), P("b", { risk: "높음", updatedAt: at(T) }), P("c", { deadline: "2026-09-01", updatedAt: at(T), owner: "이팀장" })], inquiries: [{ id: "q1", axStatus: "접수", clientType: "a", projectType: "b", name: "c" }], bids: [], orders: [], team: ["박실장", "이팀장"], today: T }); return eq(ids.map((t) => t.id), ["inq-q1", "late-c", "risk-b", "doc-a"]) && ids[1].owner === "이팀장"; })());
+ok("todo: sorted by urgency — waiting customer, late, risk, … documents last", (() => { const ids = L.buildTodo({ projects: [P("a", { stage: "완료", stageLog: [setup, { stage: "완료", at: at(T) }] }), P("b", { risk: "높음", updatedAt: at(T) }), P("c", { deadline: "2026-09-01", updatedAt: at(T), owner: "이팀장" })], inquiries: [{ id: "q1", axStatus: "접수", clientType: "a", projectType: "b", name: "c" }], bids: [], orders: [], team: ["박실장", "이팀장"], today: T }); return eq(ids.map((t) => t.id), ["inq-q1", "late-c", "risk-b", "doc-a"]) && ids[1].owner === "이팀장"; })());
+
+/* ------------------- 코드 리뷰에서 찾은 문제 (v22) — 다시 생기지 않게 ------------------- */
+const c1 = { id: "x", at: at(T), kind: "통화", text: "가" }, c2 = { id: "y", at: at(T, "11:00:00"), kind: "메모", text: "나" };
+const before = P("u"), moved = { ...before, stage: "디자인", stageLog: [...before.stageLog, { stage: "디자인", at: at(T) }], updatedAt: "z1" };
+const later = { ...moved, notes: [c1], budget: 500, updatedAt: "z2" };
+const und = L.revertChange(before, moved, later);
+ok("undo: reverses only that action — a note and price entered since stay", und.stage === "문의" && und.stageLog.length === 1 && und.notes.length === 1 && und.budget === 500);
+const twice = L.revertChange(before, moved, { ...moved, stage: "견적", stageLog: [...moved.stageLog, { stage: "견적", at: at(T, "12:00:00") }] });
+ok("undo: if the same field moved on again, the later value stays but the undone step leaves history", twice.stage === "견적" && eq(twice.stageLog.map((l) => l.stage), ["문의", "견적"]));
+ok("undo: deleted note comes back even if another was added", eq(L.revertChange({ ...before, notes: [c1] }, { ...before, notes: [], deletedNotes: ["x"] }, { ...before, notes: [c2], deletedNotes: ["x"] }).notes.map((n) => n.id), ["x", "y"]) && !("deletedNotes" in L.revertChange({ ...before, notes: [c1] }, { ...before, notes: [], deletedNotes: ["x"] }, { ...before, notes: [c2], deletedNotes: ["x"] })));
+ok("undo: field that didn't exist before is removed", !("archived" in L.revertChange(before, { ...before, archived: { at: "1", reason: "r" } }, { ...before, archived: { at: "1", reason: "r" } })));
+
+const inqP = P("pi-q", { fromInquiry: true, stageLog: [{ stage: "문의", at: at("2026-09-15") }] });
+const inqQ = { id: "q", clientType: "a", createdAt: "2026-09-15", axStatus: "검토중", statusLog: [{ status: "접수", at: at("2026-09-15") }, { status: "검토중", at: at("2026-09-16") }] };
+ok("weekly: a customer inquiry and the project it creates are not our activity", L.activeWeeks([...L.projectActivity(inqP), ...L.inquiryActivity([{ ...inqQ, statusLog: [inqQ.statusLog[0]] }])], at("2026-09-01")) === 0);
+ok("weekly: our reply counts even when no name was chosen", L.weekStats(L.inquiryActivity([inqQ]), W).days === 1);
+const memo = L.agenda([P("r", { risk: "높음", riskNote: "김주무관 010-1234-5678 단가 300만 인하", updatedAt: at(T) })], ["박실장"], T);
+ok("weekly text: risk memo stays on screen, never in the shared text", memo[0].reasons[0].includes("김주무관") && !/010|300만|김주무관/.test(L.weeklyText({ monday: W, stats: ws, agenda: memo, upcoming: [], decision: "" })) && L.weeklyText({ monday: W, stats: ws, agenda: memo, upcoming: [], decision: "" }).includes("리스크 높음"));
+const orders = [{ id: "m", projectId: "q", partner: "x", item: "i", due: "2026-10-01", status: "제작중", record: { status: "제작중", qc: "-", at: at("2026-09-14"), log: [] } }];
+ok("quiet: order progress yesterday means the project isn't stalled", !L.buildTodo({ projects: [quiet], inquiries: [], bids: [], orders, team: ["박실장"], today: T }).some((t) => t.id === "stale-q") && L.agenda([quiet], ["박실장"], T, L.outsideTouches(orders, [])).length === 0);
+ok("todo: imported already-finished projects don't nag for documents", !build([P("old", { stage: "완료", stageLog: [{ stage: "완료", at: at(T) }] })]).some((i) => i.startsWith("doc")));
+const vaultRow = L.mapProjectRows([["발주처", "사업명"], ["A", "B"]], { team: ["권유진"], existing: [{ client: "A", name: "B", archived: true }] }).rows[0];
+ok("csv: a row matching an archived project is skipped and says where it is", vaultRow.status === "error" && vaultRow.notes[0].includes("보관함"));
+const onlyChecks = L.mergeStates(S([], { bidChecks: { b: { x: false } } }), S([], { bidChecks: { b: { x: true } }, team: ["권유진", "박실장", "이팀장", "새사람"] }));
+ok("merge: a file with only document ticks or a new team member still counts as a change", onlyChecks.summary.any && onlyChecks.summary.other && onlyChecks.state.bidChecks.b.x === true);
+const nd = L.mergeProject({ ...base, notes: [], deletedNotes: ["x"], updatedAt: "2026-09-12T00:00:00Z" }, { ...base, notes: [c1, c2] });
+ok("merge: a deleted note stays deleted, others arrive", eq(nd.notes.map((n) => n.id), ["y"]));
+const co = L.mergeProject({ ...base, closeout: {}, closeoutOff: { "준공 사진": "2026-09-12T00:00:00Z" } }, { ...base, closeout: { "준공 사진": "2026-09-11T00:00:00Z", "검수 리포트": "2026-09-11T00:00:00Z" } });
+ok("merge: an unticked document isn't ticked again by an older file", !co.closeout["준공 사진"] && !!co.closeout["검수 리포트"]);
+const ct = L.mergeProject({ ...base, contact: { phone: "옛번호" }, updatedAt: "2026-09-12T00:00:00Z", notes: [c1] }, { ...base, contact: { phone: "새번호" }, updatedAt: "2026-09-11T00:00:00Z", changeLog: [{ at: "2026-09-11T00:00:00Z", field: "연락처", from: "", to: "" }] });
+ok("merge: teammate's phone correction beats my newer unrelated note", ct.contact.phone === "새번호" && ct.notes.length === 1);
+ok("merge: a deleted inquiry isn't brought back", L.mergeStates(S([], { deletedIds: ["q"] }), S([], { inquiries: [inqQ] })).state.inquiries.length === 0);
+const hid = L.buildEvidence({ projects: [P("t", { changeLog: [{ at: at(T), field: "견적금액", from: "4,500만원", to: "5,000만원" }, { at: at(T), field: "담당", from: "a", to: "b" }] })], orders: [], inquiries: [], baselines: [{ at: at(T), stage: "PILOT", values: { "margin-miss": "50%", "per-head": "1" } }], bidStates: {}, bidName: (x) => x, actionStates: {}, actionLog: [], hideMoney: true });
+ok("evidence: staff view has no amounts or margin, other changes remain", !/만원|margin-miss/.test(JSON.stringify(hid)) && hid.some((e) => e.note.includes("담당 a → b")) && hid.some((e) => e.note.includes("per-head")));
 
 finish();

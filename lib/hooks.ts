@@ -18,13 +18,29 @@ export function useBids() {
   return useMemo(() => resolveBids(customBids, bidChecks, bidStates, dataMode === "demo"), [customBids, bidChecks, bidStates, dataMode]);
 }
 
+/** 보관한 프로젝트의 발주까지 — 이력·증빙용. 치웠어도 있었던 일이다 (v22) */
+export function useAllOrders() {
+  const { customOrders, orderStates, dataMode } = useApp();
+  return useMemo(() => resolveOrders(customOrders, orderStates, dataMode === "demo"), [customOrders, orderStates, dataMode]);
+}
+
+/** 일하는 화면용 — 보관한 프로젝트의 발주는 함께 숨긴다. 복원하면 다시 보인다 (v20) */
 export function useOrders() {
-  const { customOrders, orderStates, dataMode, archivedProjects } = useApp();
+  const all = useAllOrders();
+  const { archivedProjects } = useApp();
   return useMemo(() => {
-    // 보관한 프로젝트의 발주는 함께 숨긴다 — 복원하면 다시 보인다 (v20)
     const hidden = new Set(archivedProjects.map((p) => p.id));
-    return resolveOrders(customOrders, orderStates, dataMode === "demo").filter((o) => !hidden.has(o.projectId));
-  }, [customOrders, orderStates, dataMode, archivedProjects]);
+    return hidden.size ? all.filter((o) => !hidden.has(o.projectId)) : all;
+  }, [all, archivedProjects]);
+}
+
+/** 일하는 화면·KPI용 문의 — 보관한 건(중복·스팸)은 할 일·알림·전환율에서 뺀다 (v22) */
+export function useInquiries() {
+  const { inquiries, archivedProjects } = useApp();
+  return useMemo(() => {
+    const hidden = new Set(archivedProjects.map((p) => p.id));
+    return hidden.size ? inquiries.filter((q) => !hidden.has("pi-" + q.id)) : inquiries;
+  }, [inquiries, archivedProjects]);
 }
 
 /** 화면에 보이는 입찰의 상태 기록만 — 낙찰률 KPI가 숨긴 시드 결과를 세지 않게 */
@@ -40,7 +56,7 @@ export const todayIso = () => localDate();
 /** 모든 활동 기록(보관한 건 포함) — 주간 점검·사용 현황·PILOT 조건이 같은 원천을 쓴다 (v21) */
 export function useActivity() {
   const { projects, archivedProjects, inquiries, actionLog, actionStates, weeklyReviews } = useApp();
-  const orders = useOrders();
+  const orders = useAllOrders();
   const bidStates = useVisibleBidStates();
   return useMemo(
     () => [
@@ -57,7 +73,8 @@ export function useActivity() {
 
 /** 오늘 할 일 — 대시보드와 주간 점검이 같은 목록을 본다 (v20) */
 export function useTodo() {
-  const { projects, inquiries, team, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews } = useApp();
+  const inquiries = useInquiries();
+  const { projects, team, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews } = useApp();
   const bids = useBids();
   const orders = useOrders();
   const today = localDate();

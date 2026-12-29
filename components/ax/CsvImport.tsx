@@ -18,7 +18,7 @@ const TONE = { ok: "var(--ic-evidence)", warn: "var(--ic-sales)", error: "var(--
 const MARK = { ok: "✓", warn: "!", error: "✕" } as const;
 
 export function CsvImport({ onDone }: { onDone?: () => void }) {
-  const { team, projects, importProjects, undoImport } = useApp();
+  const { team, projects, archivedProjects, importProjects, undoImport } = useApp();
   const [text, setText] = useState("");
   const [fileName, setFileName] = useState<string | null>(null);
   /** 방금 가져온 묶음 — 토스트를 놓쳐도 이 화면에서 되돌릴 수 있게 */
@@ -27,8 +27,8 @@ export function CsvImport({ onDone }: { onDone?: () => void }) {
 
   const result = useMemo(() => {
     if (!text.trim()) return null;
-    return mapProjectRows(parseCsv(text), { team, existing: projects.map((p) => ({ client: p.client, name: p.name })) });
-  }, [text, team, projects]);
+    return mapProjectRows(parseCsv(text), { team, existing: [...projects, ...archivedProjects].map((p) => ({ client: p.client, name: p.name, archived: !!p.archived })) });
+  }, [text, team, projects, archivedProjects]);
   const good = result?.rows.filter((r) => r.project) ?? [];
   const bad = result?.rows.filter((r) => !r.project) ?? [];
 

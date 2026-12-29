@@ -99,14 +99,14 @@ export default function BidsPage() {
     if (i >= BID_STATUSES.length - 1) return;
     const prev = bidStates[b.id];
     setBidStatus(b.id, BID_STATUSES[i + 1], b.status);
-    toastUndo(`${b.institution} → ${BID_STATUSES[i + 1]}`, () => undoRecord("bid", b.id, prev));
+    toastUndo(`${b.institution} → ${BID_STATUSES[i + 1]}`, () => { if (!undoRecord("bid", b.id, prev)) toast("그 사이 다른 기록이 있어 되돌리지 않았습니다", "info"); });
   };
   const record = (b: Bid, r: BidResult) => {
     const note = window.prompt(`${r} 사유·메모 (선택)`, "");
     if (note === null) return;
     const prev = bidStates[b.id];
     setBidResult(b.id, r, { status: statusOf(b), institution: b.institution, project: b.project, amount: b.amount, deadline: b.deadline }, note.trim() || undefined);
-    toastUndo(r === "낙찰" ? `낙찰 기록 — 파이프라인 '승인' 단계에 프로젝트로 추가됐습니다` : `${r} 기록 — 낙찰률 KPI에 반영됩니다`, () => undoRecord("bid", b.id, prev));
+    toastUndo(r === "낙찰" ? `낙찰 기록 — 파이프라인 '승인' 단계에 프로젝트로 추가됐습니다` : `${r} 기록 — 낙찰률 KPI에 반영됩니다`, () => { if (!undoRecord("bid", b.id, prev)) toast("그 사이 다른 기록이 있어 되돌리지 않았습니다", "info"); });
   };
 
   return (
@@ -246,7 +246,7 @@ export default function BidsPage() {
                         const before = bidStates[b.id]!;
                         const log = before.log.slice(0, before.log.map((l) => l.status).lastIndexOf(rs));
                         const { result: _r, resultAt: _a, note: _n, ...rest } = before; void _r; void _a; void _n;
-                        undoRecord("bid", b.id, { ...rest, log });
+                        undoRecord("bid", b.id, { ...rest, log }, { force: true });
                         toastUndo(rs === "낙찰" ? "낙찰 기록을 지웠습니다 — 손대지 않은 연결 프로젝트도 함께 뺐습니다" : `${rs} 기록을 지웠습니다`, () => setBidResult(b.id, rs, { status: b.status, institution: b.institution, project: b.project, amount: b.amount, deadline: b.deadline }, before.note));
                       }}
                       className="tap tap-pad text-[0.6875rem] font-semibold text-muted hover:text-ink"

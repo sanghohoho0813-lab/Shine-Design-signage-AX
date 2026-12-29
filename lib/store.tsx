@@ -8,7 +8,8 @@ import {
   type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
-import { pushRecovery } from "./recovery";
+import { dropOldestRecovery, pushRecovery } from "./recovery";
+import { revertChange } from "./undo";
 import { localDate } from "./date";
 import { track } from "./events";
 
@@ -56,7 +57,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   archiveProject: (id: string, reason: string) => void;
   unarchiveProject: (id: string) => void;
   /** 보관함에서만 — 완전히 지운다. 직전 상태는 되돌리기 사본에 남는다 */
-  deleteProject: (id: string) => void;
+  deleteProject: (id: string) => boolean;
   /** v19 — 직접 등록 · CSV 가져오기 */
   addProject: (p: NewProject) => Project;
   importProjects: (rows: NewProject[]) => string[];
@@ -70,7 +71,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   setMe: (name: string | null) => void;
   setDataMode: (m: DataMode) => void;
   /** 실데이터 모드 + PILOT 선언 + 시작 시각. clear면 시연 중 입력한 기록도 지운다(되돌리기 사본은 남는다) */
-  startPilot: (opts: { clearDemoRecords: boolean }) => void;
+  startPilot: (opts: { clearDemoRecords: boolean }) => boolean;
   /** 원가·견적금액 등 필드 수정 — 금액·원가·담당·리스크는 변경 이력이 남는다 */
   updateProject: (id: string, patch: Partial<Project>) => void;
   submitInquiry: (i: Omit<Inquiry, "id" | "createdAt" | "axStatus">) => Inquiry;
@@ -82,7 +83,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   setDeliveryStage: (s: DeliveryStage) => void;
   captureBaseline: (values: Record<string, string>, note?: string) => void;
   /** v21 — 그 주의 점검을 저장(있으면 고쳐 쓴다) */
-  saveReview: (r: Omit<WeeklyReview, "at" | "by" | "stage">) => void;
+  saveReview: (r: Omit<WeeklyReview, "at" | "by" | "stage"> & { stage?: DeliveryStage }) => void;
   setBidStatus: (id: string, status: BidStatus, seedStatus: BidStatus) => void;
   /** 결과 입력. 낙찰이면 파이프라인에 '승인' 단계 프로젝트를 만든다 */
   setBidResult: (id: string, result: BidResult, seed: { status: BidStatus; institution: string; project: string; amount: number; deadline: string }, note?: string) => void;
@@ -92,7 +93,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   addOrder: (o: Omit<ProductionOrder, "id" | "status" | "qc" | "orderDate">) => ProductionOrder;
   setOrderState: (id: string, patch: { status?: ProductionStatus; qc?: OrderRecord["qc"] }, seed: { status: ProductionStatus; qc: OrderRecord["qc"] }) => void;
   /** v20 — 입찰·발주 기록을 직전으로. 낙찰로 막 생긴 프로젝트도 손대지 않았으면 함께 없앤다 */
-  undoRecord: (kind: "bid" | "order", id: string, prev: BidRecord | OrderRecord | undefined) => void;
+  undoRecord: (kind: "bid" | "order", id: string, prev: BidRecord | OrderRecord | undefined, opts?: { force?: boolean }) => boolean;
   /** v20 — 직접 등록한 발주·입찰을 지운다. 되돌리는 함수를 돌려준다 */
   removeOrder: (id: string) => () => void;
   removeBid: (id: string) => () => void;
@@ -102,18 +103,18 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   exportState: () => string;
   /** 백업 파일을 내려받았다고 표시 — '백업할 때' 알림의 기준 */
   markBackup: () => void;
-  /** JSON을 검증해 통째로 바꾼다. 실패하면 false, 기존 데이터는 그대로 */
-  importState: (json: string) => boolean;
+  /** JSON을 검증해 통째로 바꾼다. bad(형식 아님)·cancel(사본을 못 남겨 멈춤)이면 기존 데이터는 그대로 */
+  importState: (json: string) => "ok" | "bad" | "cancel";
   /** v20 — 팀원 파일을 합치면 무엇이 달라지는지 미리 계산한다. 우리 파일이 아니면 null */
   previewMerge: (json: string) => MergeSummary | null;
   applyMerge: (json: string) => MergeSummary | null;
-  resetDemo: () => void;
+  resetDemo: () => boolean;
   hydrated: boolean;
   isEmbedded: boolean; // rendered inside a device-preview iframe
   /** 브라우저가 저장을 거부했을 때의 사유. 정상이면 null */
   saveError: "quota" | "blocked" | null;
-  /** 이번에 열 때 저장값이 깨져 있었다 — 원문은 복구 사본에 있다 */
-  loadBroken: boolean;
+  /** 이번에 열 때 저장값이 깨져 있었다. kept: 원문이 복구 사본에 있다 / lost: 자리가 없어 남기지 못했다 */
+  loadBroken: "kept" | "lost" | null;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -121,16 +122,29 @@ const Ctx = createContext<AppState | null>(null);
 const LS_KEY = "shine-ax-state-v1";
 const uid = (prefix: string) => prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
 
-/** 값이 바뀐 필드만 이력 한 줄씩. 이름·분야처럼 결과에 영향이 작은 건 남기지 않는다 */
+/** 값이 바뀐 필드만 이력 한 줄씩. 이력은 '누가 마지막에 고쳤나'의 근거라 이름·연락처도 남긴다(합치기가 쓴다) */
 function diffLog(p: Project, patch: Partial<Project>, at: string, by?: string) {
   const out: NonNullable<Project["changeLog"]> = [];
   const add = (field: string, from: string, to: string) => { if (from !== to) out.push({ at, field, from, to, ...(by ? { by } : {}) }); };
   const won = (n: number) => (n ? fmtKRWshort(n) : "없음");
   if (patch.budget !== undefined && patch.budget !== p.budget) add("견적금액", won(p.budget), won(patch.budget));
   if (patch.costs !== undefined && costTotal(patch.costs) !== costTotal(p.costs)) add("원가 합계", won(costTotal(p.costs)), won(costTotal(patch.costs)));
+  if (patch.client !== undefined) add("발주처", p.client, patch.client);
+  if (patch.name !== undefined) add("사업명", p.name, patch.name);
+  if (patch.category !== undefined) add("분야", p.category, patch.category);
+  // 연락처는 바뀐 사실만 — 번호를 이력에 남기지 않는다
+  const key = (c?: Project["contact"]) => [c?.name, c?.phone, c?.email].map((v) => v ?? "").join("|");
+  if ("contact" in patch && key(patch.contact) !== key(p.contact)) out.push({ at, field: "연락처", from: "", to: "", ...(by ? { by } : {}) });
   if (patch.owner !== undefined) add("담당", p.owner, patch.owner);
   if (patch.risk !== undefined) add("리스크", p.risk, patch.risk);
   return out;
+}
+
+/** 큰 변경 직전 상태를 사본으로 남긴다. 자리가 없어 못 남기면 멈추고 묻는다 —
+    "되돌리기 사본에 남습니다"라고 해 놓고 남기지 못한 채 지우는 일이 없게 (v22) */
+function guard(reason: string, raw: string): boolean {
+  if (pushRecovery(reason, raw)) return true;
+  return window.confirm("저장 공간이 모자라 되돌리기 사본을 남기지 못했습니다.\n계속하면 지금 상태로 돌아올 수 없습니다. 먼저 백업 파일을 받아 두는 것이 안전합니다.\n\n그래도 계속할까요?");
 }
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
@@ -138,12 +152,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [isEmbedded, setIsEmbedded] = useState(false);
   const [saveError, setSaveError] = useState<AppState["saveError"]>(null);
-  const [loadBroken, setLoadBroken] = useState(false);
+  const [loadBroken, setLoadBroken] = useState<AppState["loadBroken"]>(null);
   /** 가장 최근 상태 — 토스트의 '되돌리기'처럼 나중에 불리는 함수가 옛 화면의 값을 보지 않게 */
   const now = useRef(s);
   now.current = s;
-  /** 이 탭이 마지막으로 읽거나 쓴 저장 문자열 — 다르면 다른 탭이 바꾼 것 */
+  /** 저장소에 들어 있다고 알고 있는 문자열 — 다르면 다른 탭이 바꾼 것 */
   const lastRaw = useRef<string | null>(null);
+  /** 저장할 필요가 없는 상태 — 다른 탭 것을 받아들인 직후. 시드 날짜처럼 읽을 때 새로 계산하는 값 때문에
+      원문과 달라도 되쓰지 않는다. 되쓰면 서로 다른 날 연 두 탭이 끝없이 주고받는다 (v22) */
+  const synced = useRef<string | null>(null);
+  /** 되돌리기용 — '하기 전' 객체 → '한 직후' 객체 */
+  const undoOf = useRef(new WeakMap<Project, Project>());
 
   /* ------------------------------ 읽기 ------------------------------ */
   useEffect(() => {
@@ -159,8 +178,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (next) setS(next);
       else {
         // 덮어쓰기 전에 원문을 남긴다 — 예전에는 여기서 조용히 시드로 바뀌었다
-        pushRecovery("저장값을 읽지 못함", raw);
-        setLoadBroken(true);
+        setLoadBroken(pushRecovery("저장값을 읽지 못함", raw) ? "kept" : "lost");
       }
       lastRaw.current = raw;
     }
@@ -184,7 +202,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastRaw.current = raw;
         // 옛 버전 탭이 쓴 값에는 새 필드가 없다 — 그대로 받으면 기록이 사라지므로 합친다
         if (typeof parsed.schemaVersion === "number" && parsed.schemaVersion < SCHEMA_VERSION) setS((cur) => mergeStates(cur, theirs, { sameUser: true }).state);
-        else setS(theirs);
+        else {
+          synced.current = serializeState(theirs);
+          setS(theirs);
+        }
       } catch {}
     };
     const onStorage = (e: StorageEvent) => { if (e.key === LS_KEY && e.newValue) adopt(e.newValue); };
@@ -207,7 +228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated) return;
     const next = serializeState(s);
-    if (next === lastRaw.current) return;
+    if (next === lastRaw.current || next === synced.current) return;
     try {
       const cur = localStorage.getItem(LS_KEY);
       if (cur !== null && cur !== lastRaw.current) {
@@ -224,17 +245,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       localStorage.setItem(LS_KEY, next);
       lastRaw.current = next;
+      synced.current = null; // 이제부터는 우리가 쓴 값이 기준이다
       setSaveError(null);
     } catch (e) {
-      // 자리가 모자라면 덜 중요한 것(행동 이벤트)부터 비우고 한 번 더
-      try {
-        localStorage.removeItem("shine-ax-events-v1");
-        localStorage.setItem(LS_KEY, next);
+      // 자리가 모자라면 덜 중요한 것부터 비우고 다시 — 행동 이벤트, 그다음 오래된 되돌리기 사본
+      const retry = () => { try { localStorage.setItem(LS_KEY, next); return true; } catch { return false; } };
+      try { localStorage.removeItem("shine-ax-events-v1"); } catch {}
+      let ok = retry();
+      while (!ok && dropOldestRecovery()) ok = retry();
+      if (ok) {
         lastRaw.current = next;
+        synced.current = null;
         setSaveError(null);
-      } catch {
-        setSaveError((e as DOMException)?.name === "SecurityError" ? "blocked" : "quota");
-      }
+      } else setSaveError((e as DOMException)?.name === "SecurityError" ? "blocked" : "quota");
     }
   }, [s, hydrated]);
 
@@ -266,9 +289,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
   /** 프로젝트 한 건 변경 — 그 건의 updatedAt도 함께 */
   const mutProject = useCallback(
-    (id: string, fn: (p: Project, at: string, by?: string) => Project) =>
-      mut((x, at) => ({ projects: x.projects.map((p) => { if (p.id !== id) return p; const n = fn(p, at, x.me ?? undefined); return n === p ? p : { ...n, updatedAt: at }; }) })),
-    [mut],
+    (id: string, fn: (p: Project, at: string, by?: string) => Project) => {
+      const at = new Date().toISOString();
+      const run = (p: Project, me: string | null) => { const n = fn(p, at, me ?? undefined); return n === p ? p : { ...n, updatedAt: at }; };
+      const before = now.current.projects.find((p) => p.id === id);
+      if (before) undoOf.current.set(before, run(before, now.current.me));
+      setS((x) => ({ ...x, projects: x.projects.map((p) => (p.id === id ? run(p, x.me) : p)), updatedAt: at }));
+    },
+    [],
   );
 
   const value = useMemo<AppState>(() => {
@@ -315,23 +343,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       moveStage,
       restoreProject: (prev) => {
         mut((x, at) => ({
-          projects: x.projects.some((p) => p.id === prev.id) ? x.projects.map((p) => (p.id === prev.id ? { ...prev, updatedAt: at } : p)) : [{ ...prev, updatedAt: at }, ...x.projects],
+          // 그 행동이 바꾼 것만 걷어낸다 — 그 사이 남긴 메모나 다른 수정은 그대로 (lib/undo.ts)
+          projects: x.projects.some((p) => p.id === prev.id)
+            ? x.projects.map((p) => { if (p.id !== prev.id) return p; const after = undoOf.current.get(prev); return { ...(after ? revertChange(prev, after, p) : prev), updatedAt: at }; })
+            : [{ ...prev, updatedAt: at }, ...x.projects],
           deletedIds: x.deletedIds.filter((d) => d !== prev.id),
         }));
         track("ax_undo", { id: prev.id });
       },
       archiveProject: (id, reason) => {
         mutProject(id, (p, at) => ({ ...p, archived: { at, reason, ...by } }));
-        track("ax_project_archive", { id, reason });
+        // 직접 적은 사유에는 이름·연락처가 섞일 수 있다 — 이벤트로 보내지 않는다
+        track("ax_project_archive", { id });
       },
       unarchiveProject: (id) => {
         mutProject(id, (p) => { const { archived: _drop, ...rest } = p; void _drop; return rest; });
         track("ax_undo", { id });
       },
       deleteProject: (id) => {
-        pushRecovery("프로젝트 완전 삭제", serializeState(now.current));
-        mut((x) => ({ projects: x.projects.filter((p) => p.id !== id), deletedIds: Array.from(new Set([...x.deletedIds, id])) }));
-        track("ax_project_archive", { id, reason: "완전 삭제" });
+        if (!guard("프로젝트 완전 삭제", serializeState(now.current))) return false;
+        // 고객이 적어 준 이름·전화(문의 원본)와 딸린 발주까지 함께 지운다 — 프로젝트만 지우면 연락처가 남는다 (v22)
+        const inquiryId = id.startsWith("pi-") ? id.slice(3) : null;
+        mut((x) => {
+          const orders = x.customOrders.filter((o) => o.projectId === id).map((o) => o.id);
+          return {
+            projects: x.projects.filter((p) => p.id !== id),
+            inquiries: x.inquiries.filter((q) => q.id !== inquiryId),
+            customOrders: x.customOrders.filter((o) => o.projectId !== id),
+            orderStates: Object.fromEntries(Object.entries(x.orderStates).filter(([k]) => !orders.includes(k))),
+            deletedIds: Array.from(new Set([...x.deletedIds, id, ...(inquiryId ? [inquiryId] : []), ...orders])),
+          };
+        });
+        track("ax_project_archive", { id, how: "delete" });
+        return true;
       },
       addProject: (np) => {
         const at = new Date().toISOString();
@@ -374,13 +418,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mutProject(id, (p, at) => ({ ...p, notes: [...(p.notes ?? []), { id: noteId, at, kind, text, ...by }] }));
         track("ax_project_note", { id, kind });
       },
-      removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId) })),
+      removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId), deletedNotes: [...(p.deletedNotes ?? []), noteId] })),
       setCloseout: (id, doc, done) => {
         mutProject(id, (p, at) => {
           const next = { ...(p.closeout ?? {}) };
-          if (done) next[doc] = at;
-          else delete next[doc];
-          return { ...p, closeout: next };
+          const off = { ...(p.closeoutOff ?? {}) };
+          if (done) { next[doc] = at; delete off[doc]; }
+          else { delete next[doc]; off[doc] = at; }
+          return { ...p, closeout: next, closeoutOff: off };
         });
         track("ax_closeout", { id, doc, done });
       },
@@ -395,7 +440,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_data_mode", { mode: m });
       },
       startPilot: ({ clearDemoRecords }) => {
-        if (clearDemoRecords) pushRecovery("PILOT 시작 — 시연 기록 지우기 전", serializeState(now.current));
+        if (clearDemoRecords && !guard("PILOT 시작 — 시연 기록 지우기 전", serializeState(now.current))) return false;
         mut((x, at) => ({
           ...(clearDemoRecords
             ? {
@@ -412,6 +457,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 브라우저가 공간 정리로 이 사이트 데이터를 지우지 않도록 요청한다(거절돼도 계속)
         try { navigator.storage?.persist?.().catch(() => {}); } catch {}
         track("ax_pilot_start", { cleared: clearDemoRecords });
+        return true;
       },
 
       /* ------------------------------ 문의 ------------------------------ */
@@ -466,7 +512,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }),
 
       saveReview: (r) => {
-        mut((x, at) => ({ weeklyReviews: [...x.weeklyReviews.filter((w) => w.week !== r.week), { ...r, at, ...by, stage: x.deliveryStage }].sort((a, b) => a.week.localeCompare(b.week)) }));
+        mut((x, at) => ({ weeklyReviews: [...x.weeklyReviews.filter((w) => w.week !== r.week), { ...r, at, ...by, stage: r.stage ?? x.deliveryStage }].sort((a, b) => a.week.localeCompare(b.week)) }));
         track("ax_weekly_review", { week: r.week });
       },
 
@@ -531,7 +577,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_order_update", { id, ...patch });
       },
 
-      undoRecord: (kind, id, prev) => {
+      undoRecord: (kind, id, prev, opts) => {
+        // 그 사이 같은 건에 다른 기록이 쌓였으면 통째로 되돌리지 않는다
+        const cur = (kind === "order" ? now.current.orderStates : now.current.bidStates)[id];
+        if (!opts?.force && (cur?.log.length ?? 0) !== (prev?.log.length ?? 0) + 1) return false;
         mut((x) => {
           if (kind === "order") {
             const next = { ...x.orderStates };
@@ -546,6 +595,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return { bidStates: next, projects: x.projects.filter((p) => !fresh(p)) };
         });
         track("ax_undo", { id, kind });
+        return true;
       },
       removeOrder: (id) => {
         const order = now.current.customOrders.find((o) => o.id === id);
@@ -565,11 +615,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       markBackup: () => pref({ lastBackupAt: new Date().toISOString() }),
       importState: (json) => {
         const next = parseBackup(json);
-        if (!next) return false;
-        pushRecovery("백업 가져오기 전", serializeState(now.current));
+        if (!next) return "bad";
+        if (!guard("백업 가져오기 전", serializeState(now.current))) return "cancel";
         // 이 기기를 누가 쓰는지, 언제 백업했는지는 파일이 아니라 이 기기의 사실이다
         mut(() => ({ ...next, me: now.current.me, lastBackupAt: now.current.lastBackupAt }));
-        return true;
+        return "ok";
       },
       previewMerge: (json) => {
         const theirs = parseBackup(json);
@@ -580,16 +630,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!theirs) return null;
         const { state, summary } = mergeStates(now.current, theirs);
         if (summary.any) {
-          pushRecovery("팀 데이터 합치기 전", serializeState(now.current));
+          if (!guard("팀 데이터 합치기 전", serializeState(now.current))) return null;
           mut(() => state);
           track("ax_merge", { added: summary.added.length, updated: summary.updated.length });
         }
         return summary;
       },
       resetDemo: () => {
-        pushRecovery("Demo Reset 전", serializeState(now.current));
+        if (!guard("Demo Reset 전", serializeState(now.current))) return false;
         setS(defaultState());
         track("demo_reset");
+        return true;
       },
       hydrated,
       isEmbedded,

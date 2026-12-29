@@ -1515,7 +1515,7 @@ if (want("v20-records")) {
   await p.click('form[aria-label="프로젝트 정보 수정"] button[type="submit"]'); await p.waitForTimeout(150);
   ok("contact: phone becomes a call link", (await p.getAttribute('[aria-label="바로 하기"] a', "href")) === "tel:0311234567" && (await p.textContent('[data-testid="contact-line"]')).includes("김주무관"));
   let one = (await getState(p)).projects.find((x) => x.id === "pc-1");
-  ok("change log: price and owner edits recorded, name/category not", one.budget === 120000000 && one.changeLog.map((c) => c.field).join() === "견적금액,담당");
+  ok("change log: price, contact and owner edits recorded — the phone number itself is not", one.budget === 120000000 && one.changeLog.map((c) => c.field).join() === "견적금액,연락처,담당" && !JSON.stringify(one.changeLog).includes("123-4567"));
 
   // 기록 남기기 — 이름은 저장한 뒤에 한 번만 묻는다
   await p.click('[aria-label="기록 종류"] button:has-text("통화")'); await p.fill('textarea[aria-label="기록 내용"]', "시안 2안 확정\n금요일까지 수정본"); await p.click('form[aria-label="기록 남기기"] button[type="submit"]'); await p.waitForTimeout(120);
@@ -1787,6 +1787,124 @@ if (want("v22-scale")) {
   await p.keyboard.press("Control+k"); await p.waitForTimeout(100); await p.keyboard.type("ㅎㄴㄷㅅㄱ"); await p.waitForTimeout(100); await p.keyboard.press("Enter"); await p.waitForSelector("#proj-title");
   ok("⌘K: 초성 search opens the project itself", (await p.textContent("#proj-title")) === "하남도서관");
   ok("v22 scale: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B16. v22 — 코드 리뷰에서 찾은 문제가 다시 생기지 않게 ==================== */
+if (want("v22-review-safety")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  let accept = true; const msgs = [];
+  p.on("dialog", (d) => { msgs.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+
+  // 서로 다른 날 연 두 탭 — 시드 날짜가 달라도 끝없이 주고받지 않는다
+  await seed(p, { projects: [qp("pc-1")] });
+  const p2 = await ctx.newPage(); await visit(p2, "/ax/pipeline");
+  await p2.evaluate(() => { const RealDate = Date; const shift = 86400000; window.Date = class extends RealDate { constructor(...a) { if (a.length) super(...a); else super(RealDate.now() + shift); } static now() { return RealDate.now() + shift; } }; });
+  const counter = (k) => { window.__writes = 0; const o = Storage.prototype.setItem; Storage.prototype.setItem = function (key, v) { if (key === k) window.__writes++; return o.call(this, key, v); }; };
+  await p.evaluate(counter, LS); await p2.evaluate(counter, LS);
+  await register(p, "하루차이기관", "A사업"); await p.waitForTimeout(700);
+  const writes = (await p.evaluate(() => window.__writes)) + (await p2.evaluate(() => window.__writes));
+  ok("two tabs opened on different days: one change is one save, no endless ping-pong", writes <= 3 && (await body(p2)).includes("하루차이기관"), `writes=${writes}`);
+  await p2.close();
+
+  // 되돌리기 — 그 사이 남긴 메모는 살아남는다
+  await seed(p, { projects: [qp("pc-1")] });
+  await openRow(p, "하남도서관");
+  await p.click('button:has-text("다음 단계로 이동")'); await p.waitForSelector('[data-testid="toast-undo"]');
+  await p.fill('textarea[aria-label="기록 내용"]', "되돌려도 남아야 하는 메모"); await p.click('form[aria-label="기록 남기기"] button[type="submit"]'); await p.waitForTimeout(80);
+  await p.locator('[data-testid="toast-undo"] button').first().click(); await p.waitForTimeout(150);
+  let one = (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("undo: stage goes back, the note written meanwhile stays", one.stage === "디자인" && one.notes?.length === 1, `${one.stage} notes=${one.notes?.length}`);
+  await p.keyboard.press("Escape");
+
+  // 완전 삭제 — 문의 원본의 연락처와 딸린 발주까지
+  const inq = (id, org) => ({ id, clientType: "공공기관", projectType: "안내사인", schedule: "", org, name: "홍담당", phone: "010-7777-1234", createdAt: "2026-09-14", axStatus: "접수", statusLog: [{ status: "접수", at: "2026-09-14T01:00:00.000Z" }] });
+  const gone = { at: "2026-09-14T03:00:00.000Z", reason: "개인정보 삭제 요청" };
+  await seed(p, { inquiries: [inq("q1", "삭제기관")], projects: [qp("pi-q1", { client: "삭제기관", fromInquiry: true, archived: gone, contact: { name: "홍담당", phone: "010-7777-1234" } }), qp("pc-2", { client: "남는기관" })],
+    customOrders: [{ id: "mc-1", projectId: "pi-q1", partner: "빛나라", item: "사인", due: "2026-10-01", status: "발주 전", qc: "-", orderDate: "2026-09-14" }], orderStates: { "mc-1": { status: "제작중", qc: "-", at: "2026-09-14T02:00:00.000Z", log: [] } } });
+  await p.click('[data-testid="vault-open"]'); await p.click('[data-testid="vault"] button:has-text("완전 삭제")'); await p.waitForTimeout(150);
+  let st = await getState(p);
+  ok("delete for privacy: the inquiry's phone number and the order go too", !JSON.stringify(st).includes("010-7777-1234") && st.customOrders.length === 0 && !st.orderStates["mc-1"] && ["pi-q1", "q1", "mc-1"].every((x) => st.deletedIds.includes(x)) && st.projects.length === 1);
+  ok("delete for privacy: the confirm text says what goes and where a copy stays", msgs.at(-1)?.includes("고객 문의 원본") && msgs.at(-1)?.includes("사본도 지워"));
+  await visit(p, "/ax/settings");
+  await p.click('[data-testid="recovery"] button:has-text("사본 지우기")'); await p.waitForTimeout(120);
+  ok("delete for privacy: recovery copies can be erased as well", !(await p.evaluate(() => JSON.stringify({ ...localStorage }))).includes("010-7777-1234"));
+
+  // 저장 공간이 모자라면 오래된 되돌리기 사본부터 비우고 저장한다
+  await seed(p, { projects: [qp("pc-1")] });
+  await p.evaluate((k) => {
+    localStorage.setItem("shine-ax-recovery-v1", JSON.stringify([1, 2, 3].map((i) => ({ at: "2026-09-0" + i + "T00:00:00.000Z", reason: "사본" + i, raw: "x".repeat(2000) }))));
+    const o = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, v) { if (key === k && (localStorage.getItem("shine-ax-recovery-v1") ?? "").length > 2500) throw new DOMException("full", "QuotaExceededError"); return o.call(this, key, v); };
+  }, LS);
+  await register(p, "공간부족기관", "B사업"); await p.waitForTimeout(150);
+  ok("quota: old recovery copies make room, today's work is saved", (await getState(p)).projects.some((x) => x.client === "공간부족기관") && (await p.locator('[data-testid="save-error"]').count()) === 0 && (await p.evaluate(() => JSON.parse(localStorage.getItem("shine-ax-recovery-v1")).length)) === 1);
+
+  // 사본을 못 남기면 큰 변경은 멈추고 묻는다
+  await visit(p, "/ax/settings");
+  await p.evaluate(() => { const o = Storage.prototype.setItem; Storage.prototype.setItem = function (key, v) { if (key === "shine-ax-recovery-v1") throw new DOMException("full", "QuotaExceededError"); return o.call(this, key, v); }; });
+  msgs.length = 0; let n = 0; accept = true;
+  p.removeAllListeners("dialog"); p.on("dialog", (d) => { msgs.push(d.message()); return ++n === 1 ? d.accept() : d.dismiss(); }); // 첫 질문은 예, '사본 없이 계속할까요'는 아니오
+  await p.click('button:has-text("Demo Reset")'); await p.waitForTimeout(150);
+  ok("reset without room for a copy: asks again and 'no' keeps the data", msgs.length === 2 && msgs[1].includes("사본을 남기지 못했습니다") && (await getState(p)).projects.some((x) => x.client === "공간부족기관"), String(msgs.length));
+  ok("v22 review safety: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+if (want("v22-review-rules")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  p.on("dialog", (d) => d.accept());
+  const at = (d) => d + "T01:00:00.000Z";
+  // 보관한 문의는 할 일·알림에 나오지 않는다
+  const inq = (id, org) => ({ id, clientType: "공공기관", projectType: "안내사인", schedule: "", org, name: org + "담당", phone: "010-1", createdAt: "2026-09-11", axStatus: "접수", statusLog: [{ status: "접수", at: at("2026-09-11") }] });
+  await seed(p, { inquiries: [inq("q1", "보관문의처"), inq("q2", "살아있는문의처")], projects: [qp("pi-q1", { client: "보관문의처", stage: "문의", fromInquiry: true, archived: { at: at("2026-09-14"), reason: "중복 등록" } }), qp("pi-q2", { client: "살아있는문의처", stage: "문의", fromInquiry: true })] }, "/ax");
+  const todoText = await p.textContent('[data-tutorial="todo"]');
+  ok("archived inquiry: no longer in today's to-do, the live one is", !todoText.includes("보관문의처") && todoText.includes("살아있는문의처"));
+  await p.locator('button[aria-label^="알림"]').first().click(); await p.waitForTimeout(200);
+  ok("archived inquiry: nor in alerts", !(await body(p)).includes("보관문의처"));
+
+  // 보드 — 완료가 접혀 있어도 완료 열은 비지 않는다
+  const done = Array.from({ length: 7 }, (_, i) => qp("pc-d" + i, { client: "끝난기관" + i, stage: "완료", closeout: Object.fromEntries(["준공 사진", "검수 리포트", "정산 확인"].map((k) => [k, at("2026-09-01")])), stageLog: [{ stage: "설치", at: at("2026-08-20") }, { stage: "완료", at: at("2026-09-01") }] }));
+  await seed(p, { projects: [qp("pc-1"), ...done] });
+  await p.click('button:has-text("보드")'); await p.waitForTimeout(120);
+  ok("board: 완료 column shows finished projects even while the table folds them", (await body(p)).includes("끝난기관0"));
+
+  // 직원 화면 — 이력·근거·CSV 어디에도 금액이 없다
+  const priced = qp("pc-1", { changeLog: [{ at: at("2026-09-14"), field: "견적금액", from: "4,321만원", to: "5,678만원", by: "박실장" }, { at: at("2026-09-14"), field: "담당", from: "권유진", to: "박실장", by: "박실장" }] });
+  await seed(p, { role: "staff", projects: [priced], baselines: [{ at: at("2026-09-14"), stage: "PILOT", values: { "margin-miss": "37.5%", "per-head": "1.0건" } }] }, "/ax/evidence");
+  let ev = await body(p);
+  ok("staff evidence: no price change, no margin figure; other changes still there", !/4,321|5,678|37\.5/.test(ev) && ev.includes("권유진 → 박실장"));
+  const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null);
+  await p.locator('button:has-text("CSV")').first().click();
+  const f = await dl; const path = f ? await f.path() : null;
+  ok("staff evidence CSV: same rule", !!path && !/4,321|5,678|37\.5/.test(readFileSync(path, "utf8")));
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "owner"; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/evidence");
+  ev = await body(p);
+  ok("owner evidence: the same change is visible", ev.includes("5,678만원"));
+
+  // 지난 주 점검을 고쳐도 그때 고정한 숫자는 그대로
+  const frozen = { week: "2026-09-07", at: at("2026-09-07"), by: "권유진", decision: "처음 적은 글", use: { days: 4, handled: 6, rate: 55, notes: 3 }, values: { "per-head": "9.9건" }, stage: "PILOT" };
+  await seed(p, { pilotStartedAt: at("2026-09-01"), projects: [qp("pc-1")], weeklyReviews: [frozen] }, "/ax/weekly?week=2026-09-07");
+  await p.click('[data-testid="review-saved"] button:has-text("고치기")'); await p.fill('textarea[aria-label="결정한 것"]', "고친 글"); await p.click('form[aria-label="주간 점검 저장"] button[type="submit"]'); await p.waitForTimeout(150);
+  const r = (await getState(p)).weeklyReviews[0];
+  ok("past review: text changes, that week's numbers don't", r.decision === "고친 글" && r.values["per-head"] === "9.9건" && r.use.rate === 55 && r.use.days === 4, JSON.stringify(r).slice(0, 140));
+  await visit(p, "/ax/weekly?week=2026-08-24");
+  ok("older week without a review: can't be back-filled with today's numbers", (await p.locator('form[aria-label="주간 점검 저장"]').count()) === 0 && (await p.textContent('[data-testid="decision"]')).includes("이번 주와 지난주만"));
+
+  // CSV — 보관함에 있는 건을 되살리듯 새로 만들지 않는다
+  await seed(p, { projects: [qp("pc-1", { client: "치운기관", name: "치운사업", archived: { at: at("2026-09-14"), reason: "중복 등록" } })] });
+  await p.locator('button[aria-label="CSV로 프로젝트 가져오기"]').first().click();
+  await p.fill('textarea[aria-label="CSV 붙여넣기"]', "발주처,사업명\n치운기관,치운사업\n새기관,새사업"); await p.waitForTimeout(100);
+  ok("csv: a row that sits in the vault is skipped and says so", (await p.textContent('[data-testid="csv-import"]')).includes("보관함") && (await p.locator('[data-testid="csv-import"] button:has-text("1건 가져오기")').count()) === 1);
+  // 보관한 프로젝트의 발주도 '있었던 일'이다 — 증빙에는 남는다
+  await seed(p, { projects: [qp("pc-1", { client: "치운기관", archived: { at: at("2026-09-14"), reason: "중복 등록" } })], customOrders: [{ id: "mc-1", projectId: "pc-1", partner: "빛나라", item: "보관건유도사인", due: "2026-10-01", status: "발주 전", qc: "-", orderDate: "2026-09-14" }], orderStates: { "mc-1": { status: "제작중", qc: "-", at: at("2026-09-15"), log: [{ status: "제작중", at: at("2026-09-15") }] } } }, "/ax/evidence");
+  ok("evidence: an archived project's order history is kept", (await body(p)).includes("보관건유도사인"));
+  // 보관 사유(직접 적은 글)는 이벤트로 나가지 않는다
+  await seed(p, { projects: [qp("pc-1")] });
+  await openRow(p, "하남도서관"); await p.click('button:has-text("목록에서 치우기")'); await p.fill('input[aria-label="보관 사유 직접 입력"]', "홍길동 010-5555-6666 요청"); await p.click('[data-testid="archive-panel"] button[type="submit"]'); await p.waitForTimeout(150);
+  ok("archive reason: kept with the project, never in the event buffer", (await getState(p)).projects[0].archived.reason.includes("010-5555") && !(await p.evaluate(() => localStorage.getItem("shine-ax-events-v1") ?? "")).includes("010-5555"));
+  ok("v22 review rules: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 

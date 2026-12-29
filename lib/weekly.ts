@@ -45,7 +45,7 @@ export function weekStats(all: Activity[], monday: string): WeekStats {
     notes: n("note"),
     handled: new Set(xs.filter((a) => a.kind === "action").map((a) => a.taskId ?? a.title)).size,
     // 고객이 넣은 문의는 우리가 '쓴' 날이 아니다
-    days: new Set(xs.filter((a) => !(a.kind === "inquiry" && !a.by)).map((a) => dayOf(a.at))).size,
+    days: new Set(xs.filter((a) => !a.external).map((a) => dayOf(a.at))).size,
     people: [...people.entries()].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count),
     total: xs.length,
   };
@@ -56,7 +56,7 @@ export function activeWeeks(all: Activity[], since: string | null): number {
   if (!since) return 0;
   const from = dayOf(since);
   const weeks = new Set<string>();
-  all.forEach((a) => { const d = dayOf(a.at); if (d && d >= from && !(a.kind === "inquiry" && !a.by) && a.kind !== "baseline") weeks.add(mondayOf(d)); });
+  all.forEach((a) => { const d = dayOf(a.at); if (d && d >= from && !a.external && a.kind !== "baseline") weeks.add(mondayOf(d)); });
   return weeks.size;
 }
 
@@ -66,25 +66,29 @@ export interface AgendaItem {
   name: string;
   /** 왜 얘기해야 하는지 — 급한 순서로 여러 개일 수 있다 */
   reasons: string[];
+  /** 회사 밖(카톡)으로 나가도 되는 이유 — 리스크 메모에는 연락처·금액이 섞일 수 있어 뺀다 */
+  share: string[];
   owner: string;
   stage: string;
   weight: number;
 }
 /** 회의에서 볼 프로젝트 — 납기 지남 > 리스크 > 이번 주·다음 주 납기인데 아직 앞 단계 > 멈춤 > 담당 없음 */
-export function agenda(projects: Project[], team: string[], today: string): AgendaItem[] {
+export function agenda(projects: Project[], team: string[], today: string, outside?: Map<string, string>): AgendaItem[] {
   return projects
     .filter((p) => p.stage !== "완료")
     .map((p) => {
       const reasons: string[] = [];
+      const share: string[] = [];
+      const say = (text: string, pub = text) => { reasons.push(text); share.push(pub); };
       let weight = 0;
       const d = dday(p.deadline, today);
-      if (d && d.days < 0) { reasons.push(`납기 ${-d.days}일 지남`); weight += 100 - d.days; }
-      if (p.risk === "높음") { reasons.push(p.riskNote ? `리스크: ${p.riskNote}` : "리스크 높음"); weight += 80; }
-      if (d && d.days >= 0 && d.days <= 7 && !["설치", "제작"].includes(p.stage)) { reasons.push(`납기 ${d.label}인데 아직 '${p.stage}'`); weight += 60 - d.days; }
-      const q = quietDays(p, today);
-      if (q !== null && q >= STALE_DAYS) { reasons.push(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
-      if (p.owner === "미배정" || !team.includes(p.owner)) { reasons.push("담당자 없음"); weight += 15; }
-      return { id: p.id, client: p.client, name: p.name, reasons, owner: p.owner, stage: p.stage, weight };
+      if (d && d.days < 0) { say(`납기 ${-d.days}일 지남`); weight += 100 - d.days; }
+      if (p.risk === "높음") { say(p.riskNote ? `리스크: ${p.riskNote}` : "리스크 높음", "리스크 높음"); weight += 80; }
+      if (d && d.days >= 0 && d.days <= 7 && !["설치", "제작"].includes(p.stage)) { say(`납기 ${d.label}인데 아직 '${p.stage}'`); weight += 60 - d.days; }
+      const q = quietDays(p, today, outside);
+      if (q !== null && q >= STALE_DAYS) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
+      if (p.owner === "미배정" || !team.includes(p.owner)) { say("담당자 없음"); weight += 15; }
+      return { id: p.id, client: p.client, name: p.name, reasons, share, owner: p.owner, stage: p.stage, weight };
     })
     .filter((x) => x.reasons.length > 0)
     .sort((a, b) => b.weight - a.weight);
@@ -103,7 +107,7 @@ export function upcoming(projects: Project[], orders: ResolvedOrder[], today: st
 }
 
 export interface OwnerLoad { name: string; active: number; late: number; quiet: number; soon: number }
-export function ownerLoad(projects: Project[], team: string[], today: string): OwnerLoad[] {
+export function ownerLoad(projects: Project[], team: string[], today: string, outside?: Map<string, string>): OwnerLoad[] {
   const act = projects.filter((p) => p.stage !== "완료");
   const names = [...team, ...(act.some((p) => !team.includes(p.owner)) ? ["배정 필요"] : [])];
   return names.map((name) => {
@@ -113,7 +117,7 @@ export function ownerLoad(projects: Project[], team: string[], today: string): O
       name,
       active: mine.length,
       late: mine.filter((p) => (d(p) ?? 1) < 0).length,
-      quiet: mine.filter((p) => (quietDays(p, today) ?? 0) >= STALE_DAYS).length,
+      quiet: mine.filter((p) => (quietDays(p, today, outside) ?? 0) >= STALE_DAYS).length,
       soon: mine.filter((p) => { const n = d(p); return n !== undefined && n >= 0 && n <= 7; }).length,
     };
   });
@@ -136,7 +140,7 @@ export function replyHours(inquiries: Inquiry[], monday: string): { avg: number 
   return { avg: hours.length ? hours.reduce((x, y) => x + y, 0) / hours.length : null, waiting: mine.length - hours.length };
 }
 
-/** 카톡에 그대로 붙이는 글. 금액·연락처는 넣지 않는다 */
+/** 카톡에 그대로 붙이는 글. 금액·연락처·메모는 넣지 않는다 (a.share만 쓴다) */
 export function weeklyText(input: { monday: string; stats: WeekStats; agenda: AgendaItem[]; upcoming: Upcoming[]; decision: string; company?: string }): string {
   const { stats: s } = input;
   const L = [`[${input.company ?? "샤인디자인"} 주간 점검] ${weekLabel(input.monday)}`];
@@ -144,7 +148,7 @@ export function weeklyText(input: { monday: string; stats: WeekStats; agenda: Ag
   L.push(move.length ? move.join(" · ") : "이번 주 움직인 프로젝트 없음");
   if (input.agenda.length) {
     L.push("", "■ 먼저 볼 것");
-    input.agenda.slice(0, 7).forEach((a) => L.push(`- ${a.client} (${a.stage}, ${a.owner}): ${a.reasons.join(" / ")}`));
+    input.agenda.slice(0, 7).forEach((a) => L.push(`- ${a.client} (${a.stage}, ${a.owner}): ${a.share.join(" / ")}`));
     if (input.agenda.length > 7) L.push(`  외 ${input.agenda.length - 7}건`);
   }
   if (input.upcoming.length) {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useApp, fmtTime } from "@/lib/store";
 import type { MergeSummary } from "@/lib/merge";
-import { readRecovery, type RecoveryCopy } from "@/lib/recovery";
+import { clearRecovery, readRecovery, type RecoveryCopy } from "@/lib/recovery";
 import { dayOf, daysBetween, localDate } from "@/lib/date";
 import { saveJson } from "@/lib/file";
 import { BACKUP_DAYS } from "@/lib/todo";
@@ -104,6 +104,7 @@ export function DataSafety() {
                   {merge.sum.updated.length > 0 && <li>바뀌는 프로젝트 <b className="text-ink">{merge.sum.updated.length}건</b> <span className="text-xs text-muted">{merge.sum.updated.slice(0, 3).map((p) => p.client).join(", ")}{merge.sum.updated.length > 3 ? " 외" : ""}</span></li>}
                   {merge.sum.notes > 0 && <li>기록(메모·통화·현장) <b className="text-ink">{merge.sum.notes}건</b></li>}
                   {merge.sum.inquiries + merge.sum.bids + merge.sum.orders > 0 && <li>문의 {merge.sum.inquiries} · 입찰 {merge.sum.bids} · 발주 {merge.sum.orders}건</li>}
+                  {merge.sum.other && <li>입찰 서류 체크 · 팀 목록 · Baseline 등</li>}
                 </ul>
                 {merge.sum.twins.length > 0 && (
                   <p className="mt-2 rounded-lg border border-[var(--ic-sales)]/40 bg-[var(--ic-sales)]/8 p-2.5 text-xs text-ink-2">
@@ -116,7 +117,7 @@ export function DataSafety() {
             <div className="mt-3 flex justify-end gap-2">
               <button type="button" onClick={() => setMerge(null)} className="tap btn btn-ghost btn-sm">{merge.sum.any ? "취소" : "닫기"}</button>
               {merge.sum.any && (
-                <button type="button" onClick={() => { app.applyMerge(merge.text); setMerge(null); toast("합쳤습니다 — 되돌리려면 아래 '되돌리기 사본'에서"); }} className="tap btn btn-primary btn-sm">합치기</button>
+                <button type="button" onClick={() => { if (app.applyMerge(merge.text)) { setMerge(null); toast("합쳤습니다 — 되돌리려면 아래 '되돌리기 사본'에서"); } }} className="tap btn btn-primary btn-sm">합치기</button>
               )}
             </div>
           </div>
@@ -138,8 +139,8 @@ export function DataSafety() {
               const f = await readFile(e);
               if (!f) return;
               if (!window.confirm("현재 브라우저의 데이터를 이 파일 내용으로 바꿉니다. 지금 상태는 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
-              const ok = app.importState(f.text);
-              toast(ok ? "가져오기 완료 — 화면을 새로고침해도 유지됩니다" : "가져오기 실패 — 형식이 맞지 않습니다. 기존 데이터는 그대로입니다", ok ? "ok" : "info");
+              const r = app.importState(f.text);
+              toast(r === "ok" ? "가져오기 완료 — 화면을 새로고침해도 유지됩니다" : r === "bad" ? "가져오기 실패 — 형식이 맞지 않습니다. 기존 데이터는 그대로입니다" : "가져오지 않았습니다 — 기존 데이터는 그대로입니다", r === "ok" ? "ok" : "info");
             }}
           />
         </label>
@@ -148,7 +149,10 @@ export function DataSafety() {
       {/* 되돌리기 사본 */}
       {copies.length > 0 && (
         <div className="rounded-xl border border-line p-3.5" data-testid="recovery">
-          <p className="text-sm font-bold text-ink">되돌리기 사본 <span className="text-xs font-normal text-muted">— 큰 변경 직전 상태, 최근 3개</span></p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-bold text-ink">되돌리기 사본 <span className="text-xs font-normal text-muted">— 큰 변경 직전 상태, 최근 3개</span></p>
+            <button type="button" onClick={() => { if (window.confirm("되돌리기 사본을 모두 지웁니다. 개인정보 삭제 요청을 처리했거나 저장 공간이 모자랄 때 쓰세요. 계속할까요?")) { clearRecovery(); toast("되돌리기 사본을 지웠습니다"); } }} className="tap tap-pad text-xs font-semibold text-muted hover:text-ink">사본 지우기</button>
+          </div>
           <ul className="mt-1 divide-y divide-line">
             {copies.map((c) => {
               const readable = c.raw.trim().startsWith("{") && c.reason !== "저장값을 읽지 못함";
@@ -162,7 +166,8 @@ export function DataSafety() {
                         type="button"
                         onClick={() => {
                           if (!window.confirm(`'${c.reason}' 상태로 되돌립니다. 그 뒤에 넣은 내용은 새 사본에 남습니다. 계속할까요?`)) return;
-                          toast(app.importState(c.raw) ? "되돌렸습니다" : "이 사본은 읽을 수 없습니다", "info");
+                          const r = app.importState(c.raw);
+                          if (r !== "cancel") toast(r === "ok" ? "되돌렸습니다" : "이 사본은 읽을 수 없습니다", "info");
                         }}
                         className="tap btn btn-ghost btn-sm"
                       >

@@ -274,7 +274,7 @@ export default function PipelinePage() {
       {view === "board" && projects.length > 0 && (
         <div className="grid min-w-0 gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(8.5rem, 1fr))" }}>
           {STAGES.map((s) => {
-            const list = filtered.filter((p) => p.stage === s);
+            const list = matched.filter((p) => p.stage === s); // 접기는 목록에서만 — 보드 칸이 비어 보이면 안 된다
             return (
               <div key={s} className="min-w-0 rounded-xl bg-soft/60 p-2">
                 <div className="flex items-center justify-between px-1 py-1">

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { STAGES, fmtKRWshort, costTotal, IMG } from "@/lib/data";
 import { partnerSummary } from "@/lib/production";
-import { useBids, useOrders, useSession, useTodo, todayIso as todayLocal } from "@/lib/hooks";
+import { useBids, useInquiries, useOrders, useSession, useTodo, todayIso as todayLocal } from "@/lib/hooks";
 import { effectiveState, openProject } from "@/lib/todo";
 import { addDays, isDate } from "@/lib/date";
 import { PilotReadiness, usePilotGates } from "@/components/ax/Pilot";
@@ -15,7 +15,8 @@ import { AiReadyBadge } from "@/components/ax/AiReady";
 import { Provenance } from "@/components/ax/Provenance";
 
 export default function AxDashboard() {
-  const { projects, inquiries, role, hydrated, actionStates, axOwner, dataMode, me } = useApp();
+  const inquiries = useInquiries();
+  const { projects, role, hydrated, actionStates, axOwner, dataMode, me } = useApp();
   const seedBids = useBids();
   const seedProduction = useOrders();
   const pilot = usePilotGates();

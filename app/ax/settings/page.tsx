@@ -293,7 +293,7 @@ export default function SettingsPage() {
             onClick={() => {
               // 실데이터를 쓰는 중이면 한 번 더 묻는다 — 예전에는 한 번 누르면 전부 사라졌다 (v20)
               if ((app.dataMode === "real" || app.pilotStartedAt) && !window.confirm("실제로 입력한 프로젝트·문의·기록까지 모두 시연 초기 상태로 바뀝니다.\n지금 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
-              app.resetDemo();
+              if (!app.resetDemo()) return;
               try {
                 localStorage.removeItem("shine-ax-tutorial-seen");
               } catch {}

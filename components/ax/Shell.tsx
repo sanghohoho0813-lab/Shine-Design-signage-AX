@@ -10,7 +10,7 @@ import { AX_MENU_GROUPS, AX_MENU_FLAT } from "./menu";
 import { AX_FUTURE } from "./future";
 import { FutureRow, FutureSheet, type FutureMenu } from "../FutureSheet";
 import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
-import { useBids, useOrders } from "@/lib/hooks";
+import { useBids, useInquiries, useOrders } from "@/lib/hooks";
 import { openProject } from "@/lib/todo";
 import { SaveGuard } from "./SaveGuard";
 import { Tutorial } from "./Tutorial";
@@ -143,7 +143,8 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
 }
 
 export default function AxShell({ children }: { children: React.ReactNode }) {
-  const { role, hydrated, projects, inquiries, deliveryStage, readAlerts: readKeys, markAlertsRead, dataMode } = useApp();
+  const inquiries = useInquiries();
+  const { role, hydrated, projects, deliveryStage, readAlerts: readKeys, markAlertsRead, dataMode } = useApp();
   const bidsAll = useBids();
   const ordersAll = useOrders();
   const clock = useClock();

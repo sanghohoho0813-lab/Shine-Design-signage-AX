@@ -106,7 +106,7 @@ export function ProjectTimeline({ project }: { project: Project }) {
       ...inquiryActivity(inq).filter((a) => !a.title.endsWith("· 접수")).map((a) => ({ ...a, title: `문의 응대 — ${a.title.split(" · ").pop()}` })),
     ];
     // 직원 역할에는 금액 변경을 보이지 않는다 (권한 매트릭스와 같은 규칙)
-    const allowed = role === "staff" ? xs.filter((a) => !(a.kind === "change" && /^(견적금액|원가)/.test(a.title))) : xs;
+    const allowed = role === "staff" ? xs.filter((a) => !a.money) : xs;
     return newestFirst(allowed);
   }, [project, inquiries, orders, role]);
   const shown = onlyNotes ? items.filter((a) => a.kind === "note") : items;

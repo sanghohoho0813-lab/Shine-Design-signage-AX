@@ -56,11 +56,24 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   set("riskNote", risk.riskNote ?? win.riskNote);
   // 한쪽에만 있는 정보는 살린다 — 나중에 고친 사람이 연락처를 비워 둔 채였다고 지우지 않는다
   set("costs", byChange("원가 합계").costs ?? win.costs ?? lose.costs);
-  set("contact", win.contact || lose.contact ? { ...lose.contact, ...Object.fromEntries(Object.entries(win.contact ?? {}).filter(([, v]) => v)) } : undefined);
-  set("closeout", win.closeout || lose.closeout ? { ...lose.closeout, ...win.closeout } : undefined);
+  out.client = byChange("발주처").client;
+  out.name = byChange("사업명").name;
+  out.category = byChange("분야").category;
+  const c = byChange("연락처").contact, other = c === mine.contact ? theirs.contact : mine.contact;
+  set("contact", c || other ? { ...other, ...Object.fromEntries(Object.entries(c ?? {}).filter(([, v]) => v)) } : undefined);
+  // 증빙 체크 — 문서마다 '켠 시각'과 '끈 시각' 중 나중 것
+  const later = (a?: Record<string, string>, b?: Record<string, string>) => { const o = { ...a }; for (const [k, v] of Object.entries(b ?? {})) if (v > (o[k] ?? "")) o[k] = v; return o; };
+  const on = later(mine.closeout, theirs.closeout), off = later(mine.closeoutOff, theirs.closeoutOff);
+  const kept = Object.fromEntries(Object.entries(on).filter(([k, v]) => v > (off[k] ?? "")));
+  set("closeout", mine.closeout || theirs.closeout ? kept : undefined);
+  set("closeoutOff", Object.keys(off).length ? off : undefined);
   set("stageLog", unionLog(mine.stageLog, theirs.stageLog));
   set("deadlineLog", unionLog(mine.deadlineLog, theirs.deadlineLog));
-  set("notes", unionLog(mine.notes, theirs.notes));
+  // 한쪽에서 지운 메모는 되살리지 않는다
+  const dead = Array.from(new Set([...(mine.deletedNotes ?? []), ...(theirs.deletedNotes ?? [])]));
+  set("deletedNotes", dead.length ? dead : undefined);
+  const notes = unionLog(mine.notes, theirs.notes)?.filter((n) => !dead.includes(n.id));
+  set("notes", notes?.length || mine.notes || theirs.notes ? notes ?? [] : undefined);
   set("changeLog", unionLog(mine.changeLog, theirs.changeLog));
   return out;
 }
@@ -75,6 +88,8 @@ export interface MergeSummary {
   inquiries: number;
   bids: number;
   orders: number;
+  /** 위에 세지 않은 것 — 입찰 서류 체크 · 팀 목록 · Baseline 등이 달라진다 */
+  other: boolean;
   /** 하나라도 바뀌는 게 있는지 */
   any: boolean;
 }
@@ -87,7 +102,7 @@ const logCount = (p: Project) => (p.stageLog?.length ?? 0) + (p.deadlineLog?.len
 export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: { sameUser?: boolean } = {}): { state: PersistedState; summary: MergeSummary } {
   const deletedIds = Array.from(new Set([...mine.deletedIds, ...theirs.deletedIds]));
   const gone = new Set(deletedIds);
-  const summary: MergeSummary = { added: [], updated: [], twins: [], notes: 0, logs: 0, inquiries: 0, bids: 0, orders: 0, any: false };
+  const summary: MergeSummary = { added: [], updated: [], twins: [], notes: 0, logs: 0, inquiries: 0, bids: 0, orders: 0, other: false, any: false };
 
   const byId = new Map(theirs.projects.map((p) => [p.id, p]));
   const names = new Map(mine.projects.filter((p) => isReal(p) && !p.archived).map((p) => [`${p.client}|${p.name}`, p.id]));
@@ -114,14 +129,14 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
   }
 
   const inqMine = new Map(mine.inquiries.map((q) => [q.id, q]));
-  const inquiries = mine.inquiries.map((q) => {
+  const inquiries = mine.inquiries.filter((q) => !gone.has(q.id)).map((q) => {
     const t = theirs.inquiries.find((x) => x.id === q.id);
     if (!t) return q;
     const statusLog = unionLog(q.statusLog, t.statusLog);
     const last = statusLog?.[statusLog.length - 1];
     return { ...q, statusLog, axStatus: last ? last.status : q.axStatus };
   });
-  const newInq = theirs.inquiries.filter((q) => !inqMine.has(q.id));
+  const newInq = theirs.inquiries.filter((q) => !inqMine.has(q.id) && !gone.has(q.id));
   summary.inquiries = newInq.length;
 
   const actionStates = { ...mine.actionStates };
@@ -152,6 +167,7 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
   const orderStates = { ...mine.orderStates };
   for (const [id, r] of Object.entries(theirs.orderStates)) {
     const m = orderStates[id];
+    if (gone.has(id)) continue;
     if (!m) { orderStates[id] = r; summary.orders++; continue; }
     const log = unionLog(m.log, r.log) ?? [];
     if (log.length > m.log.length) summary.orders++;
@@ -164,28 +180,29 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
   const actionLog = unionLog(mine.actionLog, theirs.actionLog) ?? [];
   summary.logs += actionLog.length - mine.actionLog.length;
 
-  summary.any = !!(summary.added.length || summary.updated.length || summary.notes || summary.logs || summary.inquiries || summary.bids || summary.orders);
   const updatedAt = [mine.updatedAt, theirs.updatedAt].filter((x): x is string => !!x).sort().pop() ?? null;
-  return {
-    summary,
-    state: {
-      ...mine,
-      projects: [...fresh, ...projects],
-      inquiries: [...newInq, ...inquiries],
-      actionStates,
-      actionLog,
-      baselines: unionLog(mine.baselines, theirs.baselines) ?? [],
-      weeklyReviews,
-      bidStates,
-      bidChecks,
-      customBids,
-      customOrders,
-      orderStates,
-      team: Array.from(new Set([...mine.team, ...theirs.team])),
-      pilotStartedAt: mine.pilotStartedAt ?? theirs.pilotStartedAt,
-      deletedIds,
-      readAlerts: opts.sameUser ? Array.from(new Set([...mine.readAlerts, ...theirs.readAlerts])) : mine.readAlerts,
-      updatedAt,
-    },
+  const state: PersistedState = {
+    ...mine,
+    projects: [...fresh, ...projects],
+    inquiries: [...newInq, ...inquiries],
+    actionStates,
+    actionLog,
+    baselines: unionLog(mine.baselines, theirs.baselines) ?? [],
+    weeklyReviews,
+    bidStates,
+    bidChecks,
+    customBids,
+    customOrders,
+    orderStates,
+    team: Array.from(new Set([...mine.team, ...theirs.team])),
+    pilotStartedAt: mine.pilotStartedAt ?? theirs.pilotStartedAt,
+    deletedIds,
+    readAlerts: opts.sameUser ? Array.from(new Set([...mine.readAlerts, ...theirs.readAlerts])) : mine.readAlerts,
+    updatedAt,
   };
+  // 항목별 개수로 '바뀌는 게 있나'를 판단하면 세지 않는 항목(서류 체크·팀)이 조용히 버려진다 — 결과끼리 견준다
+  const counted = !!(summary.added.length || summary.updated.length || summary.notes || summary.logs || summary.inquiries || summary.bids || summary.orders);
+  summary.any = stable(state) !== stable(mine);
+  summary.other = summary.any && !counted;
+  return { summary, state };
 }

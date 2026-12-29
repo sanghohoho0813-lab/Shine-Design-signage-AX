@@ -5,12 +5,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useApp, fmtTime } from "@/lib/store";
 import { marginOf } from "@/lib/data";
-import { useActivity, useOrders, useTodo, useVisibleBidStates, todayIso } from "@/lib/hooks";
+import { useActivity, useInquiries, useOrders, useTodo, useVisibleBidStates, todayIso } from "@/lib/hooks";
 import { addDays, dayOf, isDate, mondayOf, shortDate } from "@/lib/date";
 import { MONEY_KPIS, kpiNow } from "@/lib/kpi";
 import { agenda, handledRate, ownerLoad, replyHours, upcoming, weekLabel, weeklyText, weekStats } from "@/lib/weekly";
 import { effectiveState, openProject } from "@/lib/todo";
 import { copyText } from "@/lib/file";
+import { outsideTouches } from "@/lib/activity";
 import { toast } from "@/components/Toast";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -36,8 +37,9 @@ export default function WeeklyPage() {
 
 function Weekly() {
   const app = useApp();
-  const { projects, inquiries, team, role, weeklyReviews, baselines, pilotStartedAt, dataMode, hydrated, saveReview, actionStates, me } = app;
+  const { projects, team, role, weeklyReviews, baselines, pilotStartedAt, dataMode, hydrated, saveReview, actionStates, me } = app;
   const orders = useOrders();
+  const inquiries = useInquiries();
   const activity = useActivity();
   const todo = useTodo();
   const bidStates = useVisibleBidStates();
@@ -54,9 +56,10 @@ function Weekly() {
 
   const stats = useMemo(() => weekStats(activity, week), [activity, week]);
   const before = useMemo(() => weekStats(activity, addDays(week, -7)), [activity, week]);
-  const items = useMemo(() => agenda(projects, team, today), [projects, team, today]);
+  const outside = useMemo(() => outsideTouches(orders, inquiries), [orders, inquiries]);
+  const items = useMemo(() => agenda(projects, team, today, outside), [projects, team, today, outside]);
   const next7 = useMemo(() => upcoming(projects, orders, today), [projects, orders, today]);
-  const load = useMemo(() => ownerLoad(projects, team, today), [projects, team, today]);
+  const load = useMemo(() => ownerLoad(projects, team, today, outside), [projects, team, today, outside]);
   const reply = useMemo(() => replyHours(inquiries, week), [inquiries, week]);
 
   if (!hydrated) return <AxSkeleton variant="cards" />;
@@ -71,12 +74,15 @@ function Weekly() {
   const pilotReviews = weeklyReviews.filter((r) => r.stage !== "DEMO");
   const baseline = [...baselines].reverse().find((b) => b.stage !== "DEMO") ?? null;
   const showForm = !review || editing;
-  const canClose = current || !review;
+  /* 새 점검은 이번 주와 지난주만 — 더 오래된 주에 오늘의 KPI를 적으면 그 주의 기록이 아니다 */
+  const canClose = current || week === addDays(thisWeek, -7);
 
   const save = () => {
     const v = decision.trim();
     if (!v) { toast("결정한 것을 한 줄이라도 적어 주세요 — '특이사항 없음'도 괜찮습니다", "info"); return; }
-    saveReview({ week, decision: v, use: { days: stats.days, handled: stats.handled, rate, notes: stats.notes }, values });
+    // 지난 주의 글을 고칠 때는 그때 고정한 숫자를 건드리지 않는다 — Baseline과 견주는 근거다 (v22)
+    if (review && !current) saveReview({ week, decision: v, use: review.use, values: review.values, stage: review.stage });
+    else saveReview({ week, decision: v, use: { days: stats.days, handled: stats.handled, rate, notes: stats.notes }, values });
     setEditing(false);
     toast(`${weekLabel(week)} 점검을 저장했습니다`);
   };
@@ -189,14 +195,16 @@ function Weekly() {
               <textarea value={decision} onChange={(e) => setDecision(e.target.value)} rows={4} maxLength={2000} className="input" aria-label="결정한 것" placeholder={"예:\n○○보건소 도장은 금요일까지 재작업, 이팀장 확인\n○○도서관 견적서는 목요일 오전 발송"} />
               {!me && <div className="mt-2"><WhoAmI label="기록에 남길 이름" /></div>}
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-muted">{!current && !review ? "그 주의 '할 일 확인률'은 지금 알 수 없어 비워 둡니다." : "저장하면 이 주의 숫자도 함께 고정됩니다."}</span>
+                <span className="text-xs text-muted">{!current && !review ? "그 주의 '할 일 확인률'은 지금 알 수 없어 비워 둡니다." : review && !current ? "글만 바뀝니다. 그 주에 고정한 숫자는 그대로 둡니다." : "저장하면 이 주의 숫자도 함께 고정됩니다."}</span>
                 <span className="flex gap-2">
                   {editing && <button type="button" onClick={() => { setEditing(false); setDecision(review?.decision ?? ""); }} className="tap btn btn-ghost btn-sm">취소</button>}
                   <button type="submit" className="tap btn btn-primary btn-sm">{review ? "고쳐 저장" : "점검 완료로 저장"}</button>
                 </span>
               </div>
             </form>
-          ) : null
+          ) : (
+            <Empty>이 주에는 저장한 점검이 없습니다. 새 점검은 이번 주와 지난주만 쓸 수 있습니다. 오래된 주에 오늘의 숫자를 적으면 그 주의 기록이 되지 않기 때문입니다.</Empty>
+          )
         ) : (
           <div data-testid="review-saved">
             <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{review!.decision}</p>

@@ -12,7 +12,7 @@ import { marginOf } from "@/lib/data";
 import { fmtTime, STAGE_LABELS } from "@/lib/store";
 import { toast } from "@/components/Toast";
 import { buildEvidence, evidenceCsv, EVIDENCE_TYPES } from "@/lib/evidence";
-import { useBids, useOrders, useVisibleBidStates } from "@/lib/hooks";
+import { useAllOrders, useBids, useInquiries, useVisibleBidStates } from "@/lib/hooks";
 import { track } from "@/lib/events";
 import { saveCsv, copyText } from "@/lib/file";
 import { localDate } from "@/lib/date";
@@ -20,13 +20,16 @@ import { CLOSEOUT_DOCS, isSeedProjectId } from "@/lib/data";
 import { ink } from "@/components/ax/stage";
 
 export default function EvidencePage() {
-  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout } = useApp();
+  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout, role } = useApp();
   const allBids = useBids();
-  const allOrders = useOrders();
+  const allOrders = useAllOrders();
+  const openInquiries = useInquiries();
   const visibleBidStates = useVisibleBidStates();
   if (!hydrated) return <AxSkeleton variant="cards" />;
   const seedBids = allBids;
-  const now = kpiNow(projects, inquiries, marginOf as never, visibleBidStates, team.length);
+  const canSeeMoney = role !== "staff";
+  const now = kpiNow(projects, openInquiries, marginOf as never, visibleBidStates, team.length);
+  if (!canSeeMoney) now["margin-miss"] = "권한 제한";
   const baseline = baselines.length ? baselines[baselines.length - 1] : null;
   /* DEMO 단계에서는 Baseline 대비 변화를 계산하지 않는다 — 시연 값으로 개선율을 만들지 않기 위해 */
   const showDelta = deliveryStage !== "DEMO" && !!baseline && baseline.stage !== "DEMO";
@@ -38,6 +41,7 @@ export default function EvidencePage() {
     orders: allOrders,
     inquiries, actionLog, actionStates, baselines, weeklyReviews,
     bidStates: visibleBidStates,
+    hideMoney: !canSeeMoney,
     bidName: (id) => seedBids.find((b) => b.id === id)?.institution ?? id,
   });
   const decidedBids = allBids.filter((b) => b.record?.result);
@@ -248,7 +252,7 @@ export default function EvidencePage() {
                 <span className="rounded-md bg-soft px-1.5 py-0.5 text-[0.625rem] font-bold text-ink-2">{KPI_KIND_LABELS[k.kind]}</span>
                 <span className="text-[0.6875rem] tabular-nums text-muted">
                   현재값({deliveryStage === "DEMO" ? "Demo" : deliveryStage}) <b className="text-ink">{now[k.id] ?? "—"}</b>
-                  {showDelta && baseline?.values[k.id] && baseline.values[k.id] !== "—" && (
+                  {showDelta && (canSeeMoney || k.id !== "margin-miss") && baseline?.values[k.id] && baseline.values[k.id] !== "—" && (
                     <span className="ml-1.5 text-[var(--ink-overview)]">Baseline {baseline.values[k.id]} → 측정 중</span>
                   )}
                 </span>

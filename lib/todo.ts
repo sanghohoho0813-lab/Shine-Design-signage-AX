@@ -7,6 +7,7 @@ import type { ActionRecord, ActionState, Inquiry } from "./state";
 import type { ResolvedBid } from "./bids";
 import type { ResolvedOrder } from "./production";
 import { lastTouched } from "./merge";
+import { outsideTouches } from "./activity";
 import { addDays, daysBetween, dayOf, isDate } from "./date";
 
 export interface TodoItem {
@@ -39,9 +40,12 @@ export function effectiveState(rec: ActionRecord | undefined, today: string): { 
 }
 
 /** 며칠째 조용한지. 시각 기록이 하나도 없는 건(시연 시드)은 판단하지 않는다 */
-export function quietDays(p: Project, today: string): number | null {
-  const t = lastTouched(p);
-  return t ? daysBetween(dayOf(t), today) : null;
+export function quietDays(p: Project, today: string, outside?: Map<string, string>): number | null {
+  const own = lastTouched(p);
+  if (!own) return null;
+  // 발주 상태나 문의 응대도 그 프로젝트의 움직임이다
+  const days = [own, outside?.get(p.id)].filter((x): x is string => !!x).map((x) => daysBetween(dayOf(x), today));
+  return Math.min(...days);
 }
 
 export function buildTodo(input: {
@@ -60,6 +64,7 @@ export function buildTodo(input: {
   const raw: (Omit<TodoItem, "weight" | "owner"> & { owner?: string })[] = [];
   const out = raw;
   const active = projects.filter((p) => p.stage !== "완료");
+  const outside = outsideTouches(orders, inquiries);
 
   active
     .filter((p) => p.risk === "높음")
@@ -69,7 +74,7 @@ export function buildTodo(input: {
     .forEach((m) => out.push({ id: "qc-" + m.id, label: `${m.partner} 검수 처리`, why: `${m.item} · 납기 ${m.due}`, href: "/ax/production", tone: "var(--ic-sales)" }));
   inquiries
     .filter((q) => q.axStatus === "접수")
-    .forEach((q) => out.push({ id: "inq-" + q.id, label: "신규 문의 응대", why: `${q.clientType} · ${q.projectType} · ${q.name}`, href: openProject("pi-" + q.id), tone: "var(--ic-overview)" }));
+    .forEach((q) => out.push({ id: "inq-" + q.id, label: "신규 문의 응대", why: [q.org || q.clientType, q.projectType, q.name].filter(Boolean).join(" · "), href: openProject("pi-" + q.id), tone: "var(--ic-overview)" }));
   active
     .filter((p) => p.costs && p.budget > 0 && costTotal(p.costs) > 0 && (p.budget - costTotal(p.costs)) / p.budget < 0.25)
     .forEach((p) =>
@@ -117,7 +122,7 @@ export function buildTodo(input: {
     );
   // v20 — 조용히 멈춘 프로젝트. 다른 이유로 이미 떠 있는 건은 한 번만 말한다
   active.forEach((p) => {
-    const n = quietDays(p, today);
+    const n = quietDays(p, today, outside);
     if (n === null || n < STALE_DAYS || out.some((t) => t.id === "late-" + p.id || t.id === "risk-" + p.id)) return;
     out.push({ id: "stale-" + p.id, label: `${p.client} 진행 상황 확인`, why: `${n}일째 기록 없음 · ${p.stage} · ${p.owner}`, href: openProject(p.id), tone: "var(--ic-system)" });
   });
@@ -125,6 +130,8 @@ export function buildTodo(input: {
   projects
     .filter((p) => p.stage === "완료")
     .forEach((p) => {
+      // 이미 완료된 채 들어온 건(옛 목록 가져오기)은 언제 끝났는지 모른다 — 재촉하지 않는다
+      if (p.stageLog?.[0]?.stage === "완료") return;
       const at = [...(p.stageLog ?? [])].reverse().find((l) => l.stage === "완료")?.at;
       if (!at || daysBetween(dayOf(at), today) > 30) return;
       const left = CLOSEOUT_DOCS.filter((d) => !p.closeout?.[d]);

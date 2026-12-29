@@ -110,7 +110,7 @@ export default function ProductionPage() {
     if (!next) return;
     const prev = orderStates[o.id];
     setOrderState(o.id, { status: next, ...(next === "완료" ? { qc: "완료" as const } : {}) }, { status: o.status, qc: o.qc });
-    toastUndo(`${o.item} → ${next}`, () => undoRecord("order", o.id, prev));
+    toastUndo(`${o.item} → ${next}`, () => { if (!undoRecord("order", o.id, prev)) toast("그 사이 다른 기록이 있어 되돌리지 않았습니다", "info"); });
   };
   const toggleQc = (o: ResolvedOrder) => {
     const qc = o.qc === "완료" ? "대기" : "완료";

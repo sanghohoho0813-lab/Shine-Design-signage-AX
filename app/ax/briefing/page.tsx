@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useApp } from "@/lib/store";
 import { marginOf } from "@/lib/data";
-import { useBids, useOrders } from "@/lib/hooks";
+import { useBids, useInquiries, useOrders } from "@/lib/hooks";
 import { localDate } from "@/lib/date";
 import { openProject } from "@/lib/todo";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -22,7 +22,8 @@ interface Engine {
 }
 
 export default function BriefingPage() {
-  const { projects, hydrated, inquiries, team, role } = useApp();
+  const inquiries = useInquiries();
+  const { projects, hydrated, team, role } = useApp();
   const bidsAll = useBids();
   const ordersAll = useOrders();
   if (!hydrated) return <AxSkeleton variant="cards" />;

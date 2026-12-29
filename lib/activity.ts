@@ -21,6 +21,10 @@ export interface Activity {
   by?: string;
   projectId?: string;
   client?: string;
+  /** 고객이 한 일(문의 접수와 그로 생긴 등록) — '우리가 쓴 날'로 세지 않는다 */
+  external?: boolean;
+  /** 금액이 들어 있는 줄 — 직원 역할에는 보이지 않는다 */
+  money?: boolean;
   /** 할 일 처리일 때 그 할 일의 id — 같은 일을 여러 번 눌러도 한 건으로 세기 위해 */
   taskId?: string;
 }
@@ -30,18 +34,20 @@ export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
   closeout: "증빙", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
 };
 
+const MONEY_FIELDS = ["견적금액", "원가 합계"];
+
 /** 프로젝트 한 건에서 나온 활동 */
 export function projectActivity(p: Project): Activity[] {
   const base = { projectId: p.id, client: p.client };
   const out: Activity[] = [];
   p.stageLog?.forEach((l, i) => {
-    if (i === 0) out.push({ ...base, at: l.at, by: l.by, kind: "create", title: p.fromInquiry ? "고객 문의로 등록" : p.isBid ? "낙찰로 등록" : `'${l.stage}' 단계로 등록` });
+    if (i === 0) out.push({ ...base, at: l.at, by: l.by, kind: "create", ...(p.fromInquiry ? { external: true } : {}), title: p.fromInquiry ? "고객 문의로 등록" : p.isBid ? "낙찰로 등록" : `'${l.stage}' 단계로 등록` });
     else if (l.back) out.push({ ...base, at: l.at, by: l.by, kind: "back", title: `'${l.stage}' 단계로 되돌림`, detail: l.reason });
     else out.push({ ...base, at: l.at, by: l.by, kind: l.stage === "완료" ? "done" : "stage", title: l.stage === "완료" ? "완료 처리" : `'${l.stage}' 단계로 이동`, detail: l.reason });
   });
   p.deadlineLog?.forEach((l) => out.push({ ...base, at: l.at, by: l.by, kind: "deadline", title: `납기 ${l.from} → ${l.to}`, detail: l.reason }));
   p.notes?.forEach((n) => out.push({ ...base, at: n.at, by: n.by, kind: "note", title: n.kind, detail: n.text }));
-  p.changeLog?.forEach((c) => out.push({ ...base, at: c.at, by: c.by, kind: "change", title: `${c.field} ${c.from} → ${c.to}` }));
+  p.changeLog?.forEach((c) => out.push({ ...base, at: c.at, by: c.by, kind: "change", title: c.from || c.to ? `${c.field} ${c.from} → ${c.to}` : `${c.field} 수정`, ...(MONEY_FIELDS.includes(c.field) ? { money: true } : {}) }));
   if (p.archived) out.push({ ...base, at: p.archived.at, by: p.archived.by, kind: "archive", title: "보관함으로 옮김", detail: p.archived.reason });
   Object.entries(p.closeout ?? {}).forEach(([doc, at]) => { if (at.length > 10) out.push({ ...base, at, kind: "closeout", title: `${doc} 확인` }); });
   return out;
@@ -52,7 +58,9 @@ export function orderActivity(orders: { id: string; projectId: string; partner: 
 }
 export function inquiryActivity(qs: Inquiry[]): Activity[] {
   return qs.flatMap((q) =>
-    (q.statusLog ?? [{ status: q.axStatus, at: q.createdAt }]).map((l) => ({
+    (q.statusLog ?? [{ status: q.axStatus, at: q.createdAt }]).map((l, i) => ({
+      // 첫 줄은 고객이 접수한 것, 그 뒤는 우리가 응대한 것이다(이름을 안 골랐어도)
+      ...(i === 0 ? { external: true } : {}),
       at: l.at, by: "by" in l ? l.by : undefined, kind: "inquiry" as const, title: `문의 ${q.id.toUpperCase()} · ${q.clientType} · ${l.status}`, projectId: "pi-" + q.id, client: q.org || undefined,
     })),
   );
@@ -61,6 +69,15 @@ export function bidActivity(states: Record<string, BidRecord>, name: (id: string
   return Object.entries(states).flatMap(([id, b]) =>
     b.log.map((l) => ({ at: l.at, by: l.by, kind: "bid" as const, title: `입찰 ${name(id)} → ${l.status}`, detail: l.status === b.result && b.note ? b.note : undefined })),
   );
+}
+
+/** 프로젝트 밖에서 일어난 일(발주 상태·문의 응대)의 마지막 시각 — '멈춘 프로젝트'를 잘못 부르지 않게 (v22) */
+export function outsideTouches(orders: { projectId: string; orderDate?: string; record?: OrderRecord }[], inquiries: Inquiry[]): Map<string, string> {
+  const m = new Map<string, string>();
+  const put = (id: string, at: string | undefined) => { if (at && at > (m.get(id) ?? "")) m.set(id, at); };
+  orders.forEach((o) => { put(o.projectId, o.orderDate); put(o.projectId, o.record?.at); });
+  inquiries.forEach((q) => put("pi-" + q.id, q.statusLog?.[q.statusLog.length - 1]?.at));
+  return m;
 }
 
 /** id만 남은 옛 처리 기록을 사람이 읽을 수 있게 */
@@ -76,8 +93,8 @@ export function actionActivity(log: ActionLogItem[], states: Record<string, Acti
     .filter((l) => l.state !== "todo")
     .map((l) => ({ at: l.at, by: l.by, kind: "action" as const, state: l.state, taskId: l.id, title: `${l.label ?? legacyLabel(l.id)} → ${ACTION_LABELS[l.state]}`, detail: l.reason }));
 }
-export function baselineActivity(bs: BaselineSnapshot[]): Activity[] {
-  return bs.map((b) => ({ at: b.at, kind: "baseline" as const, title: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).map(([k, v]) => `${k}=${v}`).join(", ")}` }));
+export function baselineActivity(bs: BaselineSnapshot[], hideMoney = false): Activity[] {
+  return bs.map((b) => ({ at: b.at, kind: "baseline" as const, title: `Baseline 스냅샷 (${b.stage})${b.note ? ` — ${b.note}` : ""} · ${Object.entries(b.values).filter(([k]) => !(hideMoney && k === "margin-miss")).map(([k, v]) => `${k}=${v}`).join(", ")}` }));
 }
 
 export function reviewActivity(rs: WeeklyReview[]): Activity[] {

@@ -35,6 +35,18 @@ export function pushRecovery(reason: string, raw: string): boolean {
   return false;
 }
 
+/** 본 데이터를 저장할 자리가 없을 때 — 가장 오래된 사본 하나를 버린다. 버릴 게 없으면 false */
+export function dropOldestRecovery(): boolean {
+  const list = readRecovery();
+  if (!list.length) return false;
+  try {
+    localStorage.removeItem(KEY);
+    if (list.length > 1) localStorage.setItem(KEY, JSON.stringify(list.slice(0, -1)));
+  } catch {}
+  window.dispatchEvent(new Event("shine-recovery"));
+  return true;
+}
+
 export function clearRecovery() {
   try {
     localStorage.removeItem(KEY);

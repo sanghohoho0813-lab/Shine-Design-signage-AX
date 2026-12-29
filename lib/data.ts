@@ -101,6 +101,10 @@ export interface Project {
   archived?: { at: string; reason: string; by?: string };
   /** 완료 증빙 — 사람이 실제로 확인한 서류만. 문서 이름 → 확인 시각 */
   closeout?: Record<string, string>;
+  /** 체크를 푼 시각 — 팀원 파일과 합칠 때 나중에 한 쪽을 쓰기 위해 (v22) */
+  closeoutOff?: Record<string, string>;
+  /** 지운 메모 id — 합칠 때 되살아나지 않게 (v22) */
+  deletedNotes?: string[];
 }
 
 export type NoteKind = "메모" | "통화" | "현장" | "회의";

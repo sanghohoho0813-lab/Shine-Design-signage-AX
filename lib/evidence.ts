@@ -33,10 +33,13 @@ export function buildEvidence(input: {
   bidName: (id: string) => string;
   baselines: BaselineSnapshot[];
   weeklyReviews?: WeeklyReview[];
+  /** 직원 역할 — 견적·원가 변경 줄을 화면·CSV·복사에서 모두 뺀다 (v22) */
+  hideMoney?: boolean;
 }): EvidenceItem[] {
   const out: EvidenceItem[] = [];
   input.projects.forEach((p) =>
     projectActivity(p).forEach((a) => {
+      if (input.hideMoney && a.money) return;
       const detail = a.kind === "note" ? "" : a.detail ? ` · ${a.detail}` : "";
       out.push({ type: TYPE_OF[a.kind] ?? "ACTION", at: a.at, by: a.by, note: `${p.client} ${a.kind === "note" ? `${a.title} 기록` : a.title}${detail}` });
     }),
@@ -47,7 +50,7 @@ export function buildEvidence(input: {
   );
   inquiryActivity(input.inquiries).forEach((a) => out.push({ type: "CUSTOMER", at: a.at, by: a.by, note: a.title }));
   reviewActivity(input.weeklyReviews ?? []).forEach((a) => out.push({ type: "ADOPTION", at: a.at, by: a.by, note: a.title }));
-  baselineActivity(input.baselines).forEach((a) => out.push({ type: "BASELINE", at: a.at, note: a.title }));
+  baselineActivity(input.baselines, input.hideMoney).forEach((a) => out.push({ type: "BASELINE", at: a.at, note: a.title }));
   bidActivity(input.bidStates, input.bidName).forEach((a) => out.push({ type: "BID", at: a.at, by: a.by, note: `${a.title}${a.detail ? ` (${a.detail})` : ""}` }));
   return newestFirst(out);
 }
