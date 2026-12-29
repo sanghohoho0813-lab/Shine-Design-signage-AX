@@ -54,6 +54,7 @@
 - schemaVersion 10 → 11 (v29): 기록(`notes[]`)에 `due`(다시 볼 날) · `done` · `dueAt`(날짜를 정하거나 처리한 시각). 전부 선택 필드. 할 일 id는 `do-<기록 id>`.
 - `shine-ax-recent-v1` (v29): 이 기기에서 최근에 연 프로젝트 id 12개. 백업·합치기에 들어가지 않는다. 적다 만 기록은 sessionStorage `shine-ui-note-<프로젝트 id>`.
 - schemaVersion 11 → 12 (v30): Project에 `bills[] {id, at, by, name, amount(부가세 포함), due?, issued?, paid?, received?}` · `deletedBills[]`. 규칙은 `lib/bill.ts`. 합칠 때 같은 줄은 나중에 고친 것, 지운 줄은 되살리지 않는다.
+- schemaVersion 12 → 13 (v32): Project에 `proofs[] {id, at, made, by, rev, on, how, note?, photos[]?, answer?{ok, on, at, who?, note?, by?}}` · `deletedProofs[]`. 사진 종류에 `시안`이 더해졌다(옛 버전에서는 `현장`으로 보인다). 규칙은 `lib/proof.ts`.
 - **직인 이미지**는 `shine-ax-seal-v1`에 따로 둔다. 이 기기에만 있고 백업·합치기·이벤트에 싣지 않는다.
 - 보관 사유 중 중복 등록·잘못 입력·스팸만 문의 전환율 분모에서 뺀다. '다른 업체로 결정'·'발주 취소'는 놓친 일이라 분모에 남는다.
 

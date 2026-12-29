@@ -18,7 +18,7 @@ import { toast, toastUndo } from "@/components/Toast";
 const TONE: Record<ActivityKind, string> = {
   create: "var(--ic-overview)", stage: "var(--ic-ops)", back: "var(--ic-risk)", done: "var(--ic-evidence)", deadline: "var(--ic-partner)", note: "var(--ic-ai)",
   change: "var(--ic-sales)", archive: "var(--ic-system)", closeout: "var(--ic-evidence)", action: "var(--ic-overview)", order: "var(--ic-partner)", bid: "var(--ic-crm)",
-  inquiry: "var(--ic-overview)", baseline: "var(--ic-system)", review: "var(--ic-ai)", draft: "var(--ic-system)", quote: "var(--ic-sales)", photo: "var(--ic-partner)", bill: "var(--ic-evidence)",
+  inquiry: "var(--ic-overview)", baseline: "var(--ic-system)", review: "var(--ic-ai)", draft: "var(--ic-system)", quote: "var(--ic-sales)", photo: "var(--ic-partner)", bill: "var(--ic-evidence)", proof: "var(--ic-ops)",
 };
 
 /** 이 기기를 지금 누가 쓰는지 — 한 번 고르면 기억한다 */

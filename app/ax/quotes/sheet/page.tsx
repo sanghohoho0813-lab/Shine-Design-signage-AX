@@ -141,14 +141,14 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
   const revise = () => {
     const next = reviseQuote(view, p, all, today, uid(), me ?? undefined, deviceLetter());
     saveQuote(p.id, next);
-    router.replace(sheetHref(p.id, next.id));
+    window.history.replaceState(null, "", sheetHref(p.id, next.id)); // 같은 화면 안이다 — 서버에 다녀오지 않는다(신호가 없어도 된다)
     toast(`${next.rev}차 견적서를 만들었습니다 — 보낸 ${view.rev}차는 그대로 남습니다`);
   };
   const remove = () => {
     dirty.current = false; setPending(false);
     const prev = stored ? deleteQuote(p.id, q.id) : null;
     const left = (p.quotes ?? []).filter((x) => x.id !== q.id);
-    router.replace(left.length ? sheetHref(p.id, left[left.length - 1].id) : "/ax/quotes");
+    if (left.length) window.history.replaceState(null, "", sheetHref(p.id, left[left.length - 1].id)); else router.replace("/ax/quotes");
     if (prev) toastUndo("초안을 지웠습니다", () => restoreProject(prev));
   };
   const open = (how: () => void) => { if (problems.length) { toast(problems[0], "info"); setTab("write"); return; } how(); };

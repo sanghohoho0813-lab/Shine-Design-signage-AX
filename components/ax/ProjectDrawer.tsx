@@ -16,6 +16,7 @@ import { STAGE_COLORS, STAGE_INK } from "./stage";
 import { Icons } from "./icons";
 import { StatusChip } from "./quote/StatusChip";
 import { StateChip } from "./bill/BillPanel";
+import { ProofCard } from "./proof/ProofCard";
 import { billState, contractTotal, receivedOf } from "@/lib/bill";
 import { moneyHref } from "@/lib/todo";
 
@@ -26,7 +27,7 @@ import { moneyHref } from "@/lib/todo";
 
 
 
-export function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
+export function ProjectDrawer({ project, view, onClose }: { project: Project; /** 'proof'면 시안 기록을 펴고 연다 */ view?: string | null; onClose: () => void }) {
   const { inquiries, markInquiry, team, role, updateProject, moveStage, advanceProject, restoreProject, archiveProject, changeDeadline } = useApp();
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<null | "deadline" | "stage" | "archive">(null);
@@ -127,6 +128,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
                 {canSeeMoney && <Info k="견적금액" v={p.budget ? p.budget.toLocaleString() + "원" : "견적 전"} />}
                 {canSeeMoney && <Info k="예상 원가" v={p.costs ? costTotal(p.costs).toLocaleString() + "원" : "-"} />}
               </dl>
+              <ProofCard project={p} start={view === "proof"} />
               {canSeeMoney && <QuoteCard project={p} />}
               {canSeeMoney && <BillCard project={p} />}
               {canSeeMoney && (m !== null || !p.costs) && (

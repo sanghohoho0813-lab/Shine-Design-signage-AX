@@ -3,6 +3,7 @@
    고객 견적서의 품목을 가져올 때 단가는 가져오지 않는다 — 고객에게 받는 값이 파트너에게 새면 안 된다.
 --------------------------------------------------------------------------- */
 import type { ProductionOrder, Project } from "./data";
+import { proofGate } from "./proof";
 import { draftOf, filledLines, lastSent } from "./quote";
 
 export const orderHref = (id: string) => `/ax/production/sheet?o=${encodeURIComponent(id)}`;
@@ -35,10 +36,12 @@ export function linesFromQuote(p: Pick<Project, "quotes"> | undefined): { text: 
 
 export interface OrderSheet { title: string; no: string; site: string; rows: [string, string][]; detail: string[] }
 /** 종이와 카톡 문구가 같은 자료를 쓴다. withCost가 꺼져 있으면 금액 줄이 아예 없다 */
-export function orderSheet(o: ProductionOrder, p: Pick<Project, "client" | "name" | "owner"> | undefined, withCost: boolean): OrderSheet {
+export function orderSheet(o: ProductionOrder, p: Pick<Project, "client" | "name" | "owner" | "proofs"> | undefined, withCost: boolean): OrderSheet {
   const rows: [string, string][] = [["품목", o.item], ["납기", o.due]];
   if (o.place?.trim()) rows.push(["납품 장소", o.place.trim()]);
   if (o.installLink && o.installLink !== "미정") rows.push(["설치 일정", o.installLink]);
+  const ok = proofGate(p).line; // 어느 시안으로 만드는지 — 종이와 카톡에 함께 적힌다 (v32)
+  if (ok) rows.push(["승인 시안", ok]);
   if (withCost && o.cost > 0) rows.push(["제작비", `${o.cost.toLocaleString("ko-KR")}원 (부가세 별도)`]);
   if (p?.owner && p.owner !== "미배정") rows.push(["담당", p.owner]);
   return { title: orderTitle(o), no: orderNo(o), site: p ? `${p.client} ${p.name}` : "현장 미정", rows, detail: (o.detail ?? "").split("\n").map((x) => x.trim()).filter(Boolean) };

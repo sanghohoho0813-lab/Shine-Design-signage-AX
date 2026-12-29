@@ -66,17 +66,6 @@ export function restId(p: Pick<Project, "bills" | "deletedBills">, id: string): 
   let k = id + "r"; while (used.has(k)) k += "r";
   return k;
 }
-/** 되돌린 것도 '지금 고친 것'이다 — 그 사이 다른 기기와 합쳤다면, 옛 시각 그대로는 되돌리기 전 모습이 다시 이긴다 */
-export function settleUndo(next: Project, was: Project, at: string): Project {
-  const old = new Map((was.bills ?? []).map((b) => [b.id, b])), now = new Set((next.bills ?? []).map((b) => b.id));
-  const gone = [...old.keys()].filter((id) => !now.has(id)), dead = new Set([...(was.deletedBills ?? []), ...(next.deletedBills ?? [])]);
-  const changed = (b: Bill) => JSON.stringify(old.get(b.id)) !== JSON.stringify(b);
-  if (!gone.length && !(next.bills ?? []).some(changed)) return next;
-  gone.forEach((id) => dead.add(id));
-  const taken = { bills: [...(next.bills ?? []), ...(was.bills ?? [])], deletedBills: [...dead] };
-  const bills = next.bills?.map((b) => (!changed(b) ? b : { ...b, at, ...(dead.has(b.id) ? { id: restId(taken, b.id) } : {}) }));
-  return { ...next, ...(bills ? { bills } : {}), ...(dead.size ? { deletedBills: [...dead] } : {}) };
-}
 export function billRows(projects: Project[], archived: Project[], today: string): BillRow[] {
   return counted(projects, archived).flatMap((p) => (p.bills ?? []).map((b) => { const state = billState(b, today); return { p, b, state, late: state === "지남" ? daysBetween(b.due!, today) : 0 }; }))
     .sort((a, b) => (a.b.due ?? "9999").localeCompare(b.b.due ?? "9999") || a.p.client.localeCompare(b.p.client));

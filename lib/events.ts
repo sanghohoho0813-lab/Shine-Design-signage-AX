@@ -40,6 +40,8 @@ export type EventName =
   | "ax_quick_open"
   | "ax_calendar_export"
   | "ax_bill_plan"
+  | "ax_proof_send"
+  | "ax_proof_answer"
   | "ax_bill_paid"
   | "ax_photo_print"
   | "ax_order_print"
@@ -123,6 +125,8 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_quick_open: "AX · 빠른 기록 열기",
   ax_calendar_export: "AX · 폰 캘린더에 넣기",
   ax_bill_plan: "AX · 받을 돈 나누기",
+  ax_proof_send: "AX · 시안 보냄 기록",
+  ax_proof_answer: "AX · 시안 답 기록",
   ax_bill_paid: "AX · 입금 기록",
   ax_photo_print: "AX · 사진대지 인쇄",
   ax_order_print: "AX · 발주서 인쇄",

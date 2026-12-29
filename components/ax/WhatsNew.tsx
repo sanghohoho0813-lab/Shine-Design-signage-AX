@@ -6,11 +6,11 @@ import { openQuick } from "./QuickAdd";
 
 /* 새로 생긴 것 (v28) — 기능이 늘어도 아무도 모르면 없는 것과 같다. 대시보드 아래쪽에 한 번만 보여주고,
    닫으면 이 기기에서 다시 나오지 않는다. 기존에 쓰던 사람에게만(처음 온 사람은 튜토리얼이 안내한다). */
-const KEY = "shine-ui-news", VERSION = "30";
+const KEY = "shine-ui-news", VERSION = "32";
 const NEWS: { href: string; title: string; desc: string; owner?: boolean; quick?: boolean }[] = [
   { href: "/ax", quick: true, title: "빠른 기록", desc: "아래 가운데 '기록'. 프로젝트를 고르고 한 줄이면 됩니다. '다시 볼 날'을 붙이면 그날 알려 줍니다" },
   { href: "/ax/money", title: "받을 돈", desc: "계약금·잔금을 나눠 적고, 지난 입금과 이번 달 예정을 봅니다", owner: true },
-  { href: "/ax/quotes", title: "견적서 쓰기", desc: "지난 단가를 불러와 A4·PDF로. 보내면 단계와 금액이 함께 바뀝니다", owner: true },
+  { href: "/ax/pipeline", title: "시안 · 승인", desc: "몇 차를 언제 보냈고 누가 승인했는지 적습니다. 사흘 넘게 답이 없으면 알려 줍니다" },
   { href: "/ax/schedule", title: "폰 캘린더에 넣기", desc: "납기와 마감을 폰 캘린더에 담으면 앱을 안 열어도 알려 줍니다" },
 ];
 

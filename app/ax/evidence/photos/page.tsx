@@ -38,7 +38,7 @@ function Board({ project: p }: { project: Project }) {
   const list = inOrder(p.photos ?? []);
   const has = (k: PhotoKind) => list.some((x) => x.kind === k);
   // 준공 서류가 가장 흔한 쓰임 — 준공 사진이 있으면 그것부터
-  const [kinds, setKinds] = useState<PhotoKind[]>(() => (has("준공") ? ["준공"] : PHOTO_KINDS.filter(has)));
+  const [kinds, setKinds] = useState<PhotoKind[]>(() => (has("준공") ? ["준공"] : PHOTO_KINDS.filter((k) => k !== "시안" && has(k))));
   const [off, setOff] = useState<string[]>([]);
   const [ready, setReady] = useState(true);
   const [per, setPer] = useState<(typeof LAYOUTS)[number]>(4);

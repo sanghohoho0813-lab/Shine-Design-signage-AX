@@ -8,9 +8,10 @@ import {
   type BaselineSnapshot, type BidRecord, type BidStatus, type BidResult, type CustomBid, type OrderRecord, type DataMode, type WeeklyReview, type NoteKey,
 } from "./state";
 import { mergeStates, type MergeSummary } from "./merge";
-import { payBill, planIds, restId, settleUndo } from "./bill";
+import { nextRev, proofId } from "./proof";
+import { payBill, planIds, restId } from "./bill";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
-import { revertChange } from "./undo";
+import { revertChange, settleUndo } from "./undo";
 import { localDate } from "./date";
 import { filledLines, quoteTotals } from "./quote";
 import { dropPhotos } from "./photoStore";
@@ -83,6 +84,10 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   sendQuote: (id: string, q: Quote, sent: { on: string; how: string }) => Project | null;
   /** 잘못 기록했을 때 — 견적서를 다시 고칠 수 있게 연다. 단계·금액은 그대로 둔다 */
   unsendQuote: (id: string, quoteId: string) => Project | null;
+  /** v32 — 시안. 보냄 기록 · 받은 답(null이면 답을 지운다) · 지우기. 되돌리기용 직전 모습을 돌려준다 */
+  addProof: (id: string, x: { on: string; how: string; note?: string; photos?: string[] }) => Project | null;
+  answerProof: (id: string, proofId: string, a: { ok: boolean; on: string; who?: string; note?: string } | null) => Project | null;
+  removeProof: (id: string, proofId: string) => Project | null;
   /** v30 — 받을 돈. 셋 다 되돌리기용 직전 모습을 돌려준다 */
   addBills: (id: string, rows: { name: string; amount: number; due?: string }[]) => Project | null;
   saveBill: (id: string, b: Omit<Bill, "at" | "by">) => Project | null;
@@ -483,6 +488,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const left = photos.filter((x) => !photoIds.includes(x.id));
           return { ...rest, ...(left.length ? { photos: left } : {}), deletedPhotos: [...(p.deletedPhotos ?? []), ...photoIds] };
         });
+        return prev;
+      },
+      addProof: (id, x) => {
+        const prev = find(id);
+        if (!prev) return null;
+        const rev = nextRev(prev), pid = proofId(prev, rev);
+        mutProject(id, (p, at) => ({ ...p, proofs: [...(p.proofs ?? []), { id: pid, at, made: at, ...by, rev, on: x.on, how: x.how, ...(x.note?.trim() ? { note: x.note.trim() } : {}), ...(x.photos?.length ? { photos: x.photos } : {}) }] }));
+        track("ax_proof_send", { id, rev });
+        return prev;
+      },
+      answerProof: (id, pid, a) => {
+        const prev = find(id);
+        if (!prev?.proofs?.some((x) => x.id === pid)) return null;
+        mutProject(id, (p, at) => ({ ...p, proofs: p.proofs?.map((x) => { if (x.id !== pid) return x; const { answer: _a, ...rest } = x; void _a; return { ...rest, at, ...(a ? { answer: { ok: a.ok, on: a.on, at, ...(a.who?.trim() ? { who: a.who.trim() } : {}), ...(a.note?.trim() ? { note: a.note.trim() } : {}), ...by } } : {}) }; }) }));
+        if (a) track("ax_proof_answer", { id, ok: a.ok });
+        return prev;
+      },
+      removeProof: (id, pid) => {
+        const prev = find(id);
+        if (!prev?.proofs?.some((x) => x.id === pid)) return null;
+        mutProject(id, (p) => { const { proofs = [], ...rest } = p; const left = proofs.filter((x) => x.id !== pid); return { ...rest, ...(left.length ? { proofs: left } : {}), deletedProofs: [...(p.deletedProofs ?? []), pid] }; });
         return prev;
       },
       addBills: (id, list) => {

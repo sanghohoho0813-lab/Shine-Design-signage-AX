@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { fmtKRWshort, type Project } from "@/lib/data";
 import { localDate } from "@/lib/date";
@@ -29,12 +29,11 @@ export default function MoneyPage() {
 
 function Money() {
   const { projects, archivedProjects, hydrated, role } = useApp();
-  const router = useRouter();
   const asked = useSearchParams().get("p");
   const [sel, setSel] = useState<{ id: string; bill?: string } | null>(null);
   const [more, setMore] = useState(false);
   const today = localDate();
-  useEffect(() => { if (!hydrated || !asked) return; setSel({ id: asked }); router.replace("/ax/money", { scroll: false }); }, [asked, hydrated, router]);
+  useEffect(() => { if (!hydrated || !asked) return; setSel({ id: asked }); window.history.replaceState(null, "", "/ax/money"); }, [asked, hydrated]);
   const rows = useMemo(() => billRows(projects, archivedProjects, today), [projects, archivedProjects, today]);
   if (!hydrated) return <AxSkeleton variant="list" />;
   if (role === "staff") return <div className="p-4 sm:p-6"><EmptyState icon="🔒" testId="money-locked" title="대표만 보는 화면입니다" desc="받을 돈과 입금 기록은 직원 역할에 보이지 않습니다. 역할은 설정에서 바꿉니다." actions={[{ label: "설정", href: "/ax/settings#people" }]} /></div>;

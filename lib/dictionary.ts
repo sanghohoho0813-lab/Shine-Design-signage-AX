@@ -84,6 +84,21 @@ export const ENTITIES: EntityDef[] = [
     ],
   },
   {
+    entity: "Proof",
+    ko: "시안·승인",
+    sor: { now: "localStorage · projects[].proofs (그림은 사진과 같은 곳)", next: "Supabase proofs + 고객 승인 링크" },
+    writer: "디자인 담당",
+    update: "보냄 기록 · 받은 답(승인/수정 요청) 기록",
+    sensitivity: "보통",
+    retention: "영구 (재작업 책임의 근거)",
+    ai: "집계만",
+    fields: [
+      { key: "rev / on / how", type: "number, date, string", desc: "몇 차 · 보낸 날 · 보낸 방법" },
+      { key: "note / photos[]", type: "string?, id[]", desc: "이번에 바뀐 점 · 시안 그림. 증빙 CSV에는 싣지 않음" },
+      { key: "answer", type: "{ok, on, who, note}?", desc: "승인인지 수정 요청인지, 언제 누가. 사람이 옮겨 적은 기록" },
+    ],
+  },
+  {
     entity: "Bill",
     ko: "받을 돈",
     sor: { now: "localStorage · projects[].bills", next: "Supabase bills (홈택스·은행 연동 전까지 사람이 입력)" },

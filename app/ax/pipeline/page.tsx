@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useApp } from "@/lib/store";
 import { STAGES, Stage, fmtKRWshort, type Project } from "@/lib/data";
 import { matchProject } from "@/lib/search";
@@ -22,6 +22,7 @@ import { Icons } from "@/components/ax/icons";
 export default function PipelinePage() {
   const { projects, archivedProjects, hydrated, dataMode, role, team, me } = useApp();
   const [selId, setSelId] = useState<string | null>(null);
+  const [selView, setSelView] = useState<string | null>(null);
   /* v19 — 등록·CSV / v20 — 보관함 */
   const [creating, setCreating] = useState(false);
   const [forClient, setForClient] = useState("");
@@ -56,8 +57,8 @@ export default function PipelinePage() {
   if (!hydrated) return <AxSkeleton variant="list" />;
 
   const current = selId ? projects.find((p) => p.id === selId) ?? null : null;
-  const openById = (id: string) => {
-    if (projects.some((p) => p.id === id)) { setSelId(id); return; }
+  const openById = (id: string, v?: string | null) => {
+    if (projects.some((p) => p.id === id)) { setSelView(v ?? null); setSelId(id); return; }
     // 링크가 가리키는 건이 보관됐거나 숨겨졌으면 조용히 목록만 보여 주지 않고 이유를 말한다
     if (archivedProjects.some((p) => p.id === id)) { setVault(true); toast("보관함에 있는 프로젝트입니다", "info"); return; }
     toast("이 프로젝트를 찾을 수 없습니다 — 지워졌거나 시연 데이터가 숨겨져 있습니다", "info");
@@ -345,7 +346,7 @@ export default function PipelinePage() {
         </Overlay>
       )}
 
-      {current && <ProjectDrawer project={current} onClose={() => setSelId(null)} />}
+      {current && <ProjectDrawer project={current} view={selView} onClose={() => { setSelId(null); setSelView(null); }} />}
       {vault && <ArchiveSheet onClose={() => setVault(false)} />}
       <Suspense fallback={null}>
         <OpenFromLink onNew={(c) => { setForClient(c); setCreating(true); }} onOpen={openById} onFind={(v) => { setQ(v); setWho("전체"); setStageFilter("전체"); }} />
@@ -355,9 +356,8 @@ export default function PipelinePage() {
 }
 
 /** ?new=1 · ?open=<id> · ?q=<검색어> — 할 일·알림·검색에서 그 프로젝트로 바로 온다. 처리한 뒤 주소에서 지운다 */
-function OpenFromLink({ onNew, onOpen, onFind }: { onNew: (client: string) => void; onOpen: (id: string) => void; onFind: (q: string) => void }) {
+function OpenFromLink({ onNew, onOpen, onFind }: { onNew: (client: string) => void; onOpen: (id: string, view?: string | null) => void; onFind: (q: string) => void }) {
   const q = useSearchParams();
-  const router = useRouter();
   const isNew = q.get("new") === "1";
   const id = q.get("open");
   const find = q.get("q");
@@ -365,8 +365,9 @@ function OpenFromLink({ onNew, onOpen, onFind }: { onNew: (client: string) => vo
     if (!isNew && !id && !find) return;
     if (find) onFind(find);
     if (isNew) onNew(q.get("client") ?? "");
-    if (id) onOpen(id);
-    router.replace("/ax/pipeline", { scroll: false });
+    if (id) onOpen(id, q.get("view"));
+    // router.replace는 서버에 다녀온다 — 신호가 없으면 화면이 통째로 다시 열려 방금 연 창이 닫힌다 (v32). 주소만 바꾼다
+    window.history.replaceState(null, "", "/ax/pipeline");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isNew, id, find]);
   return null;

@@ -40,7 +40,7 @@ export function buildEvidence(input: {
   input.projects.forEach((p) =>
     projectActivity(p).forEach((a) => {
       if (input.hideMoney && a.money) return;
-      const detail = a.kind === "note" ? "" : a.detail ? ` · ${a.detail}` : "";
+      const detail = a.kind === "note" || a.kind === "proof" ? "" : a.detail ? ` · ${a.detail}` : "";
       out.push({ type: TYPE_OF[a.kind] ?? "ACTION", at: a.at, by: a.by, note: `${p.client} ${a.kind === "note" ? `${a.title} 기록` : a.title}${detail}` });
     }),
   );

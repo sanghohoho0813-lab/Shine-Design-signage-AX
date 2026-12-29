@@ -30,3 +30,24 @@ export function revertChange<T extends object>(before: T, after: T, current: T):
   }
   return out as T;
 }
+
+/** 되돌린 것도 '지금 고친 것'이다(v30) — 그 사이 다른 기기와 합쳤다면, 옛 시각 그대로는 되돌리기 전 모습이 다시 이긴다.
+    받을 돈과 시안처럼 '같은 id는 나중 것'으로 합치는 목록에 쓴다. 사라진 줄은 '지운 것'으로 남기고,
+    지웠다가 되살린 줄은 새 id를 준다 — 옛 id는 다른 기기에 '지운 것'으로 가 있을 수 있다 */
+type Row = { id: string; at: string };
+const LISTS = [["bills", "deletedBills"], ["proofs", "deletedProofs"]] as const;
+export function settleUndo<T extends object>(next: T, was: T, at: string): T {
+  let out = next as Record<string, unknown>;
+  const before = was as Record<string, unknown>;
+  for (const [key, deadKey] of LISTS) {
+    const rows = out[key] as Row[] | undefined, old = new Map(((before[key] ?? []) as Row[]).map((r) => [r.id, r]));
+    const kept = new Set((rows ?? []).map((r) => r.id)), gone = [...old.keys()].filter((id) => !kept.has(id));
+    const changed = (r: Row) => !same(old.get(r.id), r);
+    if (!gone.length && !(rows ?? []).some(changed)) continue;
+    const dead = new Set([...((before[deadKey] ?? []) as string[]), ...((out[deadKey] ?? []) as string[]), ...gone]), used = new Set([...kept, ...old.keys(), ...dead]);
+    const fresh = (id: string) => { let k = id; while (used.has(k)) k += "r"; used.add(k); return k; };
+    const list = rows?.map((r) => (!changed(r) ? r : { ...r, at, ...(dead.has(r.id) ? { id: fresh(r.id) } : {}) }));
+    out = { ...out, ...(list ? { [key]: list } : {}), ...(dead.size ? { [deadKey]: [...dead] } : {}) };
+  }
+  return out as T;
+}

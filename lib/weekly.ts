@@ -12,6 +12,7 @@ import { addDays, dayOf, dday, isDate, mondayOf, shortDate } from "./date";
 import { quietDays, STALE_DAYS } from "./todo";
 import { REPLY_DAYS, waitingReply } from "./quote";
 import { nextDue } from "./note";
+import { PROOF_DAYS, proofWait } from "./proof";
 import { lastTouched } from "./merge";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -92,8 +93,10 @@ export function agenda(projects: Project[], team: string[], today: string, outsi
       if (d && d.days >= 0 && d.days <= 7 && !["설치", "제작"].includes(p.stage)) { say(`납기 ${d.label}인데 아직 '${p.stage}'`); weight += 60 - d.days; }
       const wait = waitingReply(p, today, [lastTouched(p), outside?.get(p.id) ?? ""].sort().pop());
       if (wait && (wait.expired || (wait.quiet >= REPLY_DAYS && !nextDue(p, today)))) { say(wait.expired ? "견적 유효기간 지남" : `견적 보내고 ${wait.quiet}일째 답 없음`); weight += 50; }
+      const pw = proofWait(p, today), proofLate = !!pw && pw.days >= PROOF_DAYS && !nextDue(p, today);
+      if (proofLate) { say(pw!.turn === "고객" ? `${pw!.proof.rev}차 시안 보내고 ${pw!.days}일째 답 없음` : `시안 수정 요청 받고 ${pw!.days}일째`); weight += 55; }
       const q = quietDays(p, today, outside);
-      if (q !== null && q >= STALE_DAYS && !wait) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
+      if (q !== null && q >= STALE_DAYS && !wait && !proofLate) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
       if (p.owner === "미배정" || !team.includes(p.owner)) { say("담당자 없음"); weight += 15; }
       return { id: p.id, client: p.client, name: p.name, reasons, share, owner: p.owner, stage: p.stage, weight };
     })

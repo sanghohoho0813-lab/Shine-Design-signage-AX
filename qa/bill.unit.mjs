@@ -1,7 +1,7 @@
 /* 받을 돈 단위 테스트 (v30).  실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul";
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("bill", "data", "state", "merge", "todo", "schedule", "activity", "undo");
+const L = await loadLib("bill", "undo", "data", "state", "merge", "todo", "schedule", "activity");
 const { ok, finish } = suite();
 const at = (d, t = "10:00:00") => new Date(`${d}T${t}+09:00`).toISOString();
 const T = "2026-09-15";

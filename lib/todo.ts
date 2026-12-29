@@ -12,6 +12,7 @@ import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
 import { buildClients, months } from "./client";
 import { dateLabel, gist, nextDue } from "./note";
 import { billRows, needsInvoice } from "./bill";
+import { PROOF_DAYS, proofWait } from "./proof";
 import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
@@ -33,6 +34,7 @@ export const STALE_DAYS = 7;
 /** 이 일수 동안 백업이 없으면 알린다 */
 export const BACKUP_DAYS = 7;
 
+export const proofHref = (id: string) => `/ax/pipeline?open=${encodeURIComponent(id)}&view=proof`;
 export const moneyHref = (id?: string) => `/ax/money${id ? `?p=${encodeURIComponent(id)}` : ""}`;
 export const openProject = (id: string) => `/ax/pipeline?open=${encodeURIComponent(id)}`;
 
@@ -142,10 +144,17 @@ export function buildTodo(input: {
     if (w && (w.expired || (w.quiet >= REPLY_DAYS && !nextDue(p, today))))
       out.push({ id: "qw-" + p.id, label: `${p.client} 견적 답변 확인`, why: `${shortDate(w.quote.sent!.on)} 보냄 · ${w.quiet}일째 소식 없음 · 유효기간 ${shortDate(validUntil(w.quote))}${w.expired ? " 지남" : "까지"}`, href: openProject(p.id), tone: "var(--ic-sales)" });
   });
+  // v32 — 시안: 답이 없는 것 · 수정 요청을 받고 새 차수를 안 보낸 것. 언제 다시 볼지 정해 뒀으면 재촉하지 않는다
+  active.forEach((p) => {
+    const w = proofWait(p, today);
+    if (!w || w.days < PROOF_DAYS || nextDue(p, today)) return;
+    if (w.turn === "고객") out.push({ id: "pf-" + w.proof.id, label: `${p.client} 시안 답변 확인`, why: `${w.proof.rev}차 시안을 ${dateLabel(w.proof.on)}에 보냄 · ${w.days}일째 답 없음`, href: proofHref(p.id), tone: "var(--ic-ops)", owner: p.owner });
+    else out.push({ id: "pr-" + w.proof.id, label: `${p.client} 수정 시안 보내기`, why: `${dateLabel(w.proof.answer!.on)}에 수정 요청 받음 · ${w.days}일째`, href: proofHref(p.id), tone: "var(--ic-ops)", owner: p.owner });
+  });
   // v20 — 조용히 멈춘 프로젝트. 다른 이유로 이미 떠 있는 건은 한 번만 말한다
   active.forEach((p) => {
     const n = quietDays(p, today, outside);
-    if (n === null || n < STALE_DAYS || out.some((t) => ["late-", "risk-", "qd-", "qw-"].some((k) => t.id === k + p.id))) return;
+    if (n === null || n < STALE_DAYS || out.some((t) => ["late-", "risk-", "qd-", "qw-"].some((k) => t.id === k + p.id) || /^p[fr]-/.test(t.id) && t.href === proofHref(p.id))) return;
     out.push({ id: "stale-" + p.id, label: `${p.client} 진행 상황 확인`, why: `${n}일째 기록 없음 · ${p.stage} · ${p.owner}`, href: openProject(p.id), tone: "var(--ic-system)" });
   });
   // v20 — 완료했지만 증빙이 덜 모인 건 (완료 후 30일까지만 재촉한다)
@@ -197,7 +206,7 @@ export function buildTodo(input: {
       });
   }
   // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
-  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^do-/, 88], [/^late-/, 85], [/^bill-/, 78], [/^inv-/, 58], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^do-/, 88], [/^late-/, 85], [/^bill-/, 78], [/^inv-/, 58], [/^risk-/, 80], [/^qw-/, 75], [/^pf-/, 74], [/^pr-/, 73], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
   const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
   const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
   return raw

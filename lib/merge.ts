@@ -14,6 +14,7 @@
 --------------------------------------------------------------------------- */
 import type { Project } from "./data";
 import { mergeBills } from "./bill";
+import { mergeProofs } from "./proof";
 import type { PersistedState, ReportNote } from "./state";
 import { NOTE_KEYS, isReal } from "./state";
 import { mergePhotos } from "./photo";
@@ -39,6 +40,7 @@ export function lastTouched(p: Project): string {
   if (p.archived && p.archived.at > t) t = p.archived.at;
   for (const q of p.quotes ?? []) if (q.updatedAt > t) t = q.updatedAt;
   for (const b of p.bills ?? []) if (b.at > t) t = b.at;
+  for (const x of p.proofs ?? []) if (x.at > t) t = x.at;
   return t;
 }
 
@@ -88,6 +90,9 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   const deadB = Array.from(new Set([...(mine.deletedBills ?? []), ...(theirs.deletedBills ?? [])]));
   set("deletedBills", deadB.length ? deadB : undefined);
   set("bills", mergeBills(mine.bills, theirs.bills, deadB));
+  const deadF = Array.from(new Set([...(mine.deletedProofs ?? []), ...(theirs.deletedProofs ?? [])]));
+  set("deletedProofs", deadF.length ? deadF : undefined);
+  set("proofs", mergeProofs(mine.proofs, theirs.proofs, deadF));
   const deadP = Array.from(new Set([...(mine.deletedPhotos ?? []), ...(theirs.deletedPhotos ?? [])]));
   set("deletedPhotos", deadP.length ? deadP : undefined);
   set("photos", mergePhotos(mine.photos, theirs.photos, deadP));

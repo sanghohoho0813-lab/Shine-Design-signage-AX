@@ -2219,7 +2219,7 @@ if (want("v24-photo-safety")) {
   ok("other device, JSON only: photos listed as living on the original device", (await B.p.locator('[data-testid="photos"] li [data-missing]').count()) === 3);
   await visit(B.p, "/ax/settings"); await B.p.setInputFiles('input[aria-label="합칠 팀 데이터 JSON"]', zipFile); await B.p.waitForSelector('[data-testid="merge-preview"]');
   ok("other device, zip after JSON: nothing new but the photo files are offered", (await B.p.textContent('[data-testid="merge-preview"]')).includes("사진 파일 3장만 가져오기"));
-  await B.p.click('button:has-text("사진 파일 3장만 가져오기")'); await B.p.waitForTimeout(900);
+  await B.p.click('button:has-text("사진 파일 3장만 가져오기")'); for (let i = 0; i < 50 && (await photoRows(B.p)).length < 3; i++) await B.p.waitForTimeout(150); // 느린 기계에서도 다 쓸 때까지
   await visit(B.p, "/ax/pipeline?open=pc-1"); await B.p.waitForSelector('[data-testid="photos"]'); await B.p.waitForTimeout(300);
   ok("other device: photos now show", (await B.p.locator('[data-testid="photos"] li [data-missing]').count()) === 0 && (await photoRows(B.p)).length === 3 && (await getState(B.p)).projects.some((x) => x.client === "내프로젝트"));
   await B.ctx.close();
@@ -2501,6 +2501,8 @@ if (want("v27-offline")) {
   const bad = [];
   for (const r of ["/ax", "/ax/pipeline?open=pc-1", "/ax/briefing", "/ax/weekly", "/ax/quotes", "/ax/quotes/sheet?p=pc-1", "/ax/money", "/ax/schedule", "/ax/production", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=pc-1", "/ax/settings"]) { try { await go(r); if (!(await p.locator("header h1").count()) || (await p.locator('[data-testid="ax-error"]').count())) bad.push(r); } catch (e) { bad.push(r + " " + String(e).slice(0, 60)); } }
   ok("no signal: fourteen screens open, even ones never visited before", bad.length === 0, bad.join(" | "));
+  await go("/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title"); await p.waitForTimeout(1500);
+  ok("no signal: a project opened by a link stays open", await p.locator("#proj-title").isVisible() && !p.url().includes("open="));
   await go("/ax"); ok("no signal: says so, and that nothing is lost", (await p.textContent('[data-testid="offline-bar"]')).includes("이 기기에 그대로 저장"));
   await p.locator('nav[aria-label="AX 하단 메뉴"] a[href="/ax/pipeline"]').tap(); await p.waitForURL("**/ax/pipeline", { timeout: 15000 }); await p.waitForFunction(() => document.documentElement.dataset.ready === "1"); await p.waitForSelector("tbody tr");
   ok("no signal: moving with the menu works too", (await p.textContent("tbody")).includes("하남도서관"));
@@ -2753,6 +2755,41 @@ if (want("v31-customer-phone")) {
   await p.setViewportSize({ width: 1280, height: 900 }); await visit(p, "/services"); ok("desktop: nothing is folded in services or footer", !(await p.locator('[aria-label$="품목 모두 보기"]').first().isVisible()) && await p.locator('footer button:has-text("협력사 등록")').isVisible());
   await p.evaluate(() => scrollTo(0, 1200)); await p.waitForTimeout(150); ok("desktop: no contact bar", !(await p.locator('[data-testid="contact-bar"]').isVisible()));
   ok("v31 customer: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B29. v32 — 시안 · 승인 ==================== */
+if (want("v32-proof")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "이팀장", projects: [qp("pc-1", { client: "하남도서관", stage: "디자인", contact: { name: "김주무관", phone: "031-790-7788" } })], customOrders: [{ id: "mc-abcx7k2", projectId: "pc-1", item: "채널간판", partner: "대성금속", orderDate: "2026-09-15", due: "2026-09-30", cost: 1, status: "발주 전", qc: "-", installLink: "미정" }] }, "/ax/pipeline?open=pc-1");
+  await p.waitForSelector("#proj-title");
+  const one = async () => (await getState(p)).projects.find((x) => x.id === "pc-1"), sheet = p.locator('[data-testid="proof-sheet"]'), now = p.locator('[data-testid="proof-now"]');
+  await p.locator('[data-testid="proof-card"]').tap(); await sheet.waitFor();
+  ok("proof: the first time it opens straight on 'sent'", await p.locator('form[aria-label="시안 보냄 기록"]').isVisible());
+  await p.setInputFiles('[aria-label="시안 그림 고르기"]', JPG.slice(0, 1)); await p.waitForSelector('form[aria-label="시안 보냄 기록"] img, form[aria-label="시안 보냄 기록"] li');
+  await p.fill('[aria-label="시안 보낸 날"]', "2026-09-10"); await p.fill('[aria-label="시안 내용"]', "층별안내 3안"); await p.locator('form[aria-label="시안 보냄 기록"] button[type="submit"]').tap(); await now.waitFor();
+  let x = await one();
+  ok("proof: round 1 is kept with its picture, filed as a proof picture", x.proofs.length === 1 && x.proofs[0].rev === 1 && x.proofs[0].photos.length === 1 && x.photos[0].kind === "시안" && x.proofs[0].by === "이팀장");
+  ok("proof: says whose turn it is and for how long", (await now.textContent()).includes("답을 기다리는 중") && (await now.textContent()).includes("5일째"));
+  await now.locator('button:has-text("수정 요청 받음")').tap(); await p.fill('[aria-label="답 내용"]', "글자를 더 크게"); ok("proof: the client contact is already filled in", (await p.inputValue('[aria-label="답한 사람"]')) === "김주무관");
+  await p.fill('[aria-label="답 받은 날"]', "2026-09-09"); await p.locator('form[aria-label="수정 요청 기록"] button[type="submit"]').tap(); await p.waitForTimeout(60); ok("proof: an answer can't come before it was sent", !(await one()).proofs[0].answer);
+  await p.fill('[aria-label="답 받은 날"]', "2026-09-11"); await p.locator('form[aria-label="수정 요청 기록"] button[type="submit"]').tap(); await p.waitForTimeout(80);
+  ok("proof: now it's our turn, with the next round one tap away", (await now.textContent()).includes("수정 요청을 받았습니다") && (await now.textContent()).includes("2차 보냄 기록"));
+  /* 발주 화면에서는 아직 승인본이 없다고 말한다 */
+  await visit(p, "/ax/production/sheet?o=mc-abcx7k2"); ok("order sheet: warns that no proof is approved yet", (await p.textContent('[data-testid="proof-gate"]')).includes("승인된 시안이 아직 없습니다") && !(await p.textContent(".print-area")).includes("승인 시안"));
+  await visit(p, "/ax"); ok("proof: today's list asks for the revised proof", (await p.textContent('[data-tutorial="todo"]')).includes("하남도서관 수정 시안 보내기"));
+  await p.locator('[data-tutorial="todo"] a:has-text("수정 시안 보내기")').tap(); await sheet.waitFor({ timeout: 8000 }); ok("proof: the to-do opens the proof itself", await now.isVisible());
+  await now.locator('button:has-text("2차 보냄 기록")').tap(); await p.locator('form[aria-label="시안 보냄 기록"] button[type="submit"]').tap(); await now.waitFor();
+  await now.locator('button:has-text("승인 받음")').tap(); await p.locator('form[aria-label="승인 기록"] button[type="submit"]').tap(); await p.waitForTimeout(80);
+  ok("proof: round 2 approved, rounds listed newest first", (await one()).proofs[1].answer.ok === true && (await sheet.locator("ol > li").first().getAttribute("data-rev")) === "2");
+  await now.locator("button:has-text('단계를')").tap(); await p.waitForTimeout(80); ok("proof: approval offers to move the stage, not by itself", (await one()).stage === "승인");
+  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80); ok("proof: undo moves back only the stage", (await one()).stage === "디자인" && (await one()).proofs[1].answer.ok);
+  ok("proof: nothing sticks out at 390px", await sheet.evaluate((b) => b.scrollWidth <= b.clientWidth));
+  await p.keyboard.press("Escape"); await sheet.waitFor({ state: "detached" }); ok("proof: ESC closes only the proof, not the project under it", await p.locator("#proj-title").isVisible());
+  await visit(p, "/ax/production/sheet?o=mc-abcx7k2"); ok("order sheet: names the approved proof on paper, no warning", (await p.locator('[data-testid="proof-gate"]').count()) === 0 && (await p.textContent(".print-area")).includes("2차 (2026.09.15 승인)"));
+  await visit(p, "/ax/evidence/photos?p=pc-1").catch(() => {}); ok("photo board: proof pictures are not put on a construction board by themselves", !(await p.locator('button[aria-pressed="true"]:has-text("시안")').count()));
+  ok("v32 proof: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 

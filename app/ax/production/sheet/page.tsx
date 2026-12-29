@@ -11,6 +11,8 @@ import { COMPANY } from "@/lib/company";
 import { copyText } from "@/lib/file";
 import { isInHouse, linesFromQuote, orderMessage, orderSheet, orderTitle, type OrderSheet } from "@/lib/order";
 import { useDraft } from "@/lib/useDraft";
+import { proofGate } from "@/lib/proof";
+import { proofHref } from "@/lib/todo";
 import { track } from "@/lib/events";
 import { toast, toastUndo } from "@/components/Toast";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -40,7 +42,7 @@ function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Proje
   const [cost, setCost] = useState(!isInHouse(o.partner));
   const live: ProductionOrder = { ...o, ...f };
   const s = orderSheet(live, p, cost);
-  const quote = linesFromQuote(p);
+  const quote = linesFromQuote(p), gate = proofGate(p);
   const demo = !o.custom;
 
   const print = () => {
@@ -81,6 +83,7 @@ function Sheet({ order: o, project: p }: { order: ResolvedOrder; project?: Proje
           </div>
         </div>
         {demo && <p className="rounded-xl bg-[var(--ic-sales)]/10 px-4 py-3 text-xs text-ink-2">시연용 발주입니다. 내용을 고칠 수 없고 종이에 &lsquo;시연용&rsquo;이 찍힙니다.</p>}
+        {gate.warn && <p className="rounded-xl border border-[var(--ic-sales)]/40 bg-[var(--ic-sales)]/8 px-4 py-3 text-sm text-ink-2" data-testid="proof-gate"><b className="text-[var(--ink-sales)]">시안 확인</b> — {gate.warn} <Link href={proofHref(p!.id)} className="tap tap-pad font-semibold text-ink underline underline-offset-2">시안 보기</Link></p>}
         <div className="grid items-start gap-5 xl:grid-cols-2">
           <div className="min-w-0 space-y-4 rounded-2xl border border-line bg-surface p-4 shadow-sm">
             <div>

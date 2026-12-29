@@ -115,10 +115,13 @@ export interface Project {
   /** v30 — 받을 돈. 계약금·중도금·잔금처럼 나눠 적는다. 규칙은 lib/bill.ts */
   bills?: Bill[];
   deletedBills?: string[];
+  /** v32 — 보낸 시안과 받은 답. 규칙은 lib/proof.ts */
+  proofs?: Proof[];
+  deletedProofs?: string[];
 }
 
-export type PhotoKind = "현장" | "제작" | "설치" | "준공";
-export const PHOTO_KINDS: PhotoKind[] = ["현장", "제작", "설치", "준공"];
+export type PhotoKind = "시안" | "현장" | "제작" | "설치" | "준공";
+export const PHOTO_KINDS: PhotoKind[] = ["시안", "현장", "제작", "설치", "준공"];
 export interface ProjectPhoto {
   id: string;
   /** 올린 시각 — 한 번에 올린 사진은 같은 시각 */
@@ -181,6 +184,24 @@ export interface Quote {
   unsentAt?: string;
 }
 
+/** 보낸 시안 한 차수 (v32) */
+export interface Proof {
+  id: string;
+  /** 마지막으로 고친 시각 — 합칠 때 나중 것을 쓴다 */
+  at: string;
+  /** 처음 적은 시각 — 진행 기록에 남는 때 */
+  made: string;
+  by?: string;
+  rev: number;
+  /** 보낸 날 YYYY-MM-DD */
+  on: string;
+  how: string;
+  /** 이번에 바뀐 점 */
+  note?: string;
+  /** 시안 그림 — projects[].photos의 id */
+  photos?: string[];
+  answer?: { ok: boolean; on: string; at: string; who?: string; note?: string; by?: string };
+}
 /** 받을 돈 한 줄 (v30) — 금액은 부가세를 더한 총액(통장에 찍히는 값). 날짜는 모두 YYYY-MM-DD */
 export interface Bill {
   id: string;
