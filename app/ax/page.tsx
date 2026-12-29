@@ -145,7 +145,7 @@ export default function AxDashboard() {
                 </Link>
                 {/* 추천됨 → 확인 → 실행중 → 완료 / 보류 / 무시 — 무엇을 했는지가 남는다 */}
                 <span className="ml-auto flex shrink-0 items-center">
-                  <ActionStateControl id={t.id} label={t.label} compact />
+                  <ActionStateControl id={t.id} label={t.log ?? t.label} compact />
                 </span>
               </li>
             );

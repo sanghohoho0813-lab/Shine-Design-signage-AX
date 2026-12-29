@@ -75,7 +75,9 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   // 한쪽에서 지운 메모는 되살리지 않는다
   const dead = Array.from(new Set([...(mine.deletedNotes ?? []), ...(theirs.deletedNotes ?? [])]));
   set("deletedNotes", dead.length ? dead : undefined);
-  const notes = unionLog(mine.notes, theirs.notes)?.filter((n) => !dead.includes(n.id));
+  // 같은 기록의 '다시 볼 날'을 두 기기가 다르게 정했으면(처리했으면) 나중 것
+  const due = new Map((theirs.notes ?? []).map((n) => [n.id, n]));
+  const notes = unionLog(mine.notes, theirs.notes)?.filter((n) => !dead.includes(n.id)).map((n) => { const o = due.get(n.id); if (!o || (o.dueAt ?? "") <= (n.dueAt ?? "")) return n; const { due: _d, done: _x, ...rest } = n; void _d; void _x; return { ...rest, dueAt: o.dueAt, ...(o.due ? { due: o.due } : {}), ...(o.done ? { done: true } : {}) }; });
   set("notes", notes?.length || mine.notes || theirs.notes ? notes ?? [] : undefined);
   set("changeLog", unionLog(mine.changeLog, theirs.changeLog));
   const deadQ = Array.from(new Set([...(mine.deletedQuotes ?? []), ...(theirs.deletedQuotes ?? [])]));

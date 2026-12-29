@@ -5,57 +5,29 @@ import { useEffect, useRef, useState } from "react";
 import { PHOTO_KINDS, type PhotoKind, type Project, type ProjectPhoto } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { dayOf, shortDate } from "@/lib/date";
-import { track } from "@/lib/events";
-import { inOrder, kindForStage, takenAt } from "@/lib/photo";
-import { getPhoto, savePhoto } from "@/lib/photoStore";
+import { inOrder, kindForStage } from "@/lib/photo";
+import { getPhoto } from "@/lib/photoStore";
 import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
 import { PhotoImg } from "./PhotoImg";
+import { usePhotoUpload } from "./usePhotoUpload";
 
 /* ---------------------------------------------------------------------------
    프로젝트 사진 (v24) — 현장에서 폰으로. 종류는 지금 단계에서 정해 두고, 누르면 바로 카메라·앨범이 열린다.
    카톡 대화방에 흩어지던 사진이 프로젝트에 남고, 준공 때 '사진대지'로 이어진다.
 --------------------------------------------------------------------------- */
 const FOLD = 6;
-const pid = () => "ph-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const boardHref = (id: string) => `/ax/evidence/photos?p=${encodeURIComponent(id)}`;
 
 export function PhotoPanel({ project: p }: { project: Project }) {
-  const { addPhotos, removePhotos, setCloseout } = useApp();
+  const { busy, upload } = usePhotoUpload();
   const [kind, setKind] = useState<PhotoKind>(() => kindForStage(p.stage));
   useEffect(() => setKind(kindForStage(p.stage)), [p.id, p.stage]);
-  const [busy, setBusy] = useState<{ done: number; all: number } | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const list = [...inOrder(p.photos ?? [])].reverse();
   const shown = all ? list : list.slice(0, FOLD);
-
-  const pick = async (files: FileList | null) => {
-    const fs = [...(files ?? [])];
-    if (!fs.length || busy) return;
-    setBusy({ done: 0, all: fs.length });
-    const ok: string[] = [];
-    const at = new Date().toISOString(); // 한 번에 올린 사진은 같은 시각 — 기록에 한 줄로 남는다
-    const proof = !!p.closeout?.["준공 사진"];
-    let bad = 0, full = false;
-    // 한 장씩 풀고, 한 장 될 때마다 바로 프로젝트에 적는다 — 서른 장을 올리다 창이 꺼져도 앞의 스무 장은 남는다
-    for (const f of fs) {
-      const id = pid();
-      const r = await savePhoto(id, f);
-      if (r === "read") bad++;
-      else if (r === "store") { full = true; break; }
-      else { addPhotos(p.id, [{ id, at, taken: takenAt(f.lastModified, Date.now()), kind, w: r.w, h: r.h }]); ok.push(id); }
-      setBusy({ done: ok.length + bad, all: fs.length });
-    }
-    setBusy(null);
-    if (ok.length) {
-      track("ax_photo_add", { id: p.id, count: ok.length, kind });
-      toastUndo(`${kind} 사진 ${ok.length}장을 올렸습니다`, () => { removePhotos(p.id, ok); if (kind === "준공" && !proof) setCloseout(p.id, "준공 사진", false); });
-    }
-    if (full) toast(ok.length ? "저장 공간이 모자라 나머지는 올리지 못했습니다" : "이 브라우저에 사진을 저장할 수 없습니다 — 비공개 창이거나 공간이 모자랍니다", "info");
-    else if (bad) toast(`${bad}장은 사진으로 읽지 못해 건너뛰었습니다`, "info");
-  };
 
   return (
     <section aria-label="현장 사진" className="rounded-xl border border-line bg-surface p-3" data-testid="photos">
@@ -70,7 +42,7 @@ export function PhotoPanel({ project: p }: { project: Project }) {
           ))}
         </div>
       </div>
-      <input ref={input} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label="사진 고르기" onChange={(e) => { const f = e.target.files; void pick(f).finally(() => { if (input.current) input.current.value = ""; }); }} />
+      <input ref={input} type="file" accept="image/*" multiple className="sr-only" tabIndex={-1} aria-label="사진 고르기" onChange={(e) => { const f = e.target.files; void upload(p, kind, f).finally(() => { if (input.current) input.current.value = ""; }); }} />
       <button type="button" disabled={!!busy} onClick={() => input.current?.click()} className="tap btn btn-ghost btn-sm mt-2 w-full disabled:opacity-60" data-testid="photo-add">
         {busy ? `올리는 중 ${busy.done}/${busy.all}` : `📷 ${kind} 사진 찍기 · 고르기`}
       </button>

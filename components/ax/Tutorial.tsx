@@ -49,21 +49,19 @@ export function Tutorial() {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Open triggers: first AX visit, or explicit replay event
+  // Open triggers: first visit to the dashboard, or explicit replay event
   useEffect(() => {
     const open = () => setStep(0);
     window.addEventListener("shine-tutorial", open);
-    try {
-      if (!localStorage.getItem("shine-ax-tutorial-seen")) {
-        const t = setTimeout(() => setStep(0), 700);
-        return () => {
-          clearTimeout(t);
-          window.removeEventListener("shine-tutorial", open);
-        };
-      }
-    } catch {}
     return () => window.removeEventListener("shine-tutorial", open);
   }, []);
+  /* 처음 온 사람에게 저절로 여는 것은 대시보드에서만 — 받은 링크(발주서·보고서)로 바로 들어온 사람을 대시보드로 끌고 가지 않는다 (v29) */
+  useEffect(() => {
+    if (pathname !== "/ax") return;
+    try { if (localStorage.getItem("shine-ax-tutorial-seen")) return; } catch { return; }
+    const t = setTimeout(() => setStep((s) => s ?? 0), 700);
+    return () => clearTimeout(t);
+  }, [pathname]);
 
   const finish = useCallback(() => {
     setStep(null);

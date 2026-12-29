@@ -15,6 +15,8 @@ import { openProject } from "@/lib/todo";
 import { SaveGuard } from "./SaveGuard";
 import { sweepPhotos } from "@/lib/photoStore";
 import { canOffline, isInstalled, prepareOffline, shouldPrepare, useOnline } from "@/lib/offline";
+import { QuickAdd, openQuick } from "./QuickAdd";
+import { dateLabel, gist, openDues } from "@/lib/note";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -204,6 +206,8 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     projects
       .filter((p) => p.stage !== "완료" && isDate(p.deadline) && p.deadline < today)
       .forEach((p) => a.push({ key: "late" + p.id, title: `${p.client} · 납기 지남`, desc: `${p.deadline} · 현재 ${p.stage} — 납기 조정 또는 완료 처리`, href: openProject(p.id), tone: "var(--ic-risk)" }));
+    // 오늘 다시 보기로 한 일 (v29)
+    projects.forEach((p) => openDues(p).filter((n) => n.due <= today).forEach((n) => a.push({ key: "do" + n.id, title: `${p.client} · 다시 볼 날`, desc: `${dateLabel(n.due)} — ${gist(n.text, 40)}`, href: openProject(p.id), tone: "var(--ic-ai)" })));
     const orders = ordersAll;
     orders
       .filter((o) => o.status === "검수대기")
@@ -293,6 +297,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
                   </span>
                 )}
               </button>
+              <button type="button" onClick={() => openQuick()} className="tap hidden items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-xs font-semibold text-ink-2 hover:bg-soft lg:flex"><span aria-hidden>＋</span> 기록</button>
               <PaletteButton compact />
               <span className="hidden sm:block">
                 <DevicePreviewButton />
@@ -322,8 +327,14 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
 
       {/* Mobile bottom nav */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-shell pb-[env(safe-area-inset-bottom)] lg:hidden" aria-label="AX 하단 메뉴">
-        <div className="grid grid-cols-4">
-          {["/ax", "/ax/pipeline", "/ax/briefing"].map((href) => AX_MENU_FLAT.find((m) => m.href === href)!).map((m) => (
+        <div className="grid grid-cols-5">
+          {["/ax", "/ax/pipeline", "quick", "/ax/briefing"].map((href) => AX_MENU_FLAT.find((m) => m.href === href) ?? null).map((m) => m === null ? (
+            /* 가운데 — 엄지가 가장 편한 자리에 가장 자주 할 일 (v29) */
+            <button key="quick" type="button" onClick={() => openQuick()} className="tap flex flex-col items-center gap-0.5 whitespace-nowrap py-2 text-[0.625rem] font-semibold leading-tight text-nav-active" aria-label="빠른 기록 남기기">
+              <span className="flex h-5 w-9 items-center justify-center rounded-full bg-accent text-on-accent" aria-hidden><svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+              기록
+            </button>
+          ) : (
             <Link
               key={m.href}
               href={m.href}
@@ -419,6 +430,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
 
       {future && <FutureSheet menu={future} onClose={() => setFuture(null)} />}
 
+      <QuickAdd />
       <Tutorial />
     </div>
   );

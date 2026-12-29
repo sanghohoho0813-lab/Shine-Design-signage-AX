@@ -432,6 +432,13 @@ li {
 }
 
 /* 바텀시트 (v18) — 폰에서 오른쪽 서랍은 아래에서 올라온다. 자식의 h-dvh·폭 유틸을 덮어쓴다 */
+/* 알림이 폰 상단바(알림·검색)를 7초 동안 가렸다 — AX에서는 하단 메뉴 바로 위, 되돌리기가 엄지에 닿는 곳에 띄운다 (v29).
+   바텀시트가 열려 있으면 아래가 시트이므로 위에, 검색창이 열려 있으면 입력칸 아래에 */
+.toaster { top: calc(1rem + env(safe-area-inset-top, 0px)); }
+@media (max-width: 1023px) {
+  body:not(:has(.ov-panel)) .toaster-ax { top: auto; bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px)); }
+  body:has(.ov-panel[data-align="top"]) .toaster-ax { top: calc(4.5rem + env(safe-area-inset-top, 0px)); }
+}
 @keyframes ov-sheet-up {
   from { transform: translateY(28px); opacity: 0.6; }
   to { transform: none; opacity: 1; }

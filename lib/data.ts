@@ -186,6 +186,11 @@ export interface ProjectNote {
   kind: NoteKind;
   text: string;
   by?: string;
+  /** v29 — 다시 볼 날(YYYY-MM-DD). 그날 '오늘 할 일'에 뜬다 */
+  due?: string;
+  done?: boolean;
+  /** 날짜를 정하거나 처리한 마지막 시각 — 두 기기가 다르면 나중 것을 쓴다 */
+  dueAt?: string;
 }
 export interface ProjectChange {
   at: string;

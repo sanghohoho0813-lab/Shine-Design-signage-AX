@@ -30,7 +30,7 @@ export function Overlay({
 }: {
   onClose: () => void;
   children: React.ReactNode;
-  align?: "center" | "bottom" | "left" | "right";
+  align?: "center" | "top" | "bottom" | "left" | "right";
   labelledBy?: string;
   /** 제목 요소가 없을 때의 이름 — 낭독기가 '대화상자'라고만 읽지 않게 */
   label?: string;
@@ -95,6 +95,8 @@ export function Overlay({
   const alignCls =
     align === "bottom"
       ? "items-end justify-center"
+      : align === "top"
+        ? "items-start justify-center sm:pt-[10vh]"
       : align === "left"
         ? "items-stretch justify-start"
         : align === "right"
@@ -124,7 +126,7 @@ export function Overlay({
       aria-label={labelledBy ? undefined : label}
     >
       <div className="absolute inset-0 bg-black/55" onClick={onClose} aria-hidden />
-      <div ref={panelRef} tabIndex={-1} className="ov-panel relative max-h-full overflow-auto outline-none" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+      <div ref={panelRef} tabIndex={-1} data-align={align} className="ov-panel relative max-h-full overflow-auto outline-none" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
         {children}
       </div>
     </div>,

@@ -121,7 +121,7 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
       </div>
       {next ? (
         <p className={`text-ink-2 ${compact ? "mt-1.5 text-xs sm:mt-2 sm:text-sm" : "mt-2 text-sm"}`} data-testid="pilot-next">
-          다음 할 일: <Link href={next.href} className="tap tap-pad font-semibold text-ink underline-offset-2 hover:underline">{next.label}</Link> <span className="text-xs text-muted">({next.detail})</span>
+          다음 할 일: <Link href={next.href} className="tap tap-pad font-semibold text-ink underline-offset-2 hover:underline">{next.label}</Link> <span className="text-xs text-muted">({next.detail.replace(/ \/ /g, "\u00a0/\u00a0")})</span>
         </p>
       ) : (
         <p className="mt-2 text-sm font-semibold text-[var(--ink-evidence)]">PILOT 조건을 모두 채웠습니다. <Link href="/ax/evidence/report" className="tap tap-pad underline underline-offset-2">결과 보고서 만들기 →</Link></p>

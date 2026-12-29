@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApp, THEMES, ROLE_LABELS, Role, FontScale, fmtTime, STAGE_LABELS, type DeliveryStage, SCHEMA_VERSION } from "@/lib/store";
 import { RECORD_TOTAL } from "@/lib/records";
 import { toast } from "@/components/Toast";
@@ -72,7 +72,7 @@ export default function SettingsPage() {
       {/* 바로가기 — 설정이 길어 폰에서 백업·팀까지 한참 내려가야 했다 (v20) */}
       <nav className="sticky top-[var(--ax-topbar-h,3.5rem)] z-20 -mx-4 flex gap-1.5 overflow-x-auto border-b border-line bg-canvas/95 px-4 py-2 backdrop-blur scrollbar-thin sm:-mx-6 sm:px-6" aria-label="설정 바로가기">
         {([["pilot", "PILOT"], ["people", "사용자·팀"], ["data", "데이터·백업"], ["look", "화면"], ["demo", "데모"], ["ai", "AI"]] as const).map(([id, label]) => (
-          <a key={id} href={`#${id}`} className="tap flex min-h-9 shrink-0 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink-2 hover:bg-soft">{label}</a>
+          <a key={id} href={`#${id}`} onClick={() => window.dispatchEvent(new CustomEvent(OPEN, { detail: id }))} className="tap flex min-h-9 shrink-0 items-center rounded-full border border-line bg-surface px-3 text-xs font-semibold text-ink-2 hover:bg-soft">{label}</a>
         ))}
       </nav>
 
@@ -204,6 +204,13 @@ export default function SettingsPage() {
       {/* ------------------------------- 데이터 ----------------------------- */}
       <Card id="data" title="데이터" desc="백업·합치기부터, 숫자가 어디서 오는지까지입니다.">
         <DataSafety />
+        <p className="mt-5 text-xs font-semibold text-ink-2">
+          프로젝트 CSV 가져오기 <span className="font-normal text-muted">— 쓰던 엑셀 목록을 한 번에. 적용 전 미리보기</span>
+        </p>
+        <div className="mt-2 rounded-xl border border-line p-3.5"><CsvImport /></div>
+
+        {/* 폰에서는 접어 둔다 — 매일 쓰는 사람이 볼 것이 아니라 연동할 때 보는 자료다 (v29) */}
+        <Fold title="연동 자료" desc="지금 상태 · 쌓인 양 · CSV 샘플 · 필드 구조 · 행동 이벤트">
         <p className="mb-2 mt-6 text-xs font-semibold text-ink-2">지금 상태</p>
         <ul className="space-y-2 text-sm">
           <Row k="데이터 소스" v={`${app.deliveryStage === "DEMO" ? "Demo Repository" : app.deliveryStage + " Repository"} — 브라우저 localStorage (shine-ax-state-v1 · schema v${SCHEMA_VERSION})`} />
@@ -231,11 +238,6 @@ export default function SettingsPage() {
           ))}
         </ul>
         <p className="mt-1.5 text-[0.6875rem] text-muted">수행 실적 {RECORD_TOTAL}건(지명원)은 코드에 고정된 공개 자료라 여기에 세지 않습니다.</p>
-
-        <p className="mt-5 text-xs font-semibold text-ink-2">
-          프로젝트 CSV 가져오기 <span className="font-normal text-muted">— 쓰던 엑셀 목록을 한 번에. 적용 전 미리보기</span>
-        </p>
-        <div className="mt-2 rounded-xl border border-line p-3.5"><CsvImport /></div>
 
         <p className="mt-5 text-xs font-semibold text-ink-2">
           CSV 샘플 <span className="font-normal text-muted">— 실제 필드명과 같은 헤더. 이 형식으로 채우면 바로 붙습니다.</span>
@@ -315,6 +317,7 @@ export default function SettingsPage() {
           ))}
         </ul>
         <p className="mt-2 text-[0.6875rem] text-muted">실서비스에서는 GA4 / PostHog / Supabase events 로 같은 이름 그대로 보냅니다.</p>
+        </Fold>
       </Card>
 
       {/* ------------------------------- 화면 ------------------------------- */}
@@ -528,12 +531,58 @@ export default function SettingsPage() {
   );
 }
 
+/** 구획 하나. 폰에서는 제목만 보이고 눌러 편다(v29 — 열세 화면을 내려가던 것을 한 화면으로). PC에서는 늘 펼쳐 있다.
+    주소(#backup)나 바로가기로 오면 그 구획이 저절로 펴진다 */
+const OPEN = "shine-open-card";
+function useFold(id?: string, wrapped = false) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const go = (h: string) => {
+      const el = h ? document.getElementById(h) : null;
+      if (!el || !box.current || !(h === id || box.current.contains(el) || (wrapped && el.contains(box.current)))) return;
+      setOpen(true);
+      if (window.innerWidth < 640) setTimeout(() => el.scrollIntoView({ block: "start" }), 60);
+    };
+    const onHash = () => go(decodeURIComponent(location.hash.slice(1)));
+    const onAsk = (e: Event) => go((e as CustomEvent<string>).detail);
+    onHash();
+    window.addEventListener("hashchange", onHash); window.addEventListener(OPEN, onAsk);
+    return () => { window.removeEventListener("hashchange", onHash); window.removeEventListener(OPEN, onAsk); };
+  }, [id, wrapped]);
+  return { open, setOpen, box };
+}
+const Chevron = ({ open }: { open: boolean }) => <svg viewBox="0 0 24 24" className={`h-4 w-4 shrink-0 text-muted transition-transform ${open ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg>;
+
 function Card({ id, title, desc, children }: { id?: string; title: string; desc: string; children: React.ReactNode }) {
+  const { open, setOpen, box } = useFold(id, true);
   return (
-    <section id={id} className="scroll-mt-32 min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-sm sm:p-6">
-      <h2 className="font-bold text-ink">{title}</h2>
-      <p className="mt-0.5 text-xs text-muted">{desc}</p>
-      <div className="mt-4">{children}</div>
+    <section ref={box} id={id} className="scroll-mt-32 min-w-0 max-w-full overflow-hidden rounded-2xl border border-line bg-surface shadow-sm sm:p-6">
+      <div className="hidden sm:block">
+        <h2 className="font-bold text-ink">{title}</h2>
+        <p className="mt-0.5 text-xs text-muted">{desc}</p>
+      </div>
+      <h2 className="sm:hidden">
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="tap flex min-h-16 w-full items-center justify-between gap-3 px-5 py-3 text-left hover:bg-soft">
+          <span className="min-w-0"><span className="block font-bold text-ink">{title}</span><span className={`mt-0.5 block text-xs font-normal leading-snug text-muted ${open ? "" : "line-clamp-2"}`}>{desc}</span></span>
+          <Chevron open={open} />
+        </button>
+      </h2>
+      <div className={`px-5 pb-5 pt-1 sm:mt-4 sm:p-0 ${open ? "" : "max-sm:hidden"}`}>{children}</div>
+    </section>
+  );
+}
+
+/** 구획 안에서 한 번 더 접는 것 — 폰에서만 접힌다 */
+function Fold({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
+  const { open, setOpen, box } = useFold();
+  return (
+    <section ref={box} className="mt-5 sm:mt-6">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="tap flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border border-line px-3.5 py-2 text-left hover:bg-soft sm:hidden">
+        <span className="min-w-0"><span className="block text-xs font-bold text-ink">{title}</span><span className="block truncate text-[0.6875rem] text-muted">{desc}</span></span>
+        <Chevron open={open} />
+      </button>
+      <div className={open ? "mt-3 sm:mt-0" : "max-sm:hidden"}>{children}</div>
     </section>
   );
 }

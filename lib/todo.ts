@@ -10,6 +10,7 @@ import { lastTouched } from "./merge";
 import { outsideTouches } from "./activity";
 import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
 import { buildClients, months } from "./client";
+import { dateLabel, gist, nextDue } from "./note";
 import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
@@ -22,6 +23,8 @@ export interface TodoItem {
   weight: number;
   /** 이 일을 맡은 사람(프로젝트 담당). '내 담당만' 보기에 쓴다 */
   owner?: string;
+  /** 처리 기록에 남길 이름 — 제목에 메모 글이 들어간 일은 따로 정한다(증빙에는 메모를 싣지 않는다) */
+  log?: string;
 }
 
 /** 이 일수 동안 아무 기록이 없으면 '멈춘 프로젝트' */
@@ -45,6 +48,8 @@ export function effectiveState(rec: ActionRecord | undefined, today: string): { 
 export function quietDays(p: Project, today: string, outside?: Map<string, string>): number | null {
   const own = lastTouched(p);
   if (!own) return null;
+  // 언제 다시 볼지 정해 둔 건은 멈춘 것이 아니다 (v29)
+  if (nextDue(p, today)) return 0;
   // 발주 상태나 문의 응대도 그 프로젝트의 움직임이다
   const days = [own, outside?.get(p.id)].filter((x): x is string => !!x).map((x) => daysBetween(dayOf(x), today));
   return Math.min(...days);
@@ -132,7 +137,7 @@ export function buildTodo(input: {
     const age = d ? daysBetween(dayOf(d.createdAt), today) : 0;
     if (d && !staff && age >= DRAFT_DAYS) out.push({ id: "qd-" + p.id, label: `${p.client} 견적서 마무리해서 보내기`, why: `${d.rev}차 견적서를 쓰기 시작한 지 ${age}일`, href: sheetHref(p.id, d.id), tone: "var(--ic-sales)" });
     const w = waitingReply(p, today, [lastTouched(p), outside.get(p.id) ?? ""].sort().pop());
-    if (w && (w.expired || w.quiet >= REPLY_DAYS))
+    if (w && (w.expired || (w.quiet >= REPLY_DAYS && !nextDue(p, today))))
       out.push({ id: "qw-" + p.id, label: `${p.client} 견적 답변 확인`, why: `${shortDate(w.quote.sent!.on)} 보냄 · ${w.quiet}일째 소식 없음 · 유효기간 ${shortDate(validUntil(w.quote))}${w.expired ? " 지남" : "까지"}`, href: openProject(p.id), tone: "var(--ic-sales)" });
   });
   // v20 — 조용히 멈춘 프로젝트. 다른 이유로 이미 떠 있는 건은 한 번만 말한다
@@ -155,6 +160,12 @@ export function buildTodo(input: {
   // v26 — 다시 연락할 거래처. 하루에 한 곳만: 급하지 않은 일이 목록을 덮지 않게
   const recall = input.backup?.real ? buildClients(projects, input.archived ?? [], today).filter((c) => c.recall !== null && c.note).sort((a, b) => b.recall! - a.recall!)[0] : undefined;
   if (recall) out.push({ id: "cl-" + recall.note!, label: `${recall.name}에 안부 전화`, why: `마지막 기록 뒤 ${months(recall.recall!)} — 설치한 사인 상태와 추가 계획을 물어보세요`, href: "/ax/clients", tone: "var(--ic-crm)" });
+  // v29 — 사람이 적어 둔 '다시 볼 날'. 완료한 프로젝트에도 남길 수 있다(하자 확인·잔금)
+  projects.forEach((p) => p.notes?.forEach((n) => {
+    if (!n.due || n.due > today || (n.done && dayOf(n.dueAt ?? n.at) !== today)) return;
+    const late = daysBetween(n.due, today);
+    out.push({ id: "do-" + n.id, label: `${p.client} — ${gist(n.text)}`, log: `${p.client} 다시 보기`, why: `${dateLabel(n.due)}에 보기로 한 일${late ? ` · ${late}일 지남` : ""}${n.by ? ` · ${n.by}` : ""}`, href: openProject(p.id), tone: "var(--ic-ai)", owner: n.by ?? p.owner });
+  }));
   if (input.review)
     out.push({
       id: "week-" + input.review.week,
@@ -179,14 +190,14 @@ export function buildTodo(input: {
       });
   }
   // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
-  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^do-/, 88], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
   const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
   const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
   return raw
     .map((t) => {
       const ref = t.id.replace(/^[a-z]+-/, "");
       const pid = t.id.startsWith("qc-") ? orderProject.get(ref) : t.id.startsWith("inq-") ? "pi-" + ref : ref;
-      return { ...t, weight: WEIGHT.find(([re]) => re.test(t.id))?.[1] ?? 50, owner: pid ? ownerOf.get(pid) : undefined };
+      return { ...t, weight: WEIGHT.find(([re]) => re.test(t.id))?.[1] ?? 50, owner: t.owner ?? (pid ? ownerOf.get(pid) : undefined) };
     })
     .sort((a, b) => b.weight - a.weight);
 }

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 
 /* 이벤트 기반 토스트. 사용: toast("문의가 접수되었습니다")
    v20 — toastUndo("설치 단계로 이동", () => …): '되돌리기' 버튼이 붙고 7초 머문다.
@@ -60,9 +61,10 @@ export function Toaster() {
     };
   }, [act, drop]);
 
+  const ax = usePathname().startsWith("/ax");
   if (!mounted || items.length === 0) return null;
   return createPortal(
-    <div className="no-print pointer-events-none fixed inset-x-0 top-4 z-[130] flex flex-col items-center gap-2 px-4" role="status" aria-live="polite">
+    <div className={`toaster no-print pointer-events-none fixed inset-x-0 z-[130] flex flex-col items-center gap-2 px-4 ${ax ? "toaster-ax" : ""}`} role="status" aria-live="polite">
       {items.map((t) => (
         <div
           key={t.id}
@@ -76,7 +78,8 @@ export function Toaster() {
           >
             {t.tone === "ok" ? "✓" : "i"}
           </span>
-          <span className="min-w-0">{t.message}</span>
+          {/* 누르면 바로 치운다 — 아래 버튼을 가리고 있을 때 */}
+          <span className="min-w-0" onClick={() => drop(t.id)}>{t.message}</span>
           {t.action && (
             <button type="button" onClick={() => act(t)} className="tap shrink-0 rounded-xl bg-white/12 px-3 py-1.5 text-xs font-bold text-nav-active hover:bg-white/20">
               ↩ {t.action.label}

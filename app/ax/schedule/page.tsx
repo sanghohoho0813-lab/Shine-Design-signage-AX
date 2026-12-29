@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/lib/store";
-import { STAGES } from "@/lib/data";
-import { useOrders } from "@/lib/hooks";
-import { openProject } from "@/lib/todo";
+import { useBids, useOrders } from "@/lib/hooks";
+import { EV_KINDS, buildEvents, type Ev, type EvKind } from "@/lib/schedule";
+import { CalendarExport } from "@/components/ax/CalendarExport";
 import { Stat } from "@/components/ax/Stat";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
@@ -14,26 +14,18 @@ import { ink } from "@/components/ax/stage";
 /* ---------------------------------------------------------------------------
    설치 일정 — v14. 향후 확장 NEXT 1순위였던 '설치 일정·배차'의 기본 월 캘린더.
    새 데이터를 만들지 않는다: 프로젝트 납기(파이프라인)와 제작 납기(파트너 발주)를
-   날짜 위에 올려 겹침을 미리 보이게 한다. 시공팀·차량·장비 배정은 아직 없다.
+   날짜 위에 올려 겹침을 미리 보이게 한다. v29: 입찰 마감과 사람이 정한 '다시 볼 날'도 함께(lib/schedule.ts). 시공팀·차량·장비 배정은 아직 없다.
 --------------------------------------------------------------------------- */
 
-type Kind = "설치·납기" | "제작 납기";
-interface Ev {
-  date: string; // YYYY-MM-DD
-  kind: Kind;
-  title: string;
-  sub: string;
-  href: string;
-  overdue?: boolean;
-}
-const TONE: Record<Kind, string> = { "설치·납기": "var(--ic-ops)", "제작 납기": "var(--ic-partner)" };
+const TONE: Record<EvKind, string> = { "설치·납기": "var(--ic-ops)", "제작 납기": "var(--ic-partner)", "입찰 마감": "var(--ic-crm)", "다시 볼 일": "var(--ic-ai)" };
 const DAYS = ["일", "월", "화", "수", "목", "금", "토"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
 
 export default function SchedulePage() {
   const { projects, hydrated } = useApp();
-  const seedProduction = useOrders();
+  const orders = useOrders();
+  const bids = useBids();
   const today = new Date();
   const todayIso = iso(today.getFullYear(), today.getMonth(), today.getDate());
   const [cur, setCur] = useState({ y: today.getFullYear(), m: today.getMonth() });
@@ -52,20 +44,8 @@ export default function SchedulePage() {
     (document.querySelector(`[data-date="${selected}"]`) as HTMLElement | null)?.focus();
   }, [selected, cur]);
 
-  const events = useMemo<Ev[]>(() => {
-    const out: Ev[] = [];
-    projects.forEach((p) => {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(p.deadline) || p.stage === "완료") return;
-      const late = STAGES.indexOf(p.stage) >= 0 && p.deadline < todayIso;
-      out.push({ date: p.deadline, kind: "설치·납기", title: p.client, sub: `${p.name} · ${p.stage}`, href: openProject(p.id), overdue: late });
-    });
-    seedProduction.forEach((o) => {
-      if (o.status === "완료" || o.status === "설치대기") return;
-      const client = projects.find((p) => p.id === o.projectId)?.client ?? "-";
-      out.push({ date: o.due, kind: "제작 납기", title: `${client} · ${o.partner}`, sub: o.item, href: "/ax/production", overdue: o.due < todayIso });
-    });
-    return out.sort((a, b) => a.date.localeCompare(b.date));
-  }, [projects, seedProduction, todayIso]);
+  const events = useMemo<Ev[]>(() => buildEvents({ projects, orders, bids, today: todayIso }), [projects, orders, bids, todayIso]);
+  const [exporting, setExporting] = useState(false);
 
   if (!hydrated) return <AxSkeleton variant="cards" />;
 
@@ -121,9 +101,12 @@ export default function SchedulePage() {
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         title="설치 일정"
-        purpose="프로젝트 납기와 제작 납기를 한 달력에 올려 겹치는 날을 미리 봅니다. 새로 입력하는 데이터는 없고, 파이프라인·파트너 발주의 날짜를 그대로 씁니다."
+        purpose="납기 · 제작 · 입찰 마감 · 다시 보기로 한 날을 한 달력에 올려 겹치는 날을 미리 봅니다. 새로 입력하는 데이터는 없고, 이미 적힌 날짜를 그대로 씁니다."
         stat={`이번 달 ${monthEvents.length}건`}
-      />
+      >
+        <button type="button" onClick={() => setExporting(true)} className="tap btn btn-ghost btn-sm">🔔 폰 캘린더에 넣기</button>
+      </PageHeader>
+      {exporting && <CalendarExport events={events} onClose={() => setExporting(false)} />}
 
       {/* 요약 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="schedule-summary">
@@ -167,7 +150,7 @@ export default function SchedulePage() {
           </div>
         </div>
         <div className={`mt-3 flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted ${view === "week" ? "hidden sm:flex" : "flex"}`}>
-          {(Object.keys(TONE) as Kind[]).map((k) => (
+          {EV_KINDS.map((k) => (
             <span key={k} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: TONE[k] }} aria-hidden />{k}</span>
           ))}
           <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[var(--ic-sales)]" aria-hidden />겹침</span>

@@ -6,6 +6,7 @@ import { ARCHIVE_REASONS, STAGES, fmtKRWshort, costTotal, marginOf, isSeedProjec
 import { useApp, fmtTime, type Inquiry } from "@/lib/store";
 import { dday, isDate, localDate, shortDate } from "@/lib/date";
 import { currentQuote, quoteTotals, sheetHref, waitingReply } from "@/lib/quote";
+import { pushRecent } from "@/lib/recent";
 import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
 import { ProjectForm } from "./ProjectForm";
@@ -28,7 +29,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
   const [panel, setPanel] = useState<null | "deadline" | "stage" | "archive">(null);
   const noteRef = useRef<HTMLDivElement>(null);
   const photoRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { setEditing(false); setPanel(null); }, [project.id]);
+  useEffect(() => { setEditing(false); setPanel(null); pushRecent(project.id); }, [project.id]);
 
   const p = project;
   const canSeeMoney = role !== "staff";
@@ -143,7 +144,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
               )}
 
               <div ref={photoRef}><PhotoPanel project={p} /></div>
-              <div ref={noteRef}><NoteComposer project={p} /></div>
+              <div ref={noteRef}><NoteComposer key={p.id} project={p} /></div>
               <ProjectTimeline project={p} />
 
               {/* Customer Bridge — 문의 원본 정보 + 응대 상태 */}

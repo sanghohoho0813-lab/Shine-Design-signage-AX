@@ -65,7 +65,10 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   importProjects: (rows: NewProject[]) => string[];
   /** v20 — 방금 가져온 묶음을 통째로 되돌린다. 그 사이 손댄 건은 남긴다. 지운 건수를 돌려준다 */
   undoImport: (ids: string[]) => number;
-  addNote: (id: string, kind: NoteKind, text: string) => void;
+  /** v29 — due를 주면 그날 '오늘 할 일'에 뜬다. 되돌리기에 쓸 기록 id를 돌려준다 */
+  addNote: (id: string, kind: NoteKind, text: string, due?: string | null) => string;
+  /** 다시 볼 날을 정하거나(날짜) 지운다(null) */
+  setNoteDue: (id: string, noteId: string, due: string | null) => void;
   removeNote: (id: string, noteId: string) => void;
   /** v24 — 사진 설명을 더한다(파일은 이미 photoStore에 들어간 뒤). 준공 사진이면 완료 증빙도 체크한다 */
   addPhotos: (id: string, photos: Omit<ProjectPhoto, "by">[]) => void;
@@ -443,11 +446,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // 사유 원문은 이벤트로 보내지 않는다 — 외부 분석으로 나갈 수 있는 길이다
         track("ax_deadline_change", { id, to });
       },
-      addNote: (id, kind, text) => {
+      addNote: (id, kind, text, due) => {
         const noteId = uid("n");
-        mutProject(id, (p, at) => ({ ...p, notes: [...(p.notes ?? []), { id: noteId, at, kind, text, ...by }] }));
-        track("ax_project_note", { id, kind });
+        mutProject(id, (p, at) => ({ ...p, notes: [...(p.notes ?? []), { id: noteId, at, kind, text, ...by, ...(due ? { due, dueAt: at } : {}) }] }));
+        track("ax_project_note", { id, kind, due: !!due });
+        return noteId;
       },
+      setNoteDue: (id, noteId, due) => mutProject(id, (p, at) => ({ ...p, notes: (p.notes ?? []).map((n) => { if (n.id !== noteId) return n; const { due: _d, done: _x, ...rest } = n; void _d; void _x; return { ...rest, dueAt: at, ...(due ? { due } : {}) }; }) })),
       removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId), deletedNotes: [...(p.deletedNotes ?? []), noteId] })),
       addPhotos: (id, photos) => {
         mutProject(id, (p, at, who) => ({
@@ -601,7 +606,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mut((x, at) => {
           const rec: ActionRecord = { state, at, ...(reason ? { reason } : {}) };
           const line: ActionLogItem = { id, state, at, ...(label ? { label } : {}), ...(reason ? { reason } : {}), ...by };
-          return { actionStates: { ...x.actionStates, [id]: rec }, actionLog: [...x.actionLog, line] };
+          // 사람이 적어 둔 '다시 볼 날' — 규칙으로 뽑은 할 일과 달리 한 번 끝내면 끝이다. 내일 다시 뜨지 않게 기록에 적는다 (v29)
+          const nid = id.startsWith("do-") ? id.slice(3) : null, done = state === "done" || state === "skip";
+          const projects = nid ? x.projects.map((p) => (p.notes?.some((n) => n.id === nid && !!n.done !== done) ? { ...p, updatedAt: at, notes: p.notes.map((n) => { if (n.id !== nid) return n; const { done: _x, ...rest } = n; void _x; return { ...rest, dueAt: at, ...(done ? { done } : {}) }; }) } : p)) : x.projects;
+          return { projects, actionStates: { ...x.actionStates, [id]: rec }, actionLog: [...x.actionLog, line] };
         });
         track("ax_action_state", { id, state });
       },

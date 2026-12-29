@@ -2534,7 +2534,7 @@ if (want("v27-offline")) {
 if (want("v28-report")) {
   const { ctx, p } = await page({ width: 1440, height: 950 });
   const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
-  await visit(p, "/ax/evidence/report"); ok("demo: no report from demo numbers", (await p.textContent('[data-testid="report-none"]')).includes("시연 값으로는 만들지 않습니다"));
+  await visit(p, "/ax/evidence/report"); ok("demo: no report from demo numbers", (await p.textContent('[data-testid="report-none"]')).includes("시연 값으로는 만들지 않습니다")); await p.waitForTimeout(900); ok("first visit by a link: the tutorial does not drag you to the dashboard", p.url().endsWith("/ax/evidence/report"));
   const sentOn = (id, on) => qq(id, { no: id, createdAt: on + "T01:00:00.000Z", updatedAt: on + "T01:00:00.000Z", sent: { on, at: on + "T01:00:00.000Z", how: "이메일", by: "박실장" } });
   const projects = Array.from({ length: 6 }, (_, i) => qp("pc-" + i, { client: "기관" + i, stage: "견적", costs: i < 4 ? { design: 1000000, material: 0, oem: 20000000, direct: 0, transport: 0, install: 0, etc: 0 } : undefined, stageLog: [{ stage: "문의", at: `2026-08-${17 + i}T01:00:00.000Z`, by: i % 2 ? "박실장" : "이팀장" }, { stage: "견적", at: `2026-08-${20 + i}T01:00:00.000Z`, by: "박실장" }], quotes: [sentOn("q" + i, `2026-08-${20 + i}`)], notes: [{ id: "n" + i, at: `2026-09-0${1 + i}T01:00:00.000Z`, kind: "통화", text: "비밀 메모 010-1234", by: "이팀장" }] }));
   await seed(p, { pilotStartedAt: "2026-08-17T00:00:00.000Z", projects, baselines: [{ at: "2026-08-17T02:00:00.000Z", stage: "PILOT", values: { "quote-lead": "6.0일", "margin-miss": "50%", "per-head": "1.7건" } }], weeklyReviews: [{ week: "2026-08-31", at: "2026-09-05T01:00:00.000Z", decision: "내부 결정 문장", stage: "PILOT", use: { days: 5, handled: 4, rate: 62, notes: 5 }, values: {} }] }, "/ax/evidence");
@@ -2558,6 +2558,104 @@ if (want("v28-report")) {
   ok("report: staff don't see the margin row", !(await paper()).includes("Margin") || !(await paper()).includes("50%"));
   await p.setViewportSize({ width: 360, height: 780 }); await visit(p, "/ax/evidence/report"); ok("report: fits a 360px phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   ok("v28 report: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B26. v29 — 빠른 기록 · 다시 볼 날 · 통합 검색 · 폰 캘린더 · 설정 접기 ==================== */
+if (want("v29-quick")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "박실장", projects: [qp("pc-1", { client: "하남도서관", contact: { name: "김주무관", phone: "031-790-7788" } }), qp("pc-2", { client: "구리보건소", name: "외부 간판", stage: "설치" })] }, "/ax");
+  const nav = p.locator('nav[aria-label="AX 하단 메뉴"]'), quick = p.locator('[data-testid="quick-add"]');
+  await nav.locator('[aria-label="빠른 기록 남기기"]').tap(); await quick.waitFor();
+  ok("quick: does not choose a project for you", (await quick.locator('[aria-label="기록 내용"]').count()) === 0 && (await quick.locator("li button").count()) === 2);
+  await p.fill('[aria-label="프로젝트 찾기"]', "ㅎㄴ"); await p.waitForTimeout(60);
+  ok("quick: finds by initial consonants", (await quick.locator("li button").count()) === 1);
+  await quick.locator("li button").first().tap();
+  ok("quick: says where it will be written, and the box is ready to type", (await p.textContent('[data-testid="quick-target"]')).includes("하남도서관") && (await p.evaluate(() => document.activeElement?.getAttribute("aria-label"))) === "기록 내용");
+  await p.fill('[aria-label="기록 내용"]', "김주무관 통화 — 다음 주 화요일 재연락"); await p.waitForTimeout(60);
+  const pick = p.locator('[data-testid="due-picker"]');
+  ok("due: the day written in the note is offered, not set by itself", (await pick.textContent()).includes("9.22(화)에 다시 보기") && !(await pick.textContent()).includes("날짜 빼기"));
+  /* 앱을 바꿨다 돌아오면(폰은 화면을 다시 연다) 적던 글이 남아 있다 */
+  await visit(p, "/ax"); await nav.locator('[aria-label="빠른 기록 남기기"]').tap(); await quick.locator('li button:has-text("하남도서관")').tap();
+  ok("quick: what was half-typed is still there after the page reloads", (await p.inputValue('[aria-label="기록 내용"]')).includes("화요일 재연락"));
+  await pick.locator("button").first().tap(); await p.click('button:has-text("기록 저장")'); await quick.waitFor({ state: "detached" });
+  let n = (await getState(p)).projects.find((x) => x.id === "pc-1").notes[0];
+  ok("quick: saved to that project with the day, and the sheet closes", n.text.includes("재연락") && n.due === "2026-09-22" && n.by === "박실장");
+  const toastBox = await p.locator('[data-testid="toast-undo"]').boundingBox(), navBox = await nav.boundingBox(), head = await p.locator("header").first().boundingBox();
+  ok("toast: sits above the bottom menu, not over search and alerts", toastBox.y > head.y + head.height && toastBox.y + toastBox.height <= navBox.y);
+  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80);
+  ok("quick: undo removes the note and gives the words back", !(await getState(p)).projects.find((x) => x.id === "pc-1").notes?.length && (await p.evaluate(() => sessionStorage.getItem("shine-ui-note-pc-1"))).includes("재연락"));
+  /* 사진 */
+  await nav.locator('[aria-label="빠른 기록 남기기"]').tap(); await quick.locator('li button:has-text("구리보건소")').tap();
+  await p.setInputFiles('[aria-label="빠른 기록에 올릴 사진"]', JPG.slice(0, 1)); await p.waitForFunction((k) => JSON.parse(localStorage.getItem(k)).projects.find((x) => x.id === "pc-2").photos?.length === 1, LS);
+  ok("quick: a photo goes in with the kind that fits the stage", (await getState(p)).projects.find((x) => x.id === "pc-2").photos[0].kind === "설치");
+  ok("quick: nothing sticks out at 390px", await p.evaluate(() => { const b = document.querySelector('[data-testid="quick-add"]'); return b.scrollWidth <= b.clientWidth && [...b.querySelectorAll("button,a")].every((e) => e.getBoundingClientRect().right <= innerWidth); }));
+  await p.keyboard.press("Escape");
+  ok("v29 quick: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+if (want("v29-due")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const nt = (id, text, x) => ({ id, at: "2026-09-10T01:00:00.000Z", kind: "통화", text, by: "박실장", ...x });
+  await seed(p, { me: "박실장", projects: [qp("pc-1", { client: "하남도서관", contact: { name: "김주무관", phone: "031-790-7788" }, notes: [nt("n1", "비밀번호 1234 확인 전화", { due: "2026-09-15" }), nt("n2", "잔금 확인", { due: "2026-09-22" })] })], customBids: [] }, "/ax");
+  const row = p.locator('li:has-text("비밀번호 1234 확인 전화")').first();
+  ok("due: on the day it is on today's list; next week's is not", (await row.count()) === 1 && !(await p.textContent('[data-tutorial="todo"]')).includes("잔금 확인"));
+  ok("due: the bell counts it too", (await p.getAttribute('button[aria-label^="알림"]', "aria-label")) !== "알림 0건");
+  await row.locator('button[aria-label="보류 / 무시"]').click(); await row.locator('button:has-text("완료(으)로 표시")').click(); await p.waitForTimeout(80);
+  const s1 = await getState(p);
+  ok("due: finishing it on the list is written on the note; the log carries no note text", s1.projects[0].notes.find((x) => x.id === "n1").done === true && !JSON.stringify(s1.actionLog).includes("비밀번호") && JSON.stringify(s1.actionLog).includes("하남도서관 다시 보기"));
+  await visit(p, "/ax/pipeline"); await openRow(p, "하남도서관");
+  const chips = p.locator('[data-testid="note-due"]');
+  ok("due: the project timeline shows both, one done and one waiting", (await chips.count()) === 2 && (await p.textContent('[data-testid="timeline"]')).includes("9.15(화) 다시 봄") && (await p.textContent('[data-testid="timeline"]')).includes("9.22(화)에 다시 보기"));
+  await p.locator('[data-testid="note-due"][aria-pressed="false"]').click(); await p.waitForTimeout(80);
+  ok("due: can be finished early from the timeline, and undone", (await getState(p)).projects[0].notes.every((x) => x.done)); await p.locator('[data-testid="note-due"]:has-text("9.22")').click(); await p.waitForTimeout(80);
+  ok("due: undone again", !(await getState(p)).projects[0].notes.find((x) => x.id === "n2").done);
+  /* 일정과 폰 캘린더 */
+  await visit(p, "/ax/schedule"); ok("schedule: shows the promised day", (await p.textContent("main")).includes("다시 볼 일"));
+  await p.click('button:has-text("폰 캘린더에 넣기")'); await p.waitForSelector('[data-testid="calendar-export"]');
+  const [dl] = await Promise.all([p.waitForEvent("download"), p.click('[data-testid="calendar-export"] button:has-text("담기")')]);
+  const ics = readFileSync(await dl.path(), "utf8");
+  ok("calendar: a file with the days, without what the note says or any number", dl.suggestedFilename().endsWith(".ics") && ics.includes("UID:n-n2@shine-ax") && ics.includes("BEGIN:VALARM") && !/잔금|비밀번호|031-790/.test(ics));
+  ok("v29 due: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+if (want("v29-find")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const many = Array.from({ length: 12 }, (_, i) => qp("pm-" + i, { client: "양평군청", name: "안내판 " + i }));
+  await seed(p, { projects: [qp("pc-1", { client: "하남도서관", contact: { name: "김주무관", phone: "031-790-7788" }, notes: [{ id: "n", at: "2026-09-10T01:00:00.000Z", kind: "현장", text: "벽면이 석재라 접착 시공" }] }), ...many], customOrders: [{ id: "mc-abcx7k2", projectId: "pc-1", item: "채널간판", partner: "대성금속", orderDate: "2026-09-15", due: "2026-09-30", cost: 1, status: "발주 전", qc: "-", installLink: "미정" }] }, "/ax/pipeline?open=pc-1");
+  await p.waitForSelector("#proj-title"); await p.keyboard.press("Escape"); await p.waitForSelector("#proj-title", { state: "detached" });
+  const dlg = p.locator('[role="dialog"][aria-label="전역 검색"]'), list = p.locator("#palette-list");
+  await p.locator('[aria-label^="검색 열기"]').first().tap(); await dlg.waitFor();
+  ok("find: opens with the project last opened, then what to do", /^최근 프로젝트하남도서관/.test(await list.textContent()) && (await list.textContent()).includes("빠른 기록"));
+  ok("find: fills the phone screen and can be closed by thumb", await p.evaluate(() => { const b = document.querySelector("#palette-list").parentElement.getBoundingClientRect(); return b.width === innerWidth && b.height >= innerHeight - 1; }) && (await dlg.locator('[aria-label="검색 닫기"]').isVisible()));
+  const box = p.locator('[aria-label="검색어"]');
+  await box.fill("7788"); await p.waitForTimeout(60);
+  ok("find: last digits of a phone number → that client, one tap to call", (await list.locator('[role="option"]').first().textContent()).includes("하남도서관") && (await p.getAttribute('[data-testid="palette-call"]', "href")) === "tel:0317907788");
+  await box.fill("석재"); await p.waitForTimeout(60); ok("find: words inside a note", (await list.textContent()).includes("기록: "));
+  await box.fill("대성"); await p.waitForTimeout(60); ok("find: partner → the order sheet", (await list.textContent()).includes("PO-260915-X7K2"));
+  await box.fill("설정"); await p.waitForTimeout(60); ok("find: typing a menu's name puts the menu first", (await list.locator('[role="option"]').first().textContent()).startsWith("설정"));
+  await box.fill("양평"); await p.waitForTimeout(60); await list.locator('[role="option"]:has-text("12건 모두 보기")').tap(); await p.waitForURL("**/ax/pipeline"); await p.waitForTimeout(150);
+  ok("find: 'show all' opens the list already narrowed", (await p.locator("tbody tr").count()) === 12 && !(await p.textContent("tbody")).includes("하남도서관"));
+  await p.locator('[aria-label^="검색 열기"]').first().tap(); await dlg.waitFor(); await dlg.locator('[aria-label="검색 닫기"]').tap(); await dlg.waitFor({ state: "detached" });
+  ok("find: closing leaves no scroll lock", await overflowOk(p));
+  ok("v29 find: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+if (want("v29-settings")) {
+  const { ctx, p } = await page({ width: 390, height: 844 }, { isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  await seed(p, { projects: [qp("pc-1")] }, "/ax/settings");
+  const h = await p.evaluate(() => document.documentElement.scrollHeight / innerHeight);
+  ok("settings: under two screens on a phone, everything one tap away", h < 2, h.toFixed(1));
+  await p.locator('#data > h2 button').tap(); ok("settings: a section opens where it is", await p.locator('[data-testid="backup-status"]').isVisible() && !(await p.locator('text=기준 위치 (지금)').first().isVisible()));
+  await p.locator('nav[aria-label="설정 바로가기"] a[href="#ai"]').tap(); await p.waitForTimeout(200);
+  ok("settings: a shortcut opens its section and lands on it", await p.evaluate(() => { const b = document.querySelector("#ai"), t = b.getBoundingClientRect().top; return b.querySelector("button").getAttribute("aria-expanded") === "true" && t >= 40 && t < 300; }));
+  await visit(p, "/ax/settings#backup"); await p.waitForTimeout(200);
+  ok("settings: a reminder's link lands on an open backup panel", await p.locator('[data-testid="backup-status"]').isVisible() && await p.evaluate(() => { const r = document.querySelector("#backup").getBoundingClientRect(); return r.top > 0 && r.top < innerHeight / 2; }));
+  await p.setViewportSize({ width: 1280, height: 900 }); await visit(p, "/ax/settings");
+  ok("settings: nothing is folded on a desktop", await p.locator('text=기준 위치 (지금)').first().isVisible() && await p.locator('[data-testid="backup-status"]').isVisible() && !(await p.locator('#data > h2 button').isVisible()));
   await ctx.close();
 }
 

@@ -5,6 +5,8 @@ import { NOTE_KINDS, type NoteKind, type Project } from "@/lib/data";
 import { useApp, fmtTime } from "@/lib/store";
 import { useOrders } from "@/lib/hooks";
 import { ACTIVITY_LABELS, inquiryActivity, newestFirst, orderActivity, projectActivity, type Activity, type ActivityKind } from "@/lib/activity";
+import { addDays, isDate, localDate, mondayOf } from "@/lib/date";
+import { dateLabel, parseWhen } from "@/lib/note";
 import { toast, toastUndo } from "@/components/Toast";
 
 /* ---------------------------------------------------------------------------
@@ -41,18 +43,27 @@ export function WhoAmI({ label = "누가 쓰고 있나요?" }: { label?: string 
   );
 }
 
-export function NoteComposer({ project }: { project: Project }) {
-  const { addNote, me } = useApp();
+const draftKey = (id: string) => "shine-ui-note-" + id;
+const readDraft = (id: string) => { try { return sessionStorage.getItem(draftKey(id)) ?? ""; } catch { return ""; } };
+const keepDraft = (id: string, v: string) => { try { if (v.trim()) sessionStorage.setItem(draftKey(id), v); else sessionStorage.removeItem(draftKey(id)); } catch {} };
+
+/** 한 줄 기록 — 프로젝트 화면과 '빠른 기록'이 함께 쓴다. 적다 만 글은 이 창에 남는다(폰은 앱을 바꾸면 화면이 다시 열릴 수 있다) */
+export function NoteComposer({ project, autoFocus, onSaved }: { project: Project; autoFocus?: boolean; onSaved?: () => void }) {
+  const { addNote, removeNote, me } = useApp();
   const [kind, setKind] = useState<NoteKind>("메모");
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => readDraft(project.id));
+  const [due, setDue] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const write = (v: string) => { setText(v); keepDraft(project.id, v); };
   const save = () => {
     const v = text.trim();
     if (!v) { toast("내용을 적어 주세요", "info"); return; }
-    addNote(project.id, kind, v);
-    setText("");
-    toast(`${kind} 기록을 남겼습니다`);
-    if (!me) setAsking(true);
+    const id = addNote(project.id, kind, v, due);
+    write(""); setDue(null);
+    const say = `${kind} 기록을 남겼습니다${due ? ` · ${dateLabel(due)}에 할 일로 뜹니다` : ""}`;
+    // 프로젝트 화면에서는 바로 아래 기록 줄에서 지울 수 있다. 되돌리기는 하나뿐이라, 방금 한 단계 이동의 되돌리기를 밀어내지 않는다
+    if (onSaved) toastUndo(`${project.client} — ${say}`, () => { removeNote(project.id, id); write(v); }); else toast(say);
+    if (!me) setAsking(true); else onSaved?.();
   };
   return (
     <form
@@ -69,7 +80,8 @@ export function NoteComposer({ project }: { project: Project }) {
       </div>
       <textarea
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        autoFocus={autoFocus}
+        onChange={(e) => write(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } }}
         rows={2}
         maxLength={1000}
@@ -77,6 +89,7 @@ export function NoteComposer({ project }: { project: Project }) {
         aria-label="기록 내용"
         placeholder={kind === "통화" ? "예: 김주무관 통화 — 시안 2안으로 확정, 금요일까지 수정본 요청" : kind === "현장" ? "예: 3층 복도 벽면 석재 — 앵커 대신 접착 시공 필요" : kind === "회의" ? "예: 착수회의 — 색상은 CI 매뉴얼 기준" : "예: 다음 주 화요일 재연락"}
       />
+      <DuePicker text={text} due={due} onChange={setDue} />
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         {asking || me ? <span className="min-w-0 text-[0.6875rem] text-muted">{me ? <>기록자 <b className="text-ink-2">{me}</b></> : null}</span> : <span />}
         <button type="submit" className="tap btn btn-primary btn-sm" disabled={!text.trim()}>기록 저장</button>
@@ -90,10 +103,42 @@ export function NoteComposer({ project }: { project: Project }) {
   );
 }
 
+/** 다시 볼 날 (v29) — 글에 적힌 날을 먼저 권하고, 눌러야 정해진다. 그날 '오늘 할 일'에 뜬다 */
+function DuePicker({ text, due, onChange }: { text: string; due: string | null; onChange: (d: string | null) => void }) {
+  const today = localDate();
+  const found = useMemo(() => parseWhen(text, today), [text, today]);
+  const [open, setOpen] = useState(false);
+  const chip = (d: string, label: string, hint = false) => (
+    <button key={label} type="button" aria-pressed={due === d} onClick={() => { onChange(due === d ? null : d); setOpen(false); }} className={`tap rounded-full border px-3 py-1 text-xs font-semibold ${due === d ? "border-shell bg-shell text-white" : hint ? "border-accent bg-accent/10 text-ink" : "border-line text-ink-2 hover:bg-soft"}`}>{label}</button>
+  );
+  if (due) return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="due-picker">
+      <span className="rounded-full bg-shell px-3 py-1 text-xs font-semibold text-white">⏰ {dateLabel(due)}에 다시 보기</span>
+      <button type="button" onClick={() => onChange(null)} className="tap tap-pad text-xs font-semibold text-muted underline underline-offset-2">날짜 빼기</button>
+    </div>
+  );
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="due-picker">
+      {found && chip(found, `⏰ ${dateLabel(found)}에 다시 보기`, true)}
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} aria-expanded={false} className="tap rounded-full border border-dashed border-line px-3 py-1 text-xs font-semibold text-muted hover:bg-soft">{found ? "다른 날" : "⏰ 다시 볼 날"}</button>
+      ) : (
+        <>
+          {chip(addDays(today, 1), "내일")}
+          {chip(addDays(today, 3), "3일 뒤")}
+          {chip(addDays(mondayOf(today), 7), "다음 주 월")}
+          {chip(addDays(today, 30), "한 달 뒤")}
+          <input type="date" min={today} aria-label="다시 볼 날 고르기" onChange={(e) => { if (isDate(e.target.value) && e.target.value >= today) onChange(e.target.value); }} className="input !w-auto !py-1 text-xs" />
+        </>
+      )}
+    </div>
+  );
+}
+
 const PAGE = 8;
 
 export function ProjectTimeline({ project }: { project: Project }) {
-  const { inquiries, role, restoreProject, removeNote } = useApp();
+  const { inquiries, role, restoreProject, removeNote, setActionState } = useApp();
   const orders = useOrders();
   const [onlyNotes, setOnlyNotes] = useState(false);
   const [all, setAll] = useState(false);
@@ -138,6 +183,12 @@ export function ProjectTimeline({ project }: { project: Project }) {
                   <span className="sr-only">{ACTIVITY_LABELS[a.kind]}</span>
                   <span className="tabular-nums text-muted">{fmtTime(a.at) ?? a.at}{a.by ? ` · ${a.by}` : ""}</span>
                 </p>
+                {/* 다시 볼 날 — 여기서도 끝낼 수 있다. 오늘 할 일의 '완료'와 같은 기록이다 */}
+                {a.kind === "note" && (() => { const n = project.notes?.find((x) => x.at === a.at && x.text === a.detail); if (!n?.due) return null; const late = !n.done && n.due < localDate(); return (
+                  <button type="button" aria-pressed={!!n.done} onClick={() => setActionState("do-" + n.id, n.done ? "todo" : "done", undefined, `${project.client} 다시 보기`)} className={`tap mt-1 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[0.6875rem] font-semibold ${n.done ? "border-line text-muted" : late ? "border-[var(--ic-risk)]/40 text-[var(--ink-risk)]" : "border-accent/50 text-ink"}`} data-testid="note-due">
+                    {n.done ? <>✓ {dateLabel(n.due)} 다시 봄</> : <>⏰ {dateLabel(n.due)}에 다시 보기{late ? " · 지남" : ""} <span className="text-muted">— 했으면 누르기</span></>}
+                  </button>
+                ); })()}
                 {a.detail && <p className={`mt-0.5 whitespace-pre-wrap break-words ${a.kind === "note" ? "text-[0.8125rem] leading-relaxed text-ink" : "text-xs text-ink-2"}`}>{a.detail}</p>}
               </div>
               {a.kind === "note" && (

@@ -94,7 +94,7 @@ export function outsideTouches(orders: { projectId: string; orderDate?: string; 
 /** id만 남은 옛 처리 기록을 사람이 읽을 수 있게 */
 const legacyLabel = (id: string) =>
   id.replace(/^engine-/, "엔진 ").replace(/^risk-/, "리스크 ").replace(/^mg-/, "Margin ").replace(/^qc-/, "검수 ").replace(/^inq-/, "문의 ").replace(/^bid-/, "입찰 ")
-    .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ").replace(/^cl-/, "거래처 ");
+    .replace(/^late-/, "지난 납기 ").replace(/^cost-/, "원가 ").replace(/^own-/, "담당 ").replace(/^stale-/, "멈춤 ").replace(/^doc-/, "증빙 ").replace(/^backup-/, "백업 ").replace(/^cl-/, "거래처 ").replace(/^do-/, "다시 보기 ");
 
 /** v20부터는 actionLog에 처리할 때마다 쌓인다. 그 전 기록은 actionStates의 마지막 상태로 채운다 */
 export function actionActivity(log: ActionLogItem[], states: Record<string, ActionRecord>): (Activity & { state: ActionRecord["state"]; taskId: string })[] {

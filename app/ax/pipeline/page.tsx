@@ -348,24 +348,26 @@ export default function PipelinePage() {
       {current && <ProjectDrawer project={current} onClose={() => setSelId(null)} />}
       {vault && <ArchiveSheet onClose={() => setVault(false)} />}
       <Suspense fallback={null}>
-        <OpenFromLink onNew={(c) => { setForClient(c); setCreating(true); }} onOpen={openById} />
+        <OpenFromLink onNew={(c) => { setForClient(c); setCreating(true); }} onOpen={openById} onFind={(v) => { setQ(v); setWho("전체"); setStageFilter("전체"); }} />
       </Suspense>
     </div>
   );
 }
 
-/** ?new=1 · ?open=<id> · ?vault=1 — 할 일·알림·검색에서 그 프로젝트로 바로 온다. 처리한 뒤 주소에서 지운다 */
-function OpenFromLink({ onNew, onOpen }: { onNew: (client: string) => void; onOpen: (id: string) => void }) {
+/** ?new=1 · ?open=<id> · ?q=<검색어> — 할 일·알림·검색에서 그 프로젝트로 바로 온다. 처리한 뒤 주소에서 지운다 */
+function OpenFromLink({ onNew, onOpen, onFind }: { onNew: (client: string) => void; onOpen: (id: string) => void; onFind: (q: string) => void }) {
   const q = useSearchParams();
   const router = useRouter();
   const isNew = q.get("new") === "1";
   const id = q.get("open");
+  const find = q.get("q");
   useEffect(() => {
-    if (!isNew && !id) return;
+    if (!isNew && !id && !find) return;
+    if (find) onFind(find);
     if (isNew) onNew(q.get("client") ?? "");
     if (id) onOpen(id);
     router.replace("/ax/pipeline", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isNew, id]);
+  }, [isNew, id, find]);
   return null;
 }
