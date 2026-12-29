@@ -15,6 +15,9 @@ import { createPortal } from "react-dom";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** 겹쳐 열린 창 — ESC와 Tab은 맨 위 창에만 듣는다. 서랍 위에 사진을 띄웠을 때 ESC 한 번에 둘 다 닫히지 않게 (v24) */
+const stack: object[] = [];
+
 export function Overlay({
   onClose,
   children,
@@ -46,7 +49,10 @@ export function Overlay({
     const opener = document.activeElement as HTMLElement | null;
     const focusables = () =>
       panelRef.current ? [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null) : [];
+    const me = {};
+    stack.push(me);
     const onKey = (e: KeyboardEvent) => {
+      if (stack[stack.length - 1] !== me) return;
       if (e.key === "Escape") return onCloseRef.current();
       if (e.key !== "Tab") return;
       const f = focusables();
@@ -75,6 +81,7 @@ export function Overlay({
       first.focus({ preventScroll: true });
     }, 30);
     return () => {
+      stack.splice(stack.indexOf(me), 1);
       clearTimeout(t);
       document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);

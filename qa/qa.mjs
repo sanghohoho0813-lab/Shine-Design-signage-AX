@@ -848,7 +848,7 @@ if (want("v16")) {
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
 for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
-    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/why-ax", "/ax/settings"];
   {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
@@ -1706,6 +1706,8 @@ const axeRun = async (p, rules) => {
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
 const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+const IMG_DIR = new URL("../public/images/", import.meta.url).pathname;
+const JPG = ["ax_signature_output.jpg", "ax_report_evidence.jpg", "ax_cover_main.jpg"].map((f) => IMG_DIR + f);
 if (want("a11y-desktop")) {
   const { ctx, p } = await page({ width: 1280, height: 900 }, { reducedMotion: "reduce" });
   await fresh(p); const bad = [];
@@ -1726,7 +1728,10 @@ if (want("a11y-desktop")) {
   await p.click('button:has-text("지난 견적에서")'); await scan("quote-past"); await p.keyboard.press("Escape");
   await p.fill('[aria-label="품목 1 단가"]', "10만"); await p.click('button:has-text("보냈어요")'); await scan("quote-send");
   await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await scan("quote-sent");
-  ok("a11y desktop: 12 overlays and states — 0 violations", over.length === 0, over.slice(0, 5).join(" | "));
+  await visit(p, "/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title"); await p.setInputFiles('[aria-label="사진 고르기"]', JPG); await p.waitForTimeout(700); await scan("photos");
+  await p.locator('[data-testid="photos"] li button').first().click(); await scan("photo-viewer"); await p.keyboard.press("Escape");
+  await visit(p, "/ax/evidence/photos?p=pc-1"); await scan("photo-board");
+  ok("a11y desktop: 15 overlays and states — 0 violations", over.length === 0, over.slice(0, 5).join(" | "));
   await ctx.close();
 }
 if (want("a11y-phone")) {
@@ -2125,6 +2130,124 @@ if (want("v23-quote-phone")) {
     await ctx.close();
   }
   ok("v23 phone: no page errors", errs.length === 0, errs.join("; "));
+}
+
+/* ==================== B19. v24 — 현장 사진: 올리기 → 크게 보기 → 사진대지 → 사진까지 백업 ==================== */
+const photoRows = (p) => p.evaluate(() => new Promise((ok) => { const r = indexedDB.open("shine-ax-photos"); r.onerror = () => ok(-1); r.onsuccess = () => { const d = r.result; if (!d.objectStoreNames.contains("photos")) { d.close(); ok(0); return; } const q = d.transaction("photos").objectStore("photos").getAll(); q.onsuccess = () => { d.close(); ok(q.result.map((x) => ({ id: x.id, full: x.full.size, thumb: x.thumb.size, type: x.full.type }))); }; }; }));
+
+if (want("v24-photo")) {
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce", acceptDownloads: true });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "박실장", projects: [qp("pc-1", { stage: "설치", stageLog: [{ stage: "제작", at: "2026-09-10T01:00:00.000Z" }, { stage: "설치", at: "2026-09-14T01:00:00.000Z" }] })] }, "/ax/pipeline?open=pc-1");
+  await p.waitForSelector("#proj-title");
+  const S = async () => (await getState(p)).projects[0];
+  ok("phone: '사진' sits with the other one-thumb actions and all five fit", (await p.locator('[aria-label="바로 하기"] > *').count()) === 5 && (await p.evaluate(() => { const g = document.querySelector('[aria-label="바로 하기"]'); return g.scrollWidth <= g.clientWidth && [...g.children].every((c) => c.getBoundingClientRect().width >= 44); })));
+  ok("kind: preset from the stage", (await p.getAttribute('[aria-label="올릴 사진 종류"] button:has-text("설치")', "aria-checked")) === "true");
+  await p.setInputFiles('[aria-label="사진 고르기"]', [JPG[0], JPG[1]]); await p.waitForSelector('[data-testid="toast-undo"]');
+  let one = await S(); let rows = await photoRows(p);
+  ok("upload: two photos, described in the project, files outside localStorage", one.photos.length === 2 && one.photos[0].kind === "설치" && one.photos[0].by === "박실장" && rows.length === 2 && !(await p.evaluate((k) => localStorage.getItem(k), LS)).includes("base64"));
+  ok("upload: shrunk to JPEG with a small preview", rows.every((r) => r.type === "image/jpeg" && r.full < 600000 && r.thumb < 60000) && one.photos.every((x) => Math.max(x.w, x.h) <= 1600));
+  ok("upload: thumbnails visible", (await p.evaluate(() => new Promise((ok) => setTimeout(() => ok([...document.querySelectorAll('[data-testid="photos"] li img')].filter((i) => i.naturalWidth > 0).length), 300)))) === 2);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  ok("upload → undo: gone from the project", !(await S()).photos);
+  await p.setInputFiles('[aria-label="사진 고르기"]', [{ name: "a.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo") }, { name: "ok.jpg", mimeType: "image/jpeg", buffer: readFileSync(JPG[2]) }]); await p.waitForTimeout(700);
+  ok("upload: a broken file is skipped and said so, the good one goes in", (await S()).photos.length === 1 && (await body(p)).includes("1장은 사진으로 읽지 못해"));
+  ok("closeout untouched by 설치 photos", !(await S()).closeout);
+  await p.click('[aria-label="올릴 사진 종류"] button:has-text("준공")'); await p.setInputFiles('[aria-label="사진 고르기"]', JPG); await p.waitForTimeout(900);
+  one = await S();
+  ok("준공 photos tick the '준공 사진' proof", one.photos.length === 4 && !!one.closeout["준공 사진"]);
+
+  // 크게 보기
+  await p.locator('[data-testid="photos"] li button').first().tap(); await p.waitForSelector('[data-testid="photo-viewer"]');
+  const first = await p.getAttribute('[role="dialog"]:last-of-type', "aria-label");
+  await p.fill('[aria-label="사진 설명"]', "1층 로비 종합안내"); await p.locator('[aria-label="다음 사진"]').tap(); await p.waitForTimeout(120);
+  ok("viewer: next photo, and the caption typed is kept without a save button", (await S()).photos.some((x) => x.caption === "1층 로비 종합안내") && (await p.inputValue('[aria-label="사진 설명"]')) === "", first ?? "");
+  await p.click('[data-testid="photo-viewer"] [aria-label="사진 종류"] button:has-text("제작")'); await p.waitForTimeout(120);
+  ok("viewer: kind can be corrected", (await S()).photos.filter((x) => x.kind === "제작").length === 1);
+  const n0 = (await S()).photos.length;
+  await p.click('[data-testid="photo-viewer"] button:has-text("지우기")'); await p.waitForTimeout(150);
+  ok("viewer: delete moves on to the neighbour", (await S()).photos.length === n0 - 1 && (await p.locator('[data-testid="photo-viewer"]').count()) === 1);
+  ok("viewer: fits the phone", await p.evaluate(() => { const r = document.querySelector('[data-testid="photo-viewer"]').getBoundingClientRect(); return r.width <= innerWidth && document.documentElement.scrollWidth <= innerWidth; }));
+  await p.keyboard.press("Escape"); await p.waitForTimeout(150);
+  ok("viewer: ESC closes only the viewer, the project stays open", (await p.locator('[data-testid="photo-viewer"]').count()) === 0 && (await p.locator("#proj-title").count()) === 1);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  ok("delete → undo: photo and its file are back", (await S()).photos.length === n0 && (await S()).photos.every((x) => true) && (await p.locator('[data-testid="photos"] li [data-missing]').count()) === 0);
+  ok("timeline: one line per upload", /준공 사진 \d장/.test(await p.textContent('[data-testid="timeline"]')));
+
+  // 사진대지
+  await p.click('a:has-text("사진대지 만들기")'); await p.waitForSelector('[data-testid="board-list"]'); await p.waitForTimeout(400);
+  ok("board: starts with 준공 only", (await p.locator('[data-testid="board-list"] li').count()) === (await S()).photos.filter((x) => x.kind === "준공").length);
+  await p.click('fieldset button:has-text("설치")'); await p.click('fieldset button:has-text("제작")'); await p.waitForTimeout(100);
+  ok("board: other kinds can be added", (await p.locator('[data-testid="board-list"] li').count()) === n0);
+  await p.locator('[data-testid="board-list"] [role="checkbox"]').first().tap(); await p.waitForTimeout(80);
+  ok("board: leave one out", (await p.locator('[data-testid="board-print"] figure').count()) === n0 - 1);
+  const inp = p.locator('[data-testid="board-list"] li input').last(); await inp.fill("3층 유도사인"); await inp.blur(); await p.waitForTimeout(120);
+  ok("board: caption edited here goes on paper and back to the project", (await p.textContent('[data-testid="board-print"]')).includes("3층 유도사인") && (await S()).photos.some((x) => x.caption === "3층 유도사인"));
+  const paper = await p.textContent('[data-testid="board-print"]');
+  ok("board: company and client on paper, no staff name or amounts", paper.includes("㈜샤인디자인") && paper.includes("하남도서관") && !/박실장|30,000,000/.test(paper));
+  for (const [per, pages] of [[2, 2], [4, 1], [6, 1]]) {
+    await p.click(`[aria-label="한 장에 넣을 컷 수"] button:has-text("${per}컷")`); await p.waitForTimeout(150);
+    await p.emulateMedia({ media: "print" }); const n = pdfPages(await p.pdf({ preferCSSPageSize: true, printBackground: true })); await p.emulateMedia({ media: "screen" });
+    ok(`board: ${per} per page → ${pages} page(s), no blank`, n === pages, String(n));
+  }
+  ok("board: no sideways scroll on the phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await visit(p, "/ax/evidence"); ok("evidence: upload logged without captions", !(await body(p)).includes("3층 유도사인"));
+  ok("v24 photo: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+if (want("v24-photo-safety")) {
+  const errs = [];
+  const mk = async () => { const { ctx, p } = await page({ width: 1280, height: 900 }, { acceptDownloads: true }); p.on("pageerror", (e) => errs.push(String(e))); p.on("dialog", (d) => d.accept()); return { ctx, p }; };
+  const A = await mk();
+  await seed(A.p, { projects: [qp("pc-1", { stage: "설치" }), qp("pc-2", { client: "삭제할기관", stage: "완료" })] }, "/ax/pipeline?open=pc-1"); await A.p.waitForSelector("#proj-title");
+  await A.p.setInputFiles('[aria-label="사진 고르기"]', JPG); await A.p.waitForTimeout(900);
+  await visit(A.p, "/ax/settings"); await A.p.waitForSelector('[data-testid="photo-usage"]');
+  ok("backup: says photos aren't in the JSON", (await A.p.textContent('[data-testid="photo-usage"]')).includes("사진 3장은 JSON에 들어가지 않습니다"));
+  const dl = A.p.waitForEvent("download"); await A.p.click('[data-testid="zip-backup"]'); const zf = await dl; const zpath = await zf.path(); const zbuf = readFileSync(zpath);
+  ok("zip: named with today's date", zf.suggestedFilename() === "shine-ax-full-2026-09-15.zip");
+  const zipFile = { name: "full.zip", mimeType: "application/zip", buffer: zbuf };
+
+  // 다른 기기 — 합치기
+  const B = await mk(); await seed(B.p, { projects: [qp("pc-9", { client: "내프로젝트" })] }, "/ax/settings");
+  const jsonOnly = JSON.stringify(await getState(A.p));
+  await B.p.setInputFiles('input[aria-label="합칠 팀 데이터 JSON"]', { name: "a.json", mimeType: "application/json", buffer: Buffer.from(jsonOnly) }); await B.p.waitForSelector('[data-testid="merge-preview"]');
+  await B.p.click('[data-testid="merge-preview"] button:has-text("합치기")'); await B.p.waitForTimeout(200);
+  await visit(B.p, "/ax/pipeline?open=pc-1"); await B.p.waitForSelector('[data-testid="photos"]'); await B.p.waitForTimeout(250);
+  ok("other device, JSON only: photos listed as living on the original device", (await B.p.locator('[data-testid="photos"] li [data-missing]').count()) === 3);
+  await visit(B.p, "/ax/settings"); await B.p.setInputFiles('input[aria-label="합칠 팀 데이터 JSON"]', zipFile); await B.p.waitForSelector('[data-testid="merge-preview"]');
+  ok("other device, zip after JSON: nothing new but the photo files are offered", (await B.p.textContent('[data-testid="merge-preview"]')).includes("사진 파일 3장만 가져오기"));
+  await B.p.click('button:has-text("사진 파일 3장만 가져오기")'); await B.p.waitForTimeout(900);
+  await visit(B.p, "/ax/pipeline?open=pc-1"); await B.p.waitForSelector('[data-testid="photos"]'); await B.p.waitForTimeout(300);
+  ok("other device: photos now show", (await B.p.locator('[data-testid="photos"] li [data-missing]').count()) === 0 && (await photoRows(B.p)).length === 3 && (await getState(B.p)).projects.some((x) => x.client === "내프로젝트"));
+  await B.ctx.close();
+
+  // 새 기기 — 통째로 되살리기 · 깨진 zip
+  const C = await mk(); await seed(C.p, { projects: [qp("pc-x", { client: "덮일기관" })] }, "/ax/settings");
+  const hurt = Buffer.from(zbuf); hurt[hurt.length >> 1] ^= 0xff;
+  await C.p.setInputFiles('input[aria-label="백업 JSON 가져오기"]', { name: "x.zip", mimeType: "application/zip", buffer: hurt }); await C.p.waitForTimeout(250);
+  ok("restore: a damaged zip is refused, data untouched", (await getState(C.p)).projects[0].client === "덮일기관" && (await body(C.p)).includes("가져오기 실패"));
+  await C.p.setInputFiles('input[aria-label="백업 JSON 가져오기"]', zipFile); await C.p.waitForTimeout(1000);
+  ok("restore: zip brings back data and photos together", (await getState(C.p)).projects.some((x) => x.photos?.length === 3) && (await photoRows(C.p)).length === 3);
+  await C.ctx.close();
+
+  // 치우기 — 지운 사진은 하루 뒤에, 쓰는 사진은 절대
+  const ids = (await getState(A.p)).projects.find((x) => x.id === "pc-1").photos.map((x) => x.id);
+  await A.p.evaluate(([k, id]) => { const s = JSON.parse(localStorage.getItem(k)); const pr = s.projects.find((x) => x.id === "pc-1"); pr.photos = pr.photos.filter((x) => x.id !== id); pr.deletedPhotos = []; localStorage.setItem(k, JSON.stringify(s)); }, [LS, ids[0]]);
+  await visit(A.p, "/ax"); await A.p.waitForTimeout(8600);
+  ok("sweep: a photo removed today is still there (undo, copies)", (await photoRows(A.p)).length === 3);
+  await A.ctx.clock.setSystemTime(new Date("2026-09-17T10:00:00")); await visit(A.p, "/ax"); await A.p.waitForTimeout(8600);
+  const left = (await photoRows(A.p)).map((r) => r.id).sort();
+  ok("sweep: two days later only the removed one is gone", left.length === 2 && !left.includes(ids[0]) && ids.slice(1).every((x) => left.includes(x)), left.join());
+
+  // 완전 삭제는 바로
+  await visit(A.p, "/ax/pipeline?open=pc-1"); await A.p.waitForSelector("#proj-title");
+  await A.p.click('button:has-text("목록에서 치우기")'); await A.p.click('[data-testid="archive-panel"] button:has-text("잘못 입력")'); await A.p.waitForTimeout(150);
+  ok("archive: photos stay with the archived project", (await photoRows(A.p)).length === 2);
+  await A.p.click('[data-testid="vault-open"]'); await A.p.click('[data-testid="vault"] button:has-text("완전 삭제")'); await A.p.waitForTimeout(400);
+  ok("delete for good: photo files go at once", (await photoRows(A.p)).length === 0);
+  ok("v24 photo safety: no page errors", errs.length === 0, errs.join("; "));
+  await A.ctx.close();
 }
 
 await browser.close();

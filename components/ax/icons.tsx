@@ -62,6 +62,12 @@ export const Icons = {
       <path d="M9 5h11M9 12h11M9 19h11" /><path d="m3.5 5 1.2 1.2L7 4M3.5 12l1.2 1.2L7 11M3.5 19l1.2 1.2L7 18" />
     </svg>
   ),
+  camera: (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+      <circle cx="12" cy="13" r="3.4" />
+    </svg>
+  ),
   phone: (
     <svg viewBox="0 0 24 24" {...S}>
       <path d="M21 16.5v2.6a2 2 0 0 1-2.2 2 18.4 18.4 0 0 1-8-2.9 18 18 0 0 1-5.6-5.5A18.4 18.4 0 0 1 2.4 4.6 2 2 0 0 1 4.4 2.5H7a2 2 0 0 1 2 1.7c.1.9.3 1.7.6 2.5a2 2 0 0 1-.5 2.1L8 9.9a15 15 0 0 0 5.6 5.5l1.1-1.1a2 2 0 0 1 2.1-.5c.8.3 1.6.5 2.5.6a2 2 0 0 1 1.7 2.1Z" />

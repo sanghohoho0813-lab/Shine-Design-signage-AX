@@ -17,6 +17,8 @@ import { saveCsv, copyText } from "@/lib/file";
 import { localDate } from "@/lib/date";
 import { CLOSEOUT_DOCS, isSeedProjectId } from "@/lib/data";
 import { ink } from "@/components/ax/stage";
+import { photoCount } from "@/lib/photo";
+import { boardHref } from "@/components/ax/photo/PhotoPanel";
 
 export default function EvidencePage() {
   const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, dataMode, pilotStartedAt, setCloseout, role } = useApp();
@@ -347,6 +349,7 @@ export default function EvidencePage() {
                     );
                   })}
                 </div>
+                {photoCount(p) > 0 && <Link href={boardHref(p.id)} className="tap mt-2 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-2 hover:bg-soft"><span>사진 {photoCount(p)}장{photoCount(p, "준공") ? ` · 준공 ${photoCount(p, "준공")}` : ""}</span><span className="text-accent">사진대지 →</span></Link>}
                 <p className="mt-2 text-[0.6875rem] text-muted">확인한 증빙 {docsOf(p)}/{CLOSEOUT_DOCS.length} — 실제로 받아 둔 것만 체크하세요</p>
                 <p className="mt-1 text-[0.6875rem] text-muted">→ 고객 사이트 &lsquo;최근 완료된 프로젝트&rsquo;와 입찰 유사실적에 연결됨</p>
               </li>

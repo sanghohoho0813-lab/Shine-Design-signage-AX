@@ -15,6 +15,7 @@
 import type { Project } from "./data";
 import type { PersistedState } from "./state";
 import { isReal } from "./state";
+import { mergePhotos } from "./photo";
 import { mergeQuotes } from "./quote";
 
 type WithAt = { at: string };
@@ -33,7 +34,7 @@ function unionLog<T extends WithAt>(a: T[] | undefined, b: T[] | undefined): T[]
 /** 이 프로젝트가 마지막으로 바뀐 시각. v19 이전 기록에는 updatedAt이 없어 이력에서 찾는다 */
 export function lastTouched(p: Project): string {
   let t = p.updatedAt ?? "";
-  for (const l of [p.stageLog, p.deadlineLog, p.notes, p.changeLog]) for (const x of l ?? []) if (x.at > t) t = x.at;
+  for (const l of [p.stageLog, p.deadlineLog, p.notes, p.changeLog, p.photos]) for (const x of l ?? []) if (x.at > t) t = x.at;
   if (p.archived && p.archived.at > t) t = p.archived.at;
   for (const q of p.quotes ?? []) if (q.updatedAt > t) t = q.updatedAt;
   return t;
@@ -80,6 +81,9 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   const deadQ = Array.from(new Set([...(mine.deletedQuotes ?? []), ...(theirs.deletedQuotes ?? [])]));
   set("deletedQuotes", deadQ.length ? deadQ : undefined);
   set("quotes", mergeQuotes(mine.quotes, theirs.quotes, deadQ));
+  const deadP = Array.from(new Set([...(mine.deletedPhotos ?? []), ...(theirs.deletedPhotos ?? [])]));
+  set("deletedPhotos", deadP.length ? deadP : undefined);
+  set("photos", mergePhotos(mine.photos, theirs.photos, deadP));
   return out;
 }
 

@@ -10,6 +10,7 @@ import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
 import { ProjectForm } from "./ProjectForm";
 import { NoteComposer, ProjectTimeline } from "./Timeline";
+import { PhotoPanel } from "./photo/PhotoPanel";
 import { STAGE_COLORS, STAGE_INK } from "./stage";
 import { Icons } from "./icons";
 import { StatusChip } from "./quote/StatusChip";
@@ -26,6 +27,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
   const [editing, setEditing] = useState(false);
   const [panel, setPanel] = useState<null | "deadline" | "stage" | "archive">(null);
   const noteRef = useRef<HTMLDivElement>(null);
+  const photoRef = useRef<HTMLDivElement>(null);
   useEffect(() => { setEditing(false); setPanel(null); }, [project.id]);
 
   const p = project;
@@ -76,9 +78,10 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
           <>
             <div className="flex-1 space-y-4 p-5">
               {/* 바로 할 일 — 현장에서 엄지로 */}
-              <div className="grid grid-cols-4 gap-2" role="group" aria-label="바로 하기">
+              <div className="grid grid-cols-5 gap-1.5 sm:gap-2" role="group" aria-label="바로 하기">
                 <Quick icon={Icons.phone} label="전화" href={contact.phone ? `tel:${contact.phone.replace(/[^\d+]/g, "")}` : undefined} onClick={contact.phone ? undefined : () => { setEditing(true); toast("발주처 연락처를 먼저 넣어 주세요", "info"); }} dim={!contact.phone} title={contact.phone ? `${contact.name ?? ""} ${contact.phone}` : "연락처 없음 — 눌러서 추가"} />
                 <Quick icon={Icons.note} label="기록" onClick={() => { noteRef.current?.scrollIntoView({ block: "center" }); noteRef.current?.querySelector("textarea")?.focus(); }} />
+                <Quick icon={Icons.camera} label="사진" onClick={() => { photoRef.current?.scrollIntoView({ block: "center" }); photoRef.current?.querySelector<HTMLElement>('[data-testid="photo-add"]')?.click(); }} />
                 <Quick icon={Icons.calendar} label="납기" onClick={() => setPanel(panel === "deadline" ? null : "deadline")} active={panel === "deadline"} dim={done} />
                 <Quick icon={Icons.move} label="단계" onClick={() => setPanel(panel === "stage" ? null : "stage")} active={panel === "stage"} />
               </div>
@@ -139,6 +142,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
                 <DeadlineCard project={p} open={panel === "deadline"} onOpen={() => setPanel("deadline")} onClose={() => setPanel(null)} onSave={(to, reason) => { changeDeadline(p.id, to, reason); setPanel(null); toastUndo(`납기 ${to}로 변경 — 사유가 이력에 남습니다`, () => restoreProject(p)); }} />
               )}
 
+              <div ref={photoRef}><PhotoPanel project={p} /></div>
               <div ref={noteRef}><NoteComposer project={p} /></div>
               <ProjectTimeline project={p} />
 

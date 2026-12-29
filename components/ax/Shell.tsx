@@ -13,6 +13,7 @@ import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
 import { useBids, useInquiries, useOrders } from "@/lib/hooks";
 import { openProject } from "@/lib/todo";
 import { SaveGuard } from "./SaveGuard";
+import { sweepPhotos } from "@/lib/photoStore";
 import { Tutorial } from "./Tutorial";
 import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
@@ -144,7 +145,7 @@ function SidebarFooter({ onNavigate }: { onNavigate?: () => void }) {
 
 export default function AxShell({ children }: { children: React.ReactNode }) {
   const inquiries = useInquiries();
-  const { role, hydrated, projects, deliveryStage, readAlerts: readKeys, markAlertsRead, dataMode } = useApp();
+  const { role, hydrated, projects, deliveryStage, readAlerts: readKeys, markAlertsRead, dataMode, loadBroken, isEmbedded } = useApp();
   const bidsAll = useBids();
   const ordersAll = useOrders();
   const clock = useClock();
@@ -155,6 +156,13 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
 
   const topbarRef = useRef<HTMLElement>(null);
+
+  /* 지운 지 하루가 지난 사진 파일 치우기 — 화면이 다 뜬 뒤에. 저장값을 못 읽은 날에는 건드리지 않는다 */
+  useEffect(() => {
+    if (!hydrated || loadBroken || isEmbedded) return;
+    const t = setTimeout(() => { try { void sweepPhotos(localStorage.getItem("shine-ax-state-v1")); } catch {} }, 8000);
+    return () => clearTimeout(t);
+  }, [hydrated, loadBroken, isEmbedded]);
 
   /* 상단바 실제 높이를 CSS 변수로 — 하위의 sticky 요소가 가려지지 않게 */
   useEffect(() => {

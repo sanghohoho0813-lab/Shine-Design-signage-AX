@@ -109,6 +109,26 @@ export interface Project {
   quotes?: Quote[];
   /** 지운 견적서 초안 id */
   deletedQuotes?: string[];
+  /** 현장 사진 — 여기에는 설명만, 사진 파일은 이 기기의 IndexedDB에 (v24, lib/photoStore.ts) */
+  photos?: ProjectPhoto[];
+  deletedPhotos?: string[];
+}
+
+export type PhotoKind = "현장" | "제작" | "설치" | "준공";
+export const PHOTO_KINDS: PhotoKind[] = ["현장", "제작", "설치", "준공"];
+export interface ProjectPhoto {
+  id: string;
+  /** 올린 시각 — 한 번에 올린 사진은 같은 시각 */
+  at: string;
+  /** 찍은 시각(파일에 적힌 시각) */
+  taken: string;
+  kind: PhotoKind;
+  caption?: string;
+  by?: string;
+  w: number;
+  h: number;
+  /** 설명·종류를 고친 시각 */
+  edited?: string;
 }
 
 /** 보관 사유. 앞의 셋은 '없던 일'이라 문의 전환율에서 빼고, 나머지는 놓친 일이라 분모에 남긴다 (v23) */

@@ -33,7 +33,7 @@ export function ArchiveSheet({ onClose }: { onClose: () => void }) {
                     <button
                       type="button"
                       onClick={() => {
-                        if (!window.confirm(`'${p.client} · ${p.name}'의 기록·연락처·이력과 고객 문의 원본, 딸린 발주를 완전히 지웁니다.\n직전 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 개인정보 삭제 요청이라면 거기서 사본도 지워 주세요. 계속할까요?`)) return;
+                        if (!window.confirm(`'${p.client} · ${p.name}'의 기록·연락처·이력·사진·견적서와 고객 문의 원본, 딸린 발주를 완전히 지웁니다.\n사진 파일은 되돌릴 수 없습니다. 나머지 직전 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 개인정보 삭제 요청이라면 거기서 사본도 지워 주세요. 계속할까요?`)) return;
                         if (deleteProject(p.id)) toast("완전히 지웠습니다");
                       }}
                       className="tap btn btn-ghost btn-sm text-[var(--ink-risk)]"

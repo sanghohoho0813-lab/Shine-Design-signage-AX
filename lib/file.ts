@@ -1,6 +1,7 @@
 /** 브라우저에서 파일로 내려받기 — 백업·CSV·샘플이 같은 길을 쓴다 */
-export function saveFile(name: string, text: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+export const saveFile = (name: string, text: string, type: string) => saveBlob(name, new Blob([text], { type }));
+export function saveBlob(name: string, blob: Blob) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;

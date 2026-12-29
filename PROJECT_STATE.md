@@ -7,7 +7,7 @@
 |---|---|---|
 | PRIMARY CONSTRAINT STATUS | **LOCKED** | PROJECT_SPEC — 견적·승인 대기 / 원가 누락 / 문의 누락. 핵심기능 6/9 직결 |
 | MONEY KPI / BASELINE STATUS | **DEFINED · BASELINE UNKNOWN · 5/5 측정 가능** | `lib/kpi.ts` 5개 — v14부터 낙찰률(입찰 결과)·Margin 미달(원가 실입력)까지 입력 지점 있음. Baseline 스냅샷, DEMO에서는 변화량 숨김 |
-| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 9 Entity · schemaVersion 8 · 탭 동기화·복구 사본·백업 알림(v20) · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
+| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 10 Entity · schemaVersion 9 · 탭 동기화·복구 사본·백업 알림(v20) · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
 | AI / LOGIC STATUS | **RULE ×5 · LLM 0** | `lib/ai.ts` Method Matrix(+Schedule Guard) · L2 · 오류비용 · 승인 · AI Ready 모달 |
 | PROOF STATUS | **PREPARE NOW → PILOT 착수 가능** | Evidence Log 7 type(+BID·SCHEDULE) · CSV/복사 · Action Lifecycle · Baseline 스냅샷 · 인쇄 Evidence Pack · Event 21종 + sink · **PILOT 준비도 7관문 · PILOT 시작 이후만 집계(v19)** |
 | ADOPTION READINESS | **준비됨 · 온보딩 경로 있음** | AX Owner 필드 · 팀 목록(1인당 KPI 분모) · 담당자 빠른 배정 · PILOT 시작 마법사(백업 → 시드 처리 → 팀 → 시작) |
@@ -20,7 +20,14 @@
 - 「(주)샤인디자인 지명원_2026」 — `lib/company.ts` / `lib/records.ts` (337건)
 - 사업자등록증 · 실제 현장 사진 47장
 
-## v23 — 견적서 작성 · 인쇄/PDF · 보냄 기록 (최신)
+## v24 — 현장 사진 · 사진대지 · 사진까지 백업 (최신)
+- **올리기**: 프로젝트에서 한 번에 여러 장 · 종류 자동 선택 · 1600px로 줄이고 위치정보 제거 · 되돌리기 ✅
+- **보기**: 좌우로 넘기기 · 설명·종류 바로 고치기 · 원본 저장 ✅
+- **사진대지**: 준공 사진부터 골라 A4 2·4·6컷 인쇄/PDF, 증빙 화면에서 바로 열기 ✅
+- **안전**: 사진까지 zip 백업·되살리기·합치기, 깨진 zip 거절, 지운 파일은 하루 뒤, 완전 삭제는 즉시 ✅
+- schemaVersion 9 (Project.photos · deletedPhotos) · QA 546/546 · 단위 210/210 ✅
+
+## v23 — 견적서 작성 · 인쇄/PDF · 보냄 기록
 - **`/ax/quotes/sheet`** 품목·할인·부가세·조건 → A4 견적서(한글 금액·직인) → 인쇄/PDF → '보냄' 기록 → 수정본(2차) ✅
 - **빨리 쓰기**: 지난 견적 불러오기 · 엑셀 표 붙여넣기 · 지난 단가(보낸 견적에서만) · 자동 저장 ✅
 - **챙기기**: 견적서 현황판(안 쓴 것 → 쓰는 중 → 답 기다림) · 할 일(5일째 답 없음, 2일째 초안, 유효기간 지남) · 주간 점검 연동 ✅

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type Quote } from "./data";
+import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type PhotoKind, type ProjectPhoto, type Quote } from "./data";
 import {
   defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, SCHEMA_VERSION,
   type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
@@ -12,6 +12,7 @@ import { dropOldestRecovery, pushRecovery } from "./recovery";
 import { revertChange } from "./undo";
 import { localDate } from "./date";
 import { filledLines, quoteTotals } from "./quote";
+import { dropPhotos } from "./photoStore";
 import { track } from "./events";
 
 /* ---------------------------------------------------------------------------
@@ -66,6 +67,10 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   undoImport: (ids: string[]) => number;
   addNote: (id: string, kind: NoteKind, text: string) => void;
   removeNote: (id: string, noteId: string) => void;
+  /** v24 — 사진 설명을 더한다(파일은 이미 photoStore에 들어간 뒤). 준공 사진이면 완료 증빙도 체크한다 */
+  addPhotos: (id: string, photos: Omit<ProjectPhoto, "at" | "by">[]) => Project | null;
+  updatePhoto: (id: string, photoId: string, patch: { kind?: PhotoKind; caption?: string }) => void;
+  removePhotos: (id: string, photoIds: string[]) => Project | null;
   /** v23 — 견적서 초안을 저장(없으면 더한다). 이미 보낸 견적서는 바꾸지 않는다 */
   saveQuote: (id: string, q: Quote) => void;
   /** 초안만 지울 수 있다. 되돌리기용 직전 모습을 돌려준다 */
@@ -383,6 +388,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             deletedIds: Array.from(new Set([...x.deletedIds, id, ...(inquiryId ? [inquiryId] : []), ...orders])),
           };
         });
+        // 완전 삭제는 개인정보 요청일 수 있다 — 사진 파일은 기다리지 않고 바로 지운다
+        void dropPhotos((find(id)?.photos ?? []).map((x) => x.id));
         track("ax_project_archive", { id, how: "delete" });
         return true;
       },
@@ -428,6 +435,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_project_note", { id, kind });
       },
       removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId), deletedNotes: [...(p.deletedNotes ?? []), noteId] })),
+      addPhotos: (id, photos) => {
+        const prev = find(id);
+        if (!prev || !photos.length) return null;
+        mutProject(id, (p, at, who) => ({
+          ...p,
+          photos: [...(p.photos ?? []), ...photos.map((x) => ({ ...x, at, ...(who ? { by: who } : {}) }))],
+          ...(photos.some((x) => x.kind === "준공") && !p.closeout?.["준공 사진"] ? { closeout: { ...(p.closeout ?? {}), "준공 사진": at } } : {}),
+        }));
+        track("ax_photo_add", { id, count: photos.length, kind: photos[0].kind });
+        return prev;
+      },
+      updatePhoto: (id, photoId, patch) =>
+        mutProject(id, (p, at) => {
+          const cur = p.photos?.find((x) => x.id === photoId);
+          if (!cur || ((patch.kind ?? cur.kind) === cur.kind && (patch.caption === undefined || patch.caption === (cur.caption ?? "")))) return p;
+          return { ...p, photos: p.photos!.map((x) => { if (x.id !== photoId) return x; const { caption: _c, ...rest } = x; void _c; const caption = patch.caption ?? x.caption; return { ...rest, ...(patch.kind ? { kind: patch.kind } : {}), ...(caption ? { caption } : {}), edited: at }; }) };
+        }),
+      removePhotos: (id, photoIds) => {
+        const prev = find(id);
+        if (!prev?.photos?.some((x) => photoIds.includes(x.id))) return null;
+        // 파일은 바로 지우지 않는다 — 되돌리기와 사본이 쓸 수 있게. 하루 뒤 sweepPhotos가 치운다
+        mutProject(id, (p) => {
+          const { photos = [], ...rest } = p;
+          const left = photos.filter((x) => !photoIds.includes(x.id));
+          return { ...rest, ...(left.length ? { photos: left } : {}), deletedPhotos: [...(p.deletedPhotos ?? []), ...photoIds] };
+        });
+        return prev;
+      },
       saveQuote: (id, q) => {
         mutProject(id, (p, at) => {
           const cur = p.quotes?.find((x) => x.id === q.id);

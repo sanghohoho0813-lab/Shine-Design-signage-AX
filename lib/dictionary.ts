@@ -84,6 +84,22 @@ export const ENTITIES: EntityDef[] = [
     ],
   },
   {
+    entity: "Photo",
+    ko: "현장 사진",
+    sor: { now: "파일은 이 기기 IndexedDB(shine-ax-photos) · 설명은 projects[].photos", next: "Supabase Storage + photos" },
+    writer: "현장 담당자 (폰)",
+    update: "올리기 · 종류/설명 고치기 · 지우기(파일은 하루 뒤, 완전 삭제는 즉시)",
+    sensitivity: "보통",
+    retention: "프로젝트와 동일",
+    ai: "불가",
+    fields: [
+      { key: "kind", type: "enum", desc: "현장 / 제작 / 설치 / 준공 — 단계에서 미리 정해 준다" },
+      { key: "taken / at", type: "ISO", desc: "찍은 시각(파일) · 올린 시각" },
+      { key: "caption", type: "string?", desc: "사진대지에 인쇄되는 설명. 증빙 CSV에는 싣지 않음" },
+      { key: "file", type: "JPEG ≤1600px", desc: "줄이면서 위치정보(GPS)·기종 정보가 지워진다" },
+    ],
+  },
+  {
     entity: "ProductionOrder",
     ko: "제작 발주",
     sor: { now: "lib/data.ts seedProduction(시연) + localStorage customOrders · orderStates", next: "Supabase production_orders" },

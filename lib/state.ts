@@ -8,7 +8,8 @@
    원칙: 키는 바꾸지 않는다. 필드는 더하기만 한다. 모르는 값은 기본값으로, 깨진 행은 살릴 수 있는 만큼 살린다.
    React·브라우저 API를 쓰지 않는다 — qa/unit.mjs가 그대로 불러 검사한다.
 --------------------------------------------------------------------------- */
-import { seedProjects, STAGES, DEFAULT_TEAM, isSeedProjectId, type Project, type ProductionOrder, type ProductionStatus, type Quote, type Risk, type Stage } from "./data";
+import { seedProjects, STAGES, DEFAULT_TEAM, isSeedProjectId, type Project, type ProductionOrder, type ProductionStatus, type ProjectPhoto, type Quote, type Risk, type Stage } from "./data";
+import { normalizePhoto } from "./photo";
 import { normalizeQuote } from "./quote";
 
 /* -------------------------------- Theme ---------------------------------- */
@@ -156,8 +157,9 @@ export type DataMode = "demo" | "real";
     v5: team · dataMode · pilotStartedAt
     v6: actionLog · me · lastBackupAt · deletedIds + Project의 기록·연락처·보관·증빙 필드
     v7: weeklyReviews
-    v8: Project.quotes · deletedQuotes (없으면 기본값) */
-export const SCHEMA_VERSION = 8;
+    v8: Project.quotes · deletedQuotes
+    v9: Project.photos · deletedPhotos (없으면 기본값) */
+export const SCHEMA_VERSION = 9;
 
 /* v21 — 주간 점검 한 번. 그 주의 숫자를 함께 고정한다: 지난주의 '지금 상태'는 나중에 다시 계산할 수 없다 */
 export interface WeeklyReview {
@@ -279,6 +281,11 @@ export function normalizeProject(raw: unknown): Project | null {
     const list = Array.isArray(p.quotes) ? p.quotes.map(normalizeQuote).filter((q): q is Quote => !!q) : [];
     if (list.length) out.quotes = list;
     else delete out.quotes;
+  }
+  if (p.photos !== undefined) {
+    const list = Array.isArray(p.photos) ? p.photos.map(normalizePhoto).filter((x): x is ProjectPhoto => !!x) : [];
+    if (list.length) out.photos = list;
+    else delete out.photos;
   }
   if (p.archived !== undefined && !(isObj(p.archived) && hasAt(p.archived))) delete out.archived;
   if (p.closeout !== undefined && !isObj(p.closeout)) delete out.closeout;
