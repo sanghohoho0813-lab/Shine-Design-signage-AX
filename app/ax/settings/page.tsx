@@ -76,83 +76,38 @@ export default function SettingsPage() {
         ))}
       </nav>
 
-      {/* ------------------------------- 화면 ------------------------------- */}
-      <Card id="look" title="화면" desc="Theme · Font Scale · Motion — PC와 모바일, 미리보기 안까지 동일하게 적용됩니다.">
-        <p className="text-xs font-semibold text-ink-2">
-          Theme <span className="text-muted">— Canonical {THEMES.length}종 · 각 6개 토큰</span>
-        </p>
-        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="테마 선택">
-          {THEMES.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => app.setTheme(t.id)}
-              role="radio"
-              aria-checked={app.theme === t.id}
-              className={`tap hover-lift rounded-xl border-2 p-3 text-left ${app.theme === t.id ? "border-accent bg-accent/5" : "border-line hover:border-secondary"}`}
-            >
-              {/* 해당 테마의 6개 토큰 실시간 스와치 — shell / primary / secondary / accent / highlight / soft */}
-              <span data-theme={t.id} className="flex gap-1" aria-hidden>
-                {TOKENS.map((v) => (
-                  <span key={v} className="h-5 w-5 rounded-md border border-black/8" style={{ background: `var(${v})` }} />
-                ))}
-              </span>
-              <span className="mt-1.5 block text-[0.6875rem] font-bold text-ink">{t.name}</span>
-              <span className={`text-[0.625rem] ${app.theme === t.id ? "font-semibold text-accent" : "text-muted"}`}>
-                {app.theme === t.id ? "사용 중 ✓" : t.seed}
-              </span>
-            </button>
-          ))}
-        </div>
-        <p className="mt-2 text-[0.6875rem] leading-relaxed text-muted">
-          테마는 사이드바·강조·선택 상태만 바꿉니다. 본문 글자·표·카드 배경은 어떤 테마에서도 같은 Neutral을 씁니다.
-          번호는 목록 순번이 아니라 표준 팔레트의 원본 번호입니다 — 실제로 쓰지 않는 색(와인·자주 계열)은 뺐고,
-          그 테마를 쓰고 있었다면 가장 가까운 테마로 자동 전환됩니다.
-        </p>
+      {/* ------------------------------ PILOT (v19) ----------------------------- */}
+      <section id="pilot" className="scroll-mt-24">
+        <Card title="PILOT — 실데이터로 시작" desc="시연 시드를 숨기고 실제 프로젝트로 4주 운영해 Baseline을 잡습니다.">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-ink-2">데이터 모드</span>
+            <div className="flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="데이터 모드">
+              {([["demo", "시연 데이터 포함"], ["real", "실데이터만"]] as const).map(([m, label]) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={app.dataMode === m}
+                  onClick={() => { app.setDataMode(m); toast(m === "real" ? "시연 시드를 숨겼습니다 — 지우지 않았습니다" : "시연 시드를 다시 보입니다"); }}
+                  className={`tap rounded-md px-3 py-1.5 text-xs font-semibold ${app.dataMode === m ? "bg-shell text-white" : "text-ink-2 hover:bg-soft"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="mt-1.5 text-[0.6875rem] text-muted">
+            &lsquo;실데이터만&rsquo;은 시드(프로젝트 9·발주 6·입찰 4)를 숨기기만 합니다. 지우지 않으므로 언제든 다시 켤 수 있습니다.
+            {app.pilotStartedAt && <> PILOT 시작: <b className="text-ink-2">{fmtTime(app.pilotStartedAt)}</b></>}
+          </p>
+          {!app.pilotStartedAt && (
+            <button type="button" onClick={() => setWizard(true)} className="tap btn btn-primary btn-sm mt-3">PILOT 시작하기 →</button>
+          )}
+          <div className="mt-4"><PilotReadiness /></div>
+        </Card>
+      </section>
 
-        <p className="mt-5 text-xs font-semibold text-ink-2">Font Scale</p>
-        <div className="mt-2 flex gap-2">
-          {(["md", "lg", "xl"] as FontScale[]).map((f) => (
-            <button
-              key={f}
-              onClick={() => app.setFontScale(f)}
-              aria-pressed={app.fontScale === f}
-              className={`tap flex-1 rounded-lg border py-2.5 font-bold ${
-                app.fontScale === f ? "border-shell bg-shell text-white" : "border-line text-ink-2 hover:bg-soft"
-              } ${f === "md" ? "text-sm" : f === "lg" ? "text-base" : "text-lg"}`}
-            >
-              가 {f === "md" ? "기본" : f === "lg" ? "크게" : "매우 크게"}
-            </button>
-          ))}
-        </div>
-        <div className="mt-2 rounded-xl border border-line bg-canvas p-4">
-          <p className="text-xs text-muted">미리보기 · 현재 {app.fontScale === "md" ? "기본" : app.fontScale === "lg" ? "크게" : "매우 크게"}</p>
-          <p className="mt-1 font-bold text-ink">한국도로교통공단 포항운전면허시험장 사인 개선</p>
-          <p className="mt-0.5 text-sm text-ink-2">제작 단계 · 납기 2026-09-18 · 예상 Margin 17.9%</p>
-        </div>
-
-        <label className="mt-5 flex items-center justify-between rounded-xl border border-line p-3.5">
-          <span>
-            <span className="block text-sm font-semibold text-ink">Motion 줄이기</span>
-            <span className="text-xs text-muted">장식 애니메이션을 줄이고 상태 피드백은 유지합니다.</span>
-          </span>
-          <button
-            role="switch"
-            aria-label="Motion 줄이기"
-            aria-checked={app.reducedMotion}
-            onClick={() => app.setReducedMotion(!app.reducedMotion)}
-            className="tap flex h-11 w-14 shrink-0 items-center justify-center rounded-lg"
-          >
-            <span className={`relative block h-6 w-11 rounded-full transition-colors ${app.reducedMotion ? "bg-accent" : "bg-line"}`}>
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${app.reducedMotion ? "left-[22px]" : "left-0.5"}`} />
-            </span>
-          </button>
-        </label>
-      </Card>
-
-      {/* ------------------------------ 앱 설치 ----------------------------- */}
-      <Card title="앱으로 설치" desc="폰 홈 화면에 올려 현장에서 아이콘으로 바로 엽니다.">
-        <InstallCard />
-      </Card>
+      {wizard && <PilotWizard onClose={() => setWizard(false)} />}
 
       {/* --------------------------- 사용자 / 권한 -------------------------- */}
       <Card id="people" title="사용자 · 권한" desc="역할을 바꾸면 메뉴·금액 지표·AX 진입점이 실제로 달라집니다.">
@@ -245,101 +200,6 @@ export default function SettingsPage() {
           </button>
         </div>
       </Card>
-
-      {/* -------------------------------- 데모 ------------------------------ */}
-      <Card id="demo" title="데모" desc="현재 단계와 시연 도구입니다.">
-        <div className="mb-3 rounded-xl bg-canvas px-3.5 py-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-ink-2">현재 단계</span>
-            <span className="rounded-full bg-[var(--ic-sales)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--ink-sales)]">{app.deliveryStage}</span>
-            <span className="text-xs text-muted">{STAGE_LABELS[app.deliveryStage]}</span>
-          </div>
-          {/* Delivery Stage 선언 — DEMO에서는 Baseline 대비 변화를 숨겨 시연 값으로 개선율을 만들지 않는다 */}
-          <div className="mt-2.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Delivery Stage">
-            {(["DEMO", "PILOT", "PRODUCTION"] as DeliveryStage[]).map((st) => (
-              <button
-                key={st}
-                role="radio"
-                aria-checked={app.deliveryStage === st}
-                onClick={() => {
-                  if (st !== "DEMO" && !window.confirm(`${st} 단계로 선언합니다. 실제 프로젝트 데이터가 들어와 있을 때만 사용하세요. 이후 KPI 화면에 Baseline 대비 변화가 표시됩니다.`)) return;
-                  app.setDeliveryStage(st);
-                  toast(`단계: ${st}`);
-                }}
-                className={`tap rounded-full px-3 py-1 text-xs font-semibold ${app.deliveryStage === st ? "bg-shell text-white" : "border border-line text-ink-2 hover:bg-soft"}`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-[0.6875rem] text-muted">DEMO → PILOT(실데이터 일부) → PRODUCTION(실사용). 단계를 올려도 시연 데이터가 실제 성과가 되지는 않습니다 — Baseline은 증빙 화면에서 별도로 잡습니다.</p>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <button
-            onClick={() => window.dispatchEvent(new Event("shine-presentation"))}
-            className="tap hover-lift rounded-xl border border-accent/40 bg-accent/5 p-4 text-left hover:bg-accent/10"
-          >
-            <span className="block text-sm font-bold text-ink">▶ 시연 모드 시작</span>
-            <span className="text-xs text-muted">영업·심사용 11단계 Guided Product Demo</span>
-          </button>
-          <button
-            onClick={() => window.dispatchEvent(new Event("shine-tutorial"))}
-            className="tap hover-lift rounded-xl border border-line p-4 text-left hover:bg-soft"
-          >
-            <span className="block text-sm font-bold text-ink">튜토리얼 다시 보기</span>
-            <span className="text-xs text-muted">5단계 가이드를 실제 화면 위에서 재생</span>
-          </button>
-          <button
-            onClick={() => {
-              // 실데이터를 쓰는 중이면 한 번 더 묻는다 — 예전에는 한 번 누르면 전부 사라졌다 (v20)
-              if ((app.dataMode === "real" || app.pilotStartedAt) && !window.confirm("실제로 입력한 프로젝트·문의·기록까지 모두 시연 초기 상태로 바뀝니다.\n지금 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
-              if (!app.resetDemo()) return;
-              try {
-                localStorage.removeItem("shine-ax-tutorial-seen");
-              } catch {}
-              setResetDone(true);
-              toast("데모 데이터가 초기 상태로 복원되었습니다");
-              setTimeout(() => setResetDone(false), 2500);
-            }}
-            className="tap hover-lift rounded-xl border border-[var(--ic-risk)]/30 p-4 text-left hover:bg-[var(--ic-risk)]/5"
-          >
-            <span className="block text-sm font-bold text-[var(--ink-risk)]">{resetDone ? "초기화 완료 ✓" : "Demo Reset"}</span>
-            <span className="text-xs text-muted">문의·진행 상태·Action 기록·테마를 초기 데모 상태로 복원</span>
-          </button>
-        </div>
-      </Card>
-
-      {/* ------------------------------ PILOT (v19) ----------------------------- */}
-      <section id="pilot" className="scroll-mt-24">
-        <Card title="PILOT — 실데이터로 시작" desc="시연 시드를 숨기고 실제 프로젝트로 4주 운영해 Baseline을 잡습니다.">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-ink-2">데이터 모드</span>
-            <div className="flex rounded-lg border border-line p-0.5" role="radiogroup" aria-label="데이터 모드">
-              {([["demo", "시연 데이터 포함"], ["real", "실데이터만"]] as const).map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={app.dataMode === m}
-                  onClick={() => { app.setDataMode(m); toast(m === "real" ? "시연 시드를 숨겼습니다 — 지우지 않았습니다" : "시연 시드를 다시 보입니다"); }}
-                  className={`tap rounded-md px-3 py-1.5 text-xs font-semibold ${app.dataMode === m ? "bg-shell text-white" : "text-ink-2 hover:bg-soft"}`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="mt-1.5 text-[0.6875rem] text-muted">
-            &lsquo;실데이터만&rsquo;은 시드(프로젝트 9·발주 6·입찰 4)를 숨기기만 합니다. 지우지 않으므로 언제든 다시 켤 수 있습니다.
-            {app.pilotStartedAt && <> PILOT 시작: <b className="text-ink-2">{fmtTime(app.pilotStartedAt)}</b></>}
-          </p>
-          {!app.pilotStartedAt && (
-            <button type="button" onClick={() => setWizard(true)} className="tap btn btn-primary btn-sm mt-3">PILOT 시작하기 →</button>
-          )}
-          <div className="mt-4"><PilotReadiness /></div>
-        </Card>
-      </section>
-      {wizard && <PilotWizard onClose={() => setWizard(false)} />}
 
       {/* ------------------------------- 데이터 ----------------------------- */}
       <Card id="data" title="데이터" desc="백업·합치기부터, 숫자가 어디서 오는지까지입니다.">
@@ -455,6 +315,147 @@ export default function SettingsPage() {
           ))}
         </ul>
         <p className="mt-2 text-[0.6875rem] text-muted">실서비스에서는 GA4 / PostHog / Supabase events 로 같은 이름 그대로 보냅니다.</p>
+      </Card>
+
+      {/* ------------------------------- 화면 ------------------------------- */}
+      <Card id="look" title="화면" desc="Theme · Font Scale · Motion — PC와 모바일, 미리보기 안까지 동일하게 적용됩니다.">
+        <p className="text-xs font-semibold text-ink-2">
+          Theme <span className="text-muted">— Canonical {THEMES.length}종 · 각 6개 토큰</span>
+        </p>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3" role="radiogroup" aria-label="테마 선택">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => app.setTheme(t.id)}
+              role="radio"
+              aria-checked={app.theme === t.id}
+              className={`tap hover-lift rounded-xl border-2 p-3 text-left ${app.theme === t.id ? "border-accent bg-accent/5" : "border-line hover:border-secondary"}`}
+            >
+              {/* 해당 테마의 6개 토큰 실시간 스와치 — shell / primary / secondary / accent / highlight / soft */}
+              <span data-theme={t.id} className="flex gap-1" aria-hidden>
+                {TOKENS.map((v) => (
+                  <span key={v} className="h-5 w-5 rounded-md border border-black/8" style={{ background: `var(${v})` }} />
+                ))}
+              </span>
+              <span className="mt-1.5 block text-[0.6875rem] font-bold text-ink">{t.name}</span>
+              <span className={`text-[0.625rem] ${app.theme === t.id ? "font-semibold text-accent" : "text-muted"}`}>
+                {app.theme === t.id ? "사용 중 ✓" : t.seed}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="mt-2 text-[0.6875rem] leading-relaxed text-muted">
+          테마는 사이드바·강조·선택 상태만 바꿉니다. 본문 글자·표·카드 배경은 어떤 테마에서도 같은 Neutral을 씁니다.
+          번호는 목록 순번이 아니라 표준 팔레트의 원본 번호입니다 — 실제로 쓰지 않는 색(와인·자주 계열)은 뺐고,
+          그 테마를 쓰고 있었다면 가장 가까운 테마로 자동 전환됩니다.
+        </p>
+
+        <p className="mt-5 text-xs font-semibold text-ink-2">Font Scale</p>
+        <div className="mt-2 flex gap-2">
+          {(["md", "lg", "xl"] as FontScale[]).map((f) => (
+            <button
+              key={f}
+              onClick={() => app.setFontScale(f)}
+              aria-pressed={app.fontScale === f}
+              className={`tap flex-1 rounded-lg border py-2.5 font-bold ${
+                app.fontScale === f ? "border-shell bg-shell text-white" : "border-line text-ink-2 hover:bg-soft"
+              } ${f === "md" ? "text-sm" : f === "lg" ? "text-base" : "text-lg"}`}
+            >
+              가 {f === "md" ? "기본" : f === "lg" ? "크게" : "매우 크게"}
+            </button>
+          ))}
+        </div>
+        <div className="mt-2 rounded-xl border border-line bg-canvas p-4">
+          <p className="text-xs text-muted">미리보기 · 현재 {app.fontScale === "md" ? "기본" : app.fontScale === "lg" ? "크게" : "매우 크게"}</p>
+          <p className="mt-1 font-bold text-ink">한국도로교통공단 포항운전면허시험장 사인 개선</p>
+          <p className="mt-0.5 text-sm text-ink-2">제작 단계 · 납기 2026-09-18 · 예상 Margin 17.9%</p>
+        </div>
+
+        <label className="mt-5 flex items-center justify-between rounded-xl border border-line p-3.5">
+          <span>
+            <span className="block text-sm font-semibold text-ink">Motion 줄이기</span>
+            <span className="text-xs text-muted">장식 애니메이션을 줄이고 상태 피드백은 유지합니다.</span>
+          </span>
+          <button
+            role="switch"
+            aria-label="Motion 줄이기"
+            aria-checked={app.reducedMotion}
+            onClick={() => app.setReducedMotion(!app.reducedMotion)}
+            className="tap flex h-11 w-14 shrink-0 items-center justify-center rounded-lg"
+          >
+            <span className={`relative block h-6 w-11 rounded-full transition-colors ${app.reducedMotion ? "bg-accent" : "bg-line"}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${app.reducedMotion ? "left-[22px]" : "left-0.5"}`} />
+            </span>
+          </button>
+        </label>
+      </Card>
+
+      {/* ------------------------------ 앱 설치 ----------------------------- */}
+      <Card title="앱으로 설치" desc="폰 홈 화면에 올려 현장에서 아이콘으로 바로 엽니다.">
+        <InstallCard />
+      </Card>
+
+      {/* -------------------------------- 데모 ------------------------------ */}
+      <Card id="demo" title="데모" desc="현재 단계와 시연 도구입니다.">
+        <div className="mb-3 rounded-xl bg-canvas px-3.5 py-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="text-ink-2">현재 단계</span>
+            <span className="rounded-full bg-[var(--ic-sales)]/12 px-2.5 py-0.5 text-xs font-bold text-[var(--ink-sales)]">{app.deliveryStage}</span>
+            <span className="text-xs text-muted">{STAGE_LABELS[app.deliveryStage]}</span>
+          </div>
+          {/* Delivery Stage 선언 — DEMO에서는 Baseline 대비 변화를 숨겨 시연 값으로 개선율을 만들지 않는다 */}
+          <div className="mt-2.5 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Delivery Stage">
+            {(["DEMO", "PILOT", "PRODUCTION"] as DeliveryStage[]).map((st) => (
+              <button
+                key={st}
+                role="radio"
+                aria-checked={app.deliveryStage === st}
+                onClick={() => {
+                  if (st !== "DEMO" && !window.confirm(`${st} 단계로 선언합니다. 실제 프로젝트 데이터가 들어와 있을 때만 사용하세요. 이후 KPI 화면에 Baseline 대비 변화가 표시됩니다.`)) return;
+                  app.setDeliveryStage(st);
+                  toast(`단계: ${st}`);
+                }}
+                className={`tap rounded-full px-3 py-1 text-xs font-semibold ${app.deliveryStage === st ? "bg-shell text-white" : "border border-line text-ink-2 hover:bg-soft"}`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-[0.6875rem] text-muted">DEMO → PILOT(실데이터 일부) → PRODUCTION(실사용). 단계를 올려도 시연 데이터가 실제 성과가 되지는 않습니다 — Baseline은 증빙 화면에서 별도로 잡습니다.</p>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <button
+            onClick={() => window.dispatchEvent(new Event("shine-presentation"))}
+            className="tap hover-lift rounded-xl border border-accent/40 bg-accent/5 p-4 text-left hover:bg-accent/10"
+          >
+            <span className="block text-sm font-bold text-ink">▶ 시연 모드 시작</span>
+            <span className="text-xs text-muted">영업·심사용 11단계 Guided Product Demo</span>
+          </button>
+          <button
+            onClick={() => window.dispatchEvent(new Event("shine-tutorial"))}
+            className="tap hover-lift rounded-xl border border-line p-4 text-left hover:bg-soft"
+          >
+            <span className="block text-sm font-bold text-ink">튜토리얼 다시 보기</span>
+            <span className="text-xs text-muted">5단계 가이드를 실제 화면 위에서 재생</span>
+          </button>
+          <button
+            onClick={() => {
+              // 실데이터를 쓰는 중이면 한 번 더 묻는다 — 예전에는 한 번 누르면 전부 사라졌다 (v20)
+              if ((app.dataMode === "real" || app.pilotStartedAt) && !window.confirm("실제로 입력한 프로젝트·문의·기록까지 모두 시연 초기 상태로 바뀝니다.\n지금 상태는 설정 > 데이터의 '되돌리기 사본'에 남습니다. 계속할까요?")) return;
+              if (!app.resetDemo()) return;
+              try {
+                localStorage.removeItem("shine-ax-tutorial-seen");
+              } catch {}
+              setResetDone(true);
+              toast("데모 데이터가 초기 상태로 복원되었습니다");
+              setTimeout(() => setResetDone(false), 2500);
+            }}
+            className="tap hover-lift rounded-xl border border-[var(--ic-risk)]/30 p-4 text-left hover:bg-[var(--ic-risk)]/5"
+          >
+            <span className="block text-sm font-bold text-[var(--ink-risk)]">{resetDone ? "초기화 완료 ✓" : "Demo Reset"}</span>
+            <span className="text-xs text-muted">문의·진행 상태·Action 기록·테마를 초기 데모 상태로 복원</span>
+          </button>
+        </div>
       </Card>
 
       {/* --------------------------------- AI ------------------------------- */}

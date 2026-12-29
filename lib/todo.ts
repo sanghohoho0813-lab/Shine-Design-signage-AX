@@ -9,6 +9,7 @@ import type { ResolvedOrder } from "./production";
 import { lastTouched } from "./merge";
 import { outsideTouches } from "./activity";
 import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
+import { buildClients, months } from "./client";
 import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
@@ -149,6 +150,9 @@ export function buildTodo(input: {
       const left = CLOSEOUT_DOCS.filter((d) => !p.closeout?.[d]);
       if (left.length) out.push({ id: "doc-" + p.id, label: `${p.client} 완료 증빙 챙기기`, why: `남은 증빙: ${left.join(" · ")}`, href: "/ax/evidence#closeout", tone: "var(--ic-evidence)" });
     });
+  // v26 — 다시 연락할 거래처. 하루에 한 곳만: 급하지 않은 일이 목록을 덮지 않게
+  const recall = input.backup?.real ? buildClients(projects, [], today).filter((c) => c.recall !== null).sort((a, b) => b.recall! - a.recall!)[0] : undefined;
+  if (recall) out.push({ id: "cl-" + recall.projects[0].id, label: `${recall.name}에 안부 전화`, why: `마지막 기록 뒤 ${months(recall.recall!)} — 설치한 사인 상태와 추가 계획을 물어보세요`, href: "/ax/clients", tone: "var(--ic-crm)" });
   if (input.review)
     out.push({
       id: "week-" + input.review.week,
@@ -173,7 +177,7 @@ export function buildTodo(input: {
       });
   }
   // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
-  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30]];
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30], [/^cl-/, 20]];
   const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
   const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
   return raw

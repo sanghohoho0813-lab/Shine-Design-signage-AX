@@ -65,7 +65,8 @@ export function ActionStateControl({ id, label, compact = false }: { id: string;
 
   return (
     <div className="relative flex items-center gap-1">
-      <ActionStatePill state={state} />
+      {/* 폰의 좁은 줄에서는 첫 상태(추천됨)를 말하지 않는다 — 버튼이 있다는 것이 곧 아직 안 했다는 뜻이다 */}
+      <span className={compact && state === "todo" ? "hidden sm:inline-flex" : "inline-flex"}><ActionStatePill state={state} /></span>
       {next && (
         <button
           onClick={() => set(next)}

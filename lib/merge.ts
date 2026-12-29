@@ -173,7 +173,9 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
   const alive = <T extends { id: string }>(xs: T[]) => xs.filter((x) => !gone.has(x.id));
   const customBids = alive(union(mine.customBids, theirs.customBids));
   summary.bids += customBids.filter((b) => !mine.customBids.some((m) => m.id === b.id)).length;
-  const customOrders = alive(union(mine.customOrders, theirs.customOrders));
+  // 같은 발주를 둘이 고쳤으면 나중에 고친 쪽 — 사양을 적은 사람의 내용이 사라지지 않게
+  const newer = new Map(theirs.customOrders.map((o) => [o.id, o]));
+  const customOrders = alive(union(mine.customOrders.map((o) => { const t = newer.get(o.id); return t && (t.updatedAt ?? "") > (o.updatedAt ?? "") ? t : o; }), theirs.customOrders));
   summary.orders += customOrders.filter((o) => !mine.customOrders.some((m) => m.id === o.id)).length;
   const orderStates = { ...mine.orderStates };
   for (const [id, r] of Object.entries(theirs.orderStates)) {

@@ -105,8 +105,8 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
   const H = compact ? "h2" : "h3"; // 대시보드에서는 첫 구획, 설정에서는 카드 안
   const [open, setOpen] = useState(!compact);
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-5" data-testid="pilot-readiness">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className={`rounded-2xl border border-line bg-surface shadow-sm sm:p-5 ${compact && !open ? "px-4 py-2.5" : "p-4"}`} data-testid="pilot-readiness">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
         <H className="font-bold text-ink">
           PILOT 준비도 <span className="ml-1 text-sm tabular-nums text-accent">{done}/{total}</span>
         </H>
@@ -116,11 +116,11 @@ export function PilotReadiness({ compact = false }: { compact?: boolean }) {
           </button>
         )}
       </div>
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-soft" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="PILOT 준비도">
+      <div className={`h-1.5 overflow-hidden rounded-full bg-soft ${compact ? "mt-1 sm:mt-2" : "mt-2"}`} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label="PILOT 준비도">
         <div className="h-full rounded-full bg-accent transition-[width]" style={{ width: `${(done / total) * 100}%` }} />
       </div>
       {next ? (
-        <p className="mt-2 text-sm text-ink-2" data-testid="pilot-next">
+        <p className={`text-ink-2 ${compact ? "mt-1.5 text-xs sm:mt-2 sm:text-sm" : "mt-2 text-sm"}`} data-testid="pilot-next">
           다음 할 일: <Link href={next.href} className="tap tap-pad font-semibold text-ink underline-offset-2 hover:underline">{next.label}</Link> <span className="text-xs text-muted">({next.detail})</span>
         </p>
       ) : (

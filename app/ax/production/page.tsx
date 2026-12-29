@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { orderHref, orderTitle } from "@/lib/order";
 import { partners, PRODUCTION_STATUSES, ProductionStatus } from "@/lib/data";
 import { useOrders, todayIso as todayLocal } from "@/lib/hooks";
 import { partnerSummary } from "@/lib/production";
@@ -50,8 +52,8 @@ function NewOrderForm({ onDone }: { onDone: () => void }) {
         if (!f.projectId || !f.item.trim() || !f.partner.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(f.due)) { toast("프로젝트·파트너·품목·납기를 입력하세요", "info"); return; }
         const cost = parseAmount(f.cost);
         if (Number.isNaN(cost)) { toast("제작비를 읽지 못했습니다 — 예: 8,200,000 또는 820만", "info"); return; }
-        addOrder({ projectId: f.projectId, item: f.item.trim(), partner: f.partner.trim(), due: f.due, cost, installLink: f.installLink.trim() || "미정" });
-        toast("발주를 등록했습니다 — 설치 일정 '제작 납기'에 올라갑니다");
+        const o = addOrder({ projectId: f.projectId, item: f.item.trim(), partner: f.partner.trim(), due: f.due, cost, installLink: f.installLink.trim() || "미정" });
+        toast(`발주를 등록했습니다 — 목록의 '${orderTitle(o)}'에서 바로 보낼 수 있습니다`);
         onDone();
       }}
     >
@@ -137,7 +139,7 @@ export default function ProductionPage() {
       </PageHeader>
       {adding && <NewOrderForm onDone={() => setAdding(false)} />}
       {/* Context banner — restrained AX photo use */}
-      <div className="relative overflow-hidden rounded-2xl">
+      <div className="relative hidden overflow-hidden rounded-2xl sm:block">
         <img src={IMG.axOperation} alt="제작 파트너 공정 현장" className="h-36 w-full object-cover sm:h-44" style={{ objectPosition: "50% 45%" }} />
         <div className="absolute inset-0 bg-gradient-to-r from-shell/90 to-shell/40" />
         <div className="absolute inset-0 flex flex-col justify-center px-5 sm:px-7">
@@ -227,6 +229,7 @@ export default function ProductionPage() {
                   → {nextOrderStatus(o.status)}
                 </button>
               )}
+              <Link href={orderHref(o.id)} className="tap flex min-h-9 items-center rounded-lg border border-line px-3 py-1.5 text-xs font-semibold text-ink-2" aria-label={`${o.item} ${orderTitle(o)}`}>{orderTitle(o)}</Link>
               {o.custom && o.status === "발주 전" && (
                 <button onClick={() => drop(o)} className="tap rounded-lg px-3 py-1.5 text-xs font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
               )}
@@ -287,6 +290,7 @@ export default function ProductionPage() {
                   ) : (
                     <span className="text-[0.6875rem] text-muted">{o.record ? fmtTime(o.record.at) : "—"}</span>
                   )}
+                  <Link href={orderHref(o.id)} className="tap ml-1 inline-block whitespace-nowrap rounded-md border border-line px-2 py-1 text-[0.6875rem] font-semibold text-ink-2 hover:bg-soft" aria-label={`${o.item} ${orderTitle(o)}`}>{orderTitle(o)}</Link>
                   {o.custom && o.status === "발주 전" && (
                     <button onClick={() => drop(o)} className="tap ml-1 rounded-md px-2 py-1 text-[0.6875rem] font-semibold text-muted hover:bg-soft" aria-label={`${o.item} 발주 지우기`}>지우기</button>
                   )}

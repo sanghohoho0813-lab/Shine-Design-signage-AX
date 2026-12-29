@@ -202,7 +202,7 @@ export default function InquiryPage() {
               disabled={!reachable}
               aria-current={i === step ? "step" : undefined}
               aria-label={`${i + 1}단계 ${t}`}
-              className={`flex-1 text-left ${reachable ? "tap cursor-pointer" : "cursor-default"}`}
+              className={`flex flex-1 flex-col justify-start text-left ${reachable ? "tap cursor-pointer" : "cursor-default"}`}
             >
               <span className={`block h-1.5 rounded-full ${i <= step ? "bg-accent" : "bg-line"}`} />
               <span

@@ -304,6 +304,29 @@ function refreshSeed(p: Project): Project {
   return next;
 }
 
+/* 발주·입찰·문의·기록도 프로젝트와 같은 규칙으로 채운다 (v25). 전에는 id만 확인해서, 칸이 하나 빠진 발주가
+   섞이면 제작 화면 전체가 열리지 않았다 */
+const money = (v: unknown) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? n : 0; };
+const oneOf = <T extends string>(v: unknown, all: readonly T[], d: T): T => ((all as readonly string[]).includes(v as string) ? (v as T) : d);
+const ORDER_STATUS: ProductionStatus[] = ["발주 전", "제작중", "검수대기", "완료", "설치대기"];
+const QC: OrderRecord["qc"][] = ["완료", "대기", "-"];
+export function normalizeOrder(x: Obj): ProductionOrder {
+  const o = x as unknown as ProductionOrder;
+  return { ...o, projectId: str(o.projectId, ""), item: str(o.item, "") || "품목 없음", partner: str(o.partner, "") || "파트너 미정", orderDate: str(o.orderDate, "") || "-", due: str(o.due, "") || "미정", cost: money(o.cost), status: oneOf(o.status, ORDER_STATUS, "발주 전"), qc: oneOf(o.qc, QC, "-"), installLink: str(o.installLink, "") || "미정" };
+}
+export function normalizeBid(x: Obj): CustomBid {
+  const b = x as unknown as CustomBid;
+  return { ...b, institution: str(b.institution, "") || "기관 미정", project: str(b.project, "") || "이름 없는 입찰", deadline: str(b.deadline, "") || "미정", amount: money(b.amount), status: oneOf(b.status, BID_STATUSES, "발굴"), createdAt: iso(b.createdAt) ?? "2026-01-01T00:00:00.000Z" };
+}
+export function normalizeInquiry(x: Obj): Inquiry {
+  const q = x as unknown as Inquiry;
+  const s = (k: keyof Inquiry) => str(q[k], "");
+  const log = rows<NonNullable<Inquiry["statusLog"]>[number]>(q.statusLog, (l) => hasAt(l) && typeof l.status === "string");
+  const { statusLog: _l, ...rest } = q; void _l;
+  return { ...rest, clientType: s("clientType") || "기타", projectType: s("projectType") || "기타", status: s("status"), location: s("location"), schedule: s("schedule"), budget: s("budget"), sites: s("sites"), name: s("name"), org: s("org"), phone: s("phone"), createdAt: s("createdAt") || "2026-01-01", axStatus: oneOf(q.axStatus, ["접수", "검토중", "상담예약"] as const, "접수"), ...(log.length ? { statusLog: log } : {}) };
+}
+const logRows = (v: unknown) => rows<{ status: string; at: string; by?: string }>(v, (l) => hasAt(l) && typeof l.status === "string");
+
 /** 저장값·백업·다른 탭의 내용을 현재 형식으로. 객체가 아니면 null */
 export function normalizeState(raw: unknown): PersistedState | null {
   if (!isObj(raw)) return null;
@@ -330,25 +353,25 @@ export function normalizeState(raw: unknown): PersistedState | null {
     role: s.role === "ceo" || s.role === "staff" || s.role === "customer" ? s.role : d.role,
     reducedMotion: s.reducedMotion === true,
     projects,
-    inquiries: rows<Inquiry>(s.inquiries, hasId),
+    inquiries: rows<Obj>(s.inquiries, hasId).map(normalizeInquiry),
     actionStates,
     actionLog: rows<ActionLogItem>(s.actionLog, (x) => hasId(x) && hasAt(x) && typeof x.state === "string" && (x.state as string) in ACTION_LABELS),
     axOwner: typeof s.axOwner === "string" && s.axOwner.trim() ? s.axOwner : d.axOwner,
     updatedAt: iso(s.updatedAt),
     deliveryStage: s.deliveryStage === "PILOT" || s.deliveryStage === "PRODUCTION" ? s.deliveryStage : "DEMO",
     baselines: rows<BaselineSnapshot>(s.baselines, (x) => hasAt(x) && isObj(x.values)),
-    bidStates: recs<BidRecord>(s.bidStates, (x) => typeof x.status === "string" && Array.isArray(x.log)),
+    bidStates: Object.fromEntries(Object.entries(recs<BidRecord>(s.bidStates, (x) => BID_STATUSES.includes(x.status as BidStatus) && Array.isArray(x.log))).map(([k, r]) => [k, { ...r, log: logRows(r.log) as BidRecord["log"] }])),
     readAlerts: Array.isArray(s.readAlerts) ? s.readAlerts.filter((k): k is string => typeof k === "string") : [],
-    customBids: rows<CustomBid>(s.customBids, hasId),
+    customBids: rows<Obj>(s.customBids, hasId).map(normalizeBid),
     bidChecks: recs<Record<string, boolean>>(s.bidChecks, () => true),
-    customOrders: rows<ProductionOrder>(s.customOrders, hasId),
-    orderStates: recs<OrderRecord>(s.orderStates, (x) => typeof x.status === "string" && Array.isArray(x.log)),
+    customOrders: rows<Obj>(s.customOrders, hasId).map(normalizeOrder),
+    orderStates: Object.fromEntries(Object.entries(recs<OrderRecord>(s.orderStates, (x) => ORDER_STATUS.includes(x.status as ProductionStatus) && Array.isArray(x.log))).map(([k, r]) => { const log = logRows(r.log); return [k, { ...r, qc: oneOf(r.qc, QC, "-"), at: iso(r.at) ?? log[log.length - 1]?.at ?? "2026-01-01T00:00:00.000Z", log }]; })),
     team: team.length ? team : d.team,
     dataMode: s.dataMode === "real" ? "real" : "demo",
     pilotStartedAt: iso(s.pilotStartedAt),
     me: typeof s.me === "string" && s.me.trim() ? s.me : null,
     lastBackupAt: iso(s.lastBackupAt),
-    weeklyReviews: rows<WeeklyReview>(s.weeklyReviews, (x) => hasAt(x) && typeof x.week === "string" && isObj(x.use) && isObj(x.values)),
+    weeklyReviews: rows<WeeklyReview>(s.weeklyReviews, (x) => hasAt(x) && typeof x.week === "string" && isObj(x.use) && isObj(x.values)).map((r) => ({ ...r, decision: str(r.decision, ""), use: { days: money(r.use.days), handled: money(r.use.handled), rate: typeof r.use.rate === "number" ? r.use.rate : null, notes: money(r.use.notes) } })),
     deletedIds: Array.isArray(s.deletedIds) ? s.deletedIds.filter((k): k is string => typeof k === "string") : [],
   };
 }

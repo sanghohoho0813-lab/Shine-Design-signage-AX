@@ -82,7 +82,7 @@ export default function AxDashboard() {
       <div className="order-first flex flex-wrap items-center justify-between gap-2 sm:order-none">
         {role === "ceo" ? (
           <p className="text-sm text-muted">
-            <b className="text-ink">{axOwner} 대표님</b>, 오늘의 샤인디자인입니다 — 확인이 필요한 항목{" "}
+            <b className="text-ink">{axOwner} 대표님</b>, <span className="hidden sm:inline">오늘의 샤인디자인입니다 — </span>확인이 필요한 항목{" "}
             <b className="text-[var(--ink-risk)]">{openCount}건</b>
           </p>
         ) : (
@@ -134,16 +134,16 @@ export default function AxDashboard() {
             const closed = st === "done" || st === "skip";
             const again = effectiveState(actionStates[t.id], todayIso).reopened;
             return (
-              /* 폰에서는 제목이 잘리지 않게 처리 버튼을 아랫줄로 내린다 (v16) */
-              <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 py-2.5">
+              /* 폰: 제목은 줄을 바꿔 다 보이고, 처리 버튼은 오른쪽 끝에 엄지 닿는 곳에 (v25 — 한 건이 네 줄이던 것을 두 줄로) */
+              <li key={t.id} className="flex items-center gap-2.5 py-2 sm:gap-3 sm:py-2.5">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: closed ? "var(--line)" : t.tone }} aria-hidden />
-                <Link href={t.href} className="tap min-w-0 flex-1 basis-[calc(100%-1.75rem)] sm:basis-auto">
+                <Link href={t.href} className="tap min-w-0 flex-1">
                   <p className={`text-sm font-semibold ${closed ? "text-muted line-through" : "text-ink"}`}>{t.label}</p>
-                  <p className="truncate text-[0.6875rem] text-muted">{t.why}</p>
-                  {again && <p className="text-[0.6875rem] font-semibold text-[var(--ink-sales)]" data-testid="todo-again">↻ 전에 처리했지만 상황이 그대로라 다시 올라왔습니다</p>}
+                  <p className="line-clamp-2 text-[0.6875rem] text-muted sm:truncate">{t.why}</p>
+                  {again && <p className="text-[0.6875rem] font-semibold text-[var(--ink-sales)]" data-testid="todo-again">↻ <span className="sm:hidden">그대로라 다시 올라옴</span><span className="hidden sm:inline">전에 처리했지만 상황이 그대로라 다시 올라왔습니다</span></p>}
                 </Link>
                 {/* 추천됨 → 확인 → 실행중 → 완료 / 보류 / 무시 — 무엇을 했는지가 남는다 */}
-                <span className="ml-auto flex items-center">
+                <span className="ml-auto flex shrink-0 items-center">
                   <ActionStateControl id={t.id} label={t.label} compact />
                 </span>
               </li>

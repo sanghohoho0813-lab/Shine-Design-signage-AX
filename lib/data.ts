@@ -354,6 +354,11 @@ export interface ProductionOrder {
   status: ProductionStatus;
   qc: "완료" | "대기" | "-";
   installLink: string;
+  /** 발주서에 적는 사양(한 줄에 하나) · 납품 장소 · 전달 사항 (v25) */
+  detail?: string;
+  place?: string;
+  memo?: string;
+  updatedAt?: string;
   risk?: string;
 }
 

@@ -191,7 +191,7 @@ export default function EvidencePage() {
         ))}
       </div>
 
-      <div className="no-print relative overflow-hidden rounded-2xl">
+      <div className="no-print relative hidden overflow-hidden rounded-2xl sm:block">
         <img src={IMG.axEvidence} alt="프로젝트 증빙 리포트" className="h-36 w-full object-cover sm:h-44" style={{ objectPosition: "50% 40%" }} />
         <div className="absolute inset-0 bg-gradient-to-r from-shell/90 to-shell/40" />
         <div className="absolute inset-0 flex flex-col justify-center px-5 sm:px-7">
@@ -202,17 +202,53 @@ export default function EvidencePage() {
         </div>
       </div>
 
-      {/* Closed loop diagram */}
-      <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
-        <h3 className="font-bold text-ink">Closed Loop — 완료가 곧 다음 수주의 자산</h3>
-        <div className="mt-4 flex flex-wrap items-center gap-2 text-[0.75rem] font-semibold">
-          {["고객 문의", "프로젝트 Pipeline", "디자인·견적", "제작 파트너", "설치", "증빙", "포트폴리오 자산", "다음 입찰·영업"].map((s, i, arr) => (
-            <span key={s} className="flex items-center gap-2">
-              <span className={`rounded-full px-3 py-1.5 ${i >= 5 ? "bg-accent/15 text-accent" : "bg-soft text-ink-2"}`}>{s}</span>
-              {i < arr.length - 1 && <span className="text-muted" aria-hidden>→</span>}
-            </span>
-          ))}
+      {/* Completed → evidence records */}
+      <section id="closeout" className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-sm">
+        <div className="flex items-center justify-between">
+          <h3 className="font-bold text-ink">완료 프로젝트 증빙 <span className="text-xs font-normal text-muted">({completed.length}건)</span></h3>
+          <Link href="/ax/pipeline" className="tap tap-pad text-xs font-semibold text-muted hover:text-ink">파이프라인 →</Link>
         </div>
+        {completed.length === 0 ? (
+          <p className="mt-4 rounded-xl bg-canvas p-4 text-sm text-muted">
+            아직 완료 처리된 프로젝트가 없습니다. 파이프라인에서 프로젝트를 완료하면 이곳에 증빙 레코드가 생성됩니다.
+          </p>
+        ) : (
+          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
+            {completed.map((p) => (
+              <li key={p.id} className="rounded-xl border border-line p-4">
+                <div className="flex items-start justify-between">
+                  <div>
+                    <p className="font-bold text-ink">{p.client}</p>
+                    <p className="text-sm text-ink-2">{p.name}</p>
+                  </div>
+                  <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-evidence)]">완료</span>
+                </div>
+                {/* 사람이 확인한 서류만 ✓ — 예전에는 완료하면 4종이 모두 있는 것처럼 표시됐다 (v20) */}
+                <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem]" role="group" aria-label={`${p.client} 완료 증빙`}>
+                  {CLOSEOUT_DOCS.map((d) => {
+                    const at = p.closeout?.[d];
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={!!at}
+                        onClick={() => setCloseout(p.id, d, !at)}
+                        className={`tap flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left ${at ? "border-transparent bg-[var(--ic-evidence)]/10 font-semibold text-ink" : "border-line bg-surface text-muted hover:bg-soft"}`}
+                      >
+                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.625rem] font-black ${at ? "border-[var(--ic-evidence)] bg-[var(--ic-evidence)] text-white" : "border-line"}`} aria-hidden>{at ? "✓" : ""}</span>
+                        <span className="min-w-0">{d}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {photoCount(p) > 0 && <Link href={boardHref(p.id)} className="tap mt-2 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-2 hover:bg-soft"><span>사진 {photoCount(p)}장{photoCount(p, "준공") ? ` · 준공 ${photoCount(p, "준공")}` : ""}</span><span className="text-accent">사진대지 →</span></Link>}
+                <p className="mt-2 text-[0.6875rem] text-muted">확인한 증빙 {docsOf(p)}/{CLOSEOUT_DOCS.length} — 실제로 받아 둔 것만 체크하세요</p>
+                <p className="mt-1 text-[0.6875rem] text-muted">→ 고객 사이트 &lsquo;최근 완료된 프로젝트&rsquo;와 입찰 유사실적에 연결됨</p>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {/* Money KPI 계약 — Baseline 없이는 개선율을 말하지 않는다 */}
@@ -309,53 +345,17 @@ export default function EvidencePage() {
         )}
       </section>
 
-      {/* Completed → evidence records */}
-      <section id="closeout" className="scroll-mt-24 rounded-2xl border border-line bg-surface p-5 shadow-sm">
-        <div className="flex items-center justify-between">
-          <h3 className="font-bold text-ink">완료 프로젝트 증빙 <span className="text-xs font-normal text-muted">({completed.length}건)</span></h3>
-          <Link href="/ax/pipeline" className="tap tap-pad text-xs font-semibold text-muted hover:text-ink">파이프라인 →</Link>
+      {/* Closed loop diagram */}
+      <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+        <h3 className="font-bold text-ink">Closed Loop — 완료가 곧 다음 수주의 자산</h3>
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-[0.75rem] font-semibold">
+          {["고객 문의", "프로젝트 Pipeline", "디자인·견적", "제작 파트너", "설치", "증빙", "포트폴리오 자산", "다음 입찰·영업"].map((s, i, arr) => (
+            <span key={s} className="flex items-center gap-2">
+              <span className={`rounded-full px-3 py-1.5 ${i >= 5 ? "bg-accent/15 text-accent" : "bg-soft text-ink-2"}`}>{s}</span>
+              {i < arr.length - 1 && <span className="text-muted" aria-hidden>→</span>}
+            </span>
+          ))}
         </div>
-        {completed.length === 0 ? (
-          <p className="mt-4 rounded-xl bg-canvas p-4 text-sm text-muted">
-            아직 완료 처리된 프로젝트가 없습니다. 파이프라인에서 프로젝트를 완료하면 이곳에 증빙 레코드가 생성됩니다.
-          </p>
-        ) : (
-          <ul className="mt-4 grid gap-3 lg:grid-cols-2">
-            {completed.map((p) => (
-              <li key={p.id} className="rounded-xl border border-line p-4">
-                <div className="flex items-start justify-between">
-                  <div>
-                    <p className="font-bold text-ink">{p.client}</p>
-                    <p className="text-sm text-ink-2">{p.name}</p>
-                  </div>
-                  <span className="rounded-full bg-[var(--ic-evidence)]/12 px-2 py-0.5 text-[0.625rem] font-bold text-[var(--ink-evidence)]">완료</span>
-                </div>
-                {/* 사람이 확인한 서류만 ✓ — 예전에는 완료하면 4종이 모두 있는 것처럼 표시됐다 (v20) */}
-                <div className="mt-3 grid grid-cols-2 gap-2 text-[0.6875rem]" role="group" aria-label={`${p.client} 완료 증빙`}>
-                  {CLOSEOUT_DOCS.map((d) => {
-                    const at = p.closeout?.[d];
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={!!at}
-                        onClick={() => setCloseout(p.id, d, !at)}
-                        className={`tap flex min-h-9 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-left ${at ? "border-transparent bg-[var(--ic-evidence)]/10 font-semibold text-ink" : "border-line bg-surface text-muted hover:bg-soft"}`}
-                      >
-                        <span className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border text-[0.625rem] font-black ${at ? "border-[var(--ic-evidence)] bg-[var(--ic-evidence)] text-white" : "border-line"}`} aria-hidden>{at ? "✓" : ""}</span>
-                        <span className="min-w-0">{d}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-                {photoCount(p) > 0 && <Link href={boardHref(p.id)} className="tap mt-2 flex items-center justify-between rounded-lg border border-line px-3 py-2 text-xs font-semibold text-ink-2 hover:bg-soft"><span>사진 {photoCount(p)}장{photoCount(p, "준공") ? ` · 준공 ${photoCount(p, "준공")}` : ""}</span><span className="text-accent">사진대지 →</span></Link>}
-                <p className="mt-2 text-[0.6875rem] text-muted">확인한 증빙 {docsOf(p)}/{CLOSEOUT_DOCS.length} — 실제로 받아 둔 것만 체크하세요</p>
-                <p className="mt-1 text-[0.6875rem] text-muted">→ 고객 사이트 &lsquo;최근 완료된 프로젝트&rsquo;와 입찰 유사실적에 연결됨</p>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
 
       {/* Portfolio asset count */}

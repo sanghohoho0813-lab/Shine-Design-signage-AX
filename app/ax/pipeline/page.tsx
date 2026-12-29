@@ -24,6 +24,7 @@ export default function PipelinePage() {
   const [selId, setSelId] = useState<string | null>(null);
   /* v19 — 등록·CSV / v20 — 보관함 */
   const [creating, setCreating] = useState(false);
+  const [forClient, setForClient] = useState("");
   const [importing, setImporting] = useState(false);
   const [vault, setVault] = useState(false);
   const canSeeMoney = role !== "staff";
@@ -82,21 +83,6 @@ export default function PipelinePage() {
         stat={`진행 ${projects.filter((p) => p.stage !== "완료").length}건 / 총 ${projects.length}건`}
       >
         <div className="flex flex-wrap items-center gap-2">
-          {projects.length > 0 && (
-          <label className="flex items-center gap-1.5 text-xs text-muted">
-            정렬
-            <select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as typeof sort)}
-              className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-2 outline-none focus-visible:border-accent"
-              aria-label="정렬 기준"
-            >
-              <option value="deadline">납기 임박순</option>
-              <option value="budget">금액 높은순</option>
-              <option value="risk">리스크 높은순</option>
-            </select>
-          </label>
-          )}
           <button onClick={() => setImporting(true)} className="tap btn btn-ghost btn-sm" aria-label="CSV로 프로젝트 가져오기">⬆ CSV</button>
           <button onClick={() => setCreating(true)} className="tap btn btn-primary btn-sm">＋ 새 프로젝트</button>
           {projects.length > 0 && (
@@ -111,7 +97,7 @@ export default function PipelinePage() {
                   view === v ? "bg-shell text-white" : "text-muted hover:text-ink"
                 }`}
               >
-                {v === "list" ? "☰ 리스트" : "▦ 보드"}
+                <span aria-hidden>{v === "list" ? "☰" : "▦"}</span><span className="max-sm:sr-only"> {v === "list" ? "리스트" : "보드"}</span>
               </button>
             ))}
           </div>
@@ -126,14 +112,24 @@ export default function PipelinePage() {
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted [&>svg]:h-4 [&>svg]:w-4" aria-hidden>{Icons.search}</span>
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} className="input pl-9" aria-label="프로젝트 검색" placeholder="발주처·사업명·메모 (초성 ㅎㄴㅅ도 됩니다)" enterKeyHint="search" autoComplete="off" />
           </label>
-          <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted">
+          <div className="flex w-full items-center gap-3 sm:w-auto">
+          <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted sm:flex-none">
             담당
-            <select value={owner} onChange={(e) => setWho(e.target.value)} className="rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-semibold text-ink-2 outline-none focus-visible:border-accent" aria-label="담당자 필터">
+            <select value={owner} onChange={(e) => setWho(e.target.value)} className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-semibold text-ink-2 outline-none focus-visible:border-accent" aria-label="담당자 필터">
               <option value="전체">전체</option>
               {me && team.includes(me) && <option value={me}>나 ({me})</option>}
               {owners.filter((o) => o !== me).map((o) => <option key={o} value={o}>{o === "미배정" ? "배정 필요" : o}</option>)}
             </select>
           </label>
+            <label className="flex min-w-0 flex-1 items-center gap-1.5 text-xs text-muted sm:flex-none">
+              정렬
+              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="min-w-0 flex-1 rounded-lg border border-line bg-surface px-2.5 py-2 text-xs font-semibold text-ink-2 outline-none focus-visible:border-accent" aria-label="정렬 기준">
+                <option value="deadline">납기 임박순</option>
+                <option value="budget">금액 높은순</option>
+                <option value="risk">리스크 높은순</option>
+              </select>
+            </label>
+          </div>
           {narrowed && (
             <p className="w-full text-xs text-ink-2" role="status" data-testid="search-count">
               {matched.length}건 찾음 <button type="button" onClick={clear} className="tap tap-pad ml-1 font-semibold text-ink underline underline-offset-2">조건 지우기</button>
@@ -144,12 +140,12 @@ export default function PipelinePage() {
 
       {/* Stage strip — 클릭하면 해당 단계만 필터 (프로젝트가 없으면 0만 늘어선 칩은 숨긴다) */}
       {projects.length > 0 && (
-      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="단계 필터">
+      <div className="flex flex-wrap gap-1.5 max-sm:-mx-4 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-4 max-sm:pb-1 scrollbar-thin" role="tablist" aria-label="단계 필터">
         <button
           role="tab"
           aria-selected={stageFilter === "전체"}
           onClick={() => setStageFilter("전체")}
-          className={`tap rounded-full px-3 py-1.5 text-xs font-semibold ${
+          className={`tap shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${
             stageFilter === "전체" ? "bg-shell text-white" : "border border-line bg-surface text-ink-2 hover:bg-soft"
           }`}
         >
@@ -163,7 +159,7 @@ export default function PipelinePage() {
               role="tab"
               aria-selected={stageFilter === s}
               onClick={() => setStageFilter(stageFilter === s ? "전체" : s)}
-              className={`tap flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ${
+              className={`tap flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-semibold ${
                 stageFilter === s ? "bg-shell text-white" : "border border-line bg-surface text-ink-2 hover:bg-soft"
               }`}
             >
@@ -317,17 +313,17 @@ export default function PipelinePage() {
       </p>
 
       {creating && (
-        <Overlay onClose={() => setCreating(false)} align="right" labelledBy="new-proj-title">
+        <Overlay onClose={() => { setCreating(false); setForClient(""); }} align="right" labelledBy="new-proj-title">
           <div className="anim-drawer-r flex h-dvh w-[min(94vw,520px)] flex-col overflow-y-auto bg-surface shadow-2xl">
             <div className="sheet-head flex items-start justify-between gap-3 border-b border-line p-5">
               <div>
                 <h3 id="new-proj-title" className="text-lg font-black text-ink">새 프로젝트 등록</h3>
                 <p className="mt-0.5 text-xs text-muted">필수는 발주처·사업명뿐입니다. 나머지는 나중에 채워도 됩니다.</p>
               </div>
-              <button onClick={() => setCreating(false)} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
+              <button onClick={() => { setCreating(false); setForClient(""); }} className="tap rounded-lg p-2 text-muted hover:bg-soft" aria-label="닫기">✕</button>
             </div>
             <div className="p-5">
-              <ProjectForm onDone={() => setCreating(false)} onCreated={(p) => { clear(); setTimeout(() => setSelId(p.id), 50); }} />
+              <ProjectForm client={forClient} onDone={() => { setCreating(false); setForClient(""); }} onCreated={(p) => { clear(); setTimeout(() => setSelId(p.id), 50); }} />
             </div>
           </div>
         </Overlay>
@@ -352,21 +348,21 @@ export default function PipelinePage() {
       {current && <ProjectDrawer project={current} onClose={() => setSelId(null)} />}
       {vault && <ArchiveSheet onClose={() => setVault(false)} />}
       <Suspense fallback={null}>
-        <OpenFromLink onNew={() => setCreating(true)} onOpen={openById} />
+        <OpenFromLink onNew={(c) => { setForClient(c); setCreating(true); }} onOpen={openById} />
       </Suspense>
     </div>
   );
 }
 
 /** ?new=1 · ?open=<id> · ?vault=1 — 할 일·알림·검색에서 그 프로젝트로 바로 온다. 처리한 뒤 주소에서 지운다 */
-function OpenFromLink({ onNew, onOpen }: { onNew: () => void; onOpen: (id: string) => void }) {
+function OpenFromLink({ onNew, onOpen }: { onNew: (client: string) => void; onOpen: (id: string) => void }) {
   const q = useSearchParams();
   const router = useRouter();
   const isNew = q.get("new") === "1";
   const id = q.get("open");
   useEffect(() => {
     if (!isNew && !id) return;
-    if (isNew) onNew();
+    if (isNew) onNew(q.get("client") ?? "");
     if (id) onOpen(id);
     router.replace("/ax/pipeline", { scroll: false });
     // eslint-disable-next-line react-hooks/exhaustive-deps

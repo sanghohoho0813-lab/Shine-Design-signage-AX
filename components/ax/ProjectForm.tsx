@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { STAGES, PROJECT_CATEGORIES, type Project, type Stage, type Risk } from "@/lib/data";
 import { useApp, type NewProject } from "@/lib/store";
 import { toast } from "@/components/Toast";
-import { isDate } from "@/lib/date";
+import { isDate, localDate } from "@/lib/date";
+import { buildClients, findClient } from "@/lib/client";
 import { amountHint, parseAmount } from "@/lib/amount";
 
 /* ---------------------------------------------------------------------------
@@ -15,18 +16,23 @@ import { amountHint, parseAmount } from "@/lib/amount";
 
 export function ProjectForm({
   project,
+  client = "",
   onDone,
   onCreated,
 }: {
+  /** 거래처 화면에서 왔을 때 — 발주처와 그쪽 연락처를 채워 둔다 (v26) */
+  client?: string;
   /** 있으면 수정, 없으면 새로 등록 */
   project?: Project;
   onDone: () => void;
   onCreated?: (p: Project) => void;
 }) {
-  const { addProject, updateProject, team, me, role } = useApp();
+  const { addProject, updateProject, team, me, role, projects, archivedProjects } = useApp();
   const editing = !!project;
+  const clients = useMemo(() => buildClients(projects, archivedProjects, localDate()), [projects, archivedProjects]);
+  const from = client ? findClient(clients, client) : null;
   const [f, setF] = useState({
-    client: project?.client ?? "",
+    client: project?.client ?? client,
     name: project?.name ?? "",
     category: project?.category ?? "",
     stage: (project?.stage ?? "문의") as Stage,
@@ -36,11 +42,12 @@ export function ProjectForm({
     owner: project?.owner ?? (me && team.includes(me) ? me : (team[0] ?? "미배정")),
     risk: (project?.risk ?? "낮음") as Risk,
     riskNote: project?.riskNote ?? "",
-    contactName: project?.contact?.name ?? "",
-    contactPhone: project?.contact?.phone ?? "",
-    contactEmail: project?.contact?.email ?? "",
+    contactName: project?.contact?.name ?? from?.contact?.name ?? "",
+    contactPhone: project?.contact?.phone ?? from?.contact?.phone ?? "",
+    contactEmail: project?.contact?.email ?? from?.contact?.email ?? "",
   });
   const hint = amountHint(f.budget);
+  const known = findClient(clients, f.client);
   const [tried, setTried] = useState(false);
   const owners = Array.from(new Set([...team, ...(project && !team.includes(project.owner) ? [project.owner] : []), "미배정"]));
   const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF((x) => ({ ...x, [k]: v }));
@@ -107,9 +114,17 @@ export function ProjectForm({
             aria-label="발주처"
             aria-invalid={tried && missing.client}
             placeholder="예: 남양주시청"
-            autoComplete="organization"
+            autoComplete="off"
+            list="project-clients"
             enterKeyHint="next"
           />
+          <datalist id="project-clients">{clients.map((c) => <option key={c.key} value={c.name} />)}</datalist>
+          {!editing && known && (
+            <span className="mt-1 flex flex-wrap items-center gap-x-2 font-normal text-muted" data-testid="known-client">
+              거래처 · 지금까지 {known.projects.length}건
+              {known.contact && !f.contactName && !f.contactPhone && <button type="button" onClick={() => setF((x) => ({ ...x, contactName: known.contact?.name ?? "", contactPhone: known.contact?.phone ?? "", contactEmail: known.contact?.email ?? "" }))} className="tap tap-pad font-semibold text-accent underline underline-offset-2">연락처 가져오기</button>}
+            </span>
+          )}
         </label>
         <label className="text-xs font-semibold text-ink-2">
           사업명 <span className="text-[var(--ink-risk)]">*</span>

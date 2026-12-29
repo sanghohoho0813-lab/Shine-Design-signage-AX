@@ -701,6 +701,15 @@ a {
 .paper-terms dt { font-weight: 700; }
 .paper-terms dd { white-space: pre-wrap; }
 
+/* 발주서 (v25) — 견적서 종이를 그대로 쓰고 항목표와 사양 목록만 더한다 */
+.paper-kv { margin-top: 1.4em; }
+.paper-kv th { width: 8em; text-align: left !important; }
+.paper-h { margin-top: 1.4em; border-bottom: 1px solid #16181d; padding-bottom: 0.25em; font-size: 1.1em; font-weight: 800; }
+.paper-ol { margin-top: 0.5em; padding-left: 1.6em; list-style: decimal; }
+.paper-ol li { border-bottom: 1px solid #e3e5ea; padding: 0.4em 0; break-inside: avoid; }
+.paper-memo { margin-top: 0.5em; white-space: pre-wrap; }
+.paper-none { margin-top: 0.5em; color: #5d6573; }
+
 /* 사진대지 (v24) — 쪽마다 머리글이 되풀이되고, 컷 수에 따라 사진 높이만 달라진다. 인쇄에서만 보인다 */
 .sheet-photos { padding: 0 0.4mm; font-size: 9.5pt; color: #16181d; background: #fff; break-after: page; }
 .sheet-photos:last-child { break-after: auto; }

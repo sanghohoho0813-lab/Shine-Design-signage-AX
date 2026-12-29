@@ -2,7 +2,7 @@
    실행: npm run qa:unit   (자세히: VERBOSE=1) */
 process.env.TZ = "Asia/Seoul";
 import { loadLib, suite } from "./ts-load.mjs";
-const L = await loadLib("quote", "data", "state", "merge", "todo", "activity", "evidence", "kpi", "weekly", "undo");
+const L = await loadLib("quote", "data", "state", "merge", "todo", "activity", "evidence", "kpi", "weekly", "undo", "order");
 const { ok, finish } = suite();
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const at = (d, t = "10:00:00") => `${d}T${t}+09:00`;
@@ -107,5 +107,18 @@ ok("activity: a back-dated quote counts as use today, not in the week it claims"
 ok("kpi: an order that was later archived still counts as won", L.kpiNow([{ fromInquiry: true, stage: "승인", budget: 0 }], [{ id: "a" }, { id: "b" }], () => null, {}, 1, [{ stage: "완료" }])["inquiry-conv"] === "100%");
 const ag = L.agenda([{ ...wait, updatedAt: iso("2026-09-08") }], ["박실장"], T);
 ok("weekly: waiting quote on the agenda once, without a second 'no activity' line", ag[0].reasons.join().includes("견적 보내고 7일째") && !ag[0].reasons.join().includes("기록 없음"));
+
+/* ------------------------------- 발주서 (v25) ------------------------------- */
+const O = (x = {}) => ({ id: "mc-abcx7k2", projectId: "p", item: "채널간판 1식", partner: "대성금속", orderDate: "2026-09-15", due: "2026-09-30", cost: 6200000, status: "발주 전", qc: "-", installLink: "미정", ...x });
+ok("order: outside partner gets a 발주서, our own factory a 제작 지시서", L.orderTitle(O()) === "발주서" && L.orderTitle(O({ partner: "화성 공장 (조립 라인)" })) === "제작 지시서" && L.orderTitle(O({ partner: "자체 제작" })) === "제작 지시서");
+ok("order no: from the date and the order's own id", L.orderNo(O()) === "PO-260915-X7K2" && L.orderNo(O({ orderDate: "-" })) === "PO-000000-X7K2");
+const withQuote = P("p", { quotes: [Q("a", { lines: [line("종합안내사인", 3, 4120000, { spec: "갈바 1200×2100", unit: "개소" }), line("설치비", 1, 6500000), line("디자인·시안비", 1, 500000)] })] });
+const got = L.linesFromQuote(withQuote);
+ok("order: quote lines come over without a price, and without what we do ourselves", got === "종합안내사인 · 갈바 1200×2100 · 3개소", got);
+const sh = L.orderSheet(O({ detail: got + "\n\n 색상 7540C ", place: "현장 직납" }), withQuote, false), txt = L.orderMessage(sh, O({ memo: "샘플 먼저" }), { name: "㈜샤인디자인", tel: "02-1" });
+ok("order message: same facts as the paper; no cost when switched off, never the customer's price", sh.detail.length === 2 && txt.includes("현장: 하남도서관 층별 안내사인") && txt.includes("납품 장소: 현장 직납") && txt.includes("- 색상 7540C") && txt.includes("샘플 먼저") && !/6,200,000|4,120,000|제작비/.test(txt));
+ok("order message: cost shown when asked, marked as VAT separate", L.orderMessage(L.orderSheet(O(), withQuote, true), O(), { name: "a", tel: "1" }).includes("제작비: 6,200,000원 (부가세 별도)"));
+const S0 = (orders) => L.normalizeState({ dataMode: "real", projects: [], customOrders: orders });
+ok("merge: the later edit of an order sheet wins", L.mergeStates(S0([O({ detail: "옛", updatedAt: "2026-09-15T01:00:00Z" })]), S0([O({ detail: "새", updatedAt: "2026-09-15T02:00:00Z" })])).state.customOrders[0].detail === "새" && L.mergeStates(S0([O({ detail: "내 것", updatedAt: "2026-09-15T03:00:00Z" })]), S0([O({ detail: "새", updatedAt: "2026-09-15T02:00:00Z" })])).state.customOrders[0].detail === "내 것");
 
 finish();

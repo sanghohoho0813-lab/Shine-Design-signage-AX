@@ -108,6 +108,8 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   setOrderState: (id: string, patch: { status?: ProductionStatus; qc?: OrderRecord["qc"] }, seed: { status: ProductionStatus; qc: OrderRecord["qc"] }) => void;
   /** v20 — 입찰·발주 기록을 직전으로. 낙찰로 막 생긴 프로젝트도 손대지 않았으면 함께 없앤다 */
   undoRecord: (kind: "bid" | "order", id: string, prev: BidRecord | OrderRecord | undefined, opts?: { force?: boolean }) => boolean;
+  /** v25 — 발주서 내용(사양·납품 장소·전달 사항). 직접 등록한 발주만 */
+  updateOrder: (id: string, patch: Pick<Partial<ProductionOrder>, "detail" | "place" | "memo">) => void;
   /** v20 — 직접 등록한 발주·입찰을 지운다. 되돌리는 함수를 돌려준다 */
   removeOrder: (id: string) => () => void;
   removeBid: (id: string) => () => void;
@@ -696,6 +698,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_undo", { id, kind });
         return true;
       },
+      updateOrder: (id, patch) => mut((x, at) => ({ customOrders: x.customOrders.map((o) => (o.id === id ? { ...o, ...patch, updatedAt: at } : o)) })),
       removeOrder: (id) => {
         const order = now.current.customOrders.find((o) => o.id === id);
         mut((x) => ({ customOrders: x.customOrders.filter((o) => o.id !== id), deletedIds: Array.from(new Set([...x.deletedIds, id])) }));

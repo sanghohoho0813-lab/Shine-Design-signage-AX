@@ -8,6 +8,7 @@ import { similarRecords, matchLevel, type ResolvedBid } from "@/lib/bids";
 import { useBids } from "@/lib/hooks";
 import { EmptyState } from "@/components/ax/EmptyState";
 import { Overlay } from "@/components/Overlay";
+import { Stat } from "@/components/ax/Stat";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { toast, toastUndo } from "@/components/Toast";
@@ -322,15 +323,3 @@ export default function BidsPage() {
   );
 }
 
-function Stat({ label, value, sub, bar, accent }: { label: string; value: string; sub?: string; bar: string; accent?: boolean }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-line bg-surface p-4 pl-5 shadow-sm">
-      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: bar }} aria-hidden />
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 text-xl font-black tabular-nums ${accent ? "" : "text-ink"}`} style={accent ? { color: ink(bar) } : undefined}>
-        {value}
-      </p>
-      {sub && <p className="mt-0.5 text-[0.6875rem] text-muted">{sub}</p>}
-    </div>
-  );
-}

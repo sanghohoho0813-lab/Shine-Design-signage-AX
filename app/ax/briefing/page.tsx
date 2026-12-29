@@ -130,15 +130,15 @@ export default function BriefingPage() {
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3 rounded-2xl bg-shell p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-2xl bg-shell px-4 py-3 sm:items-start sm:p-5">
         <div className="min-w-0">
           <h2 className="font-black text-nav-active">AI 브리핑 — 오늘의 판단</h2>
-          <p className="mt-1 max-w-xl text-xs leading-relaxed text-nav-inactive">
+          <p className="mt-1 hidden max-w-xl text-xs leading-relaxed text-nav-inactive sm:block">
             5개의 규칙 엔진(Project Risk · Margin Guard · Bid Readiness · Schedule Guard · Next Action)이 무엇을(What) →
             왜(Why) → 무엇을 할지(Action) 순서로 알려줍니다.
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:shrink-0 sm:flex-col sm:items-end">
           <AiReadyBadge dark />
           <Provenance dark />
         </div>

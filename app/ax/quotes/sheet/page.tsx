@@ -19,6 +19,7 @@ import { AxSkeleton } from "@/components/ax/Skeleton";
 import { EmptyState } from "@/components/ax/EmptyState";
 import { WhoAmI } from "@/components/ax/Timeline";
 import { QuoteEditor } from "@/components/ax/quote/QuoteEditor";
+import { PaperPreview } from "@/components/ax/quote/PaperPreview";
 import { StatusChip } from "@/components/ax/quote/StatusChip";
 import { QuotePaper } from "@/components/ax/quote/QuotePaper";
 
@@ -102,7 +103,6 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
 
   /* ------------------------------- 화면 ------------------------------- */
   const [tab, setTab] = useState<"write" | "see">("write");
-  const [zoom, setZoom] = useState(false);
   const [sending, setSending] = useState(false);
   const [printed, setPrinted] = useState(false);
   const [seal, setSeal] = useState<string | null>(null);
@@ -191,7 +191,7 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
 
         {sent ? (
           <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="order-2 min-w-0 xl:order-1"><Preview zoom={zoom} setZoom={setZoom}><QuotePaper quote={view} seal={seal} demo={demo} /></Preview></div>
+            <div className="order-2 min-w-0 xl:order-1"><PaperPreview><QuotePaper quote={view} seal={seal} demo={demo} /></PaperPreview></div>
             <aside className="order-1 space-y-4 xl:order-2" data-testid="sent-card" aria-label="보낸 기록">
               <div className="rounded-2xl border border-line bg-surface p-4 shadow-sm">
                 <h3 className="font-bold text-ink">{view.rev}차 견적서 · 보냄</h3>
@@ -226,7 +226,7 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
                 <button type="button" onClick={remove} className="tap w-full rounded-xl border border-dashed border-line py-2.5 text-xs font-semibold text-muted hover:bg-soft hover:text-ink">{stored ? "🗑 이 초안 지우기" : "그만두기"}</button>
               </div>
               <div className={`min-w-0 space-y-4 xl:sticky xl:top-[calc(var(--ax-topbar-h,3.5rem)+1rem)] xl:block xl:max-h-[calc(100dvh-var(--ax-topbar-h,3.5rem)-7rem)] xl:overflow-y-auto ${tab === "see" ? "" : "hidden"}`}>
-                <Preview zoom={zoom} setZoom={setZoom}><QuotePaper quote={q} seal={seal} demo={demo} /></Preview>
+                <PaperPreview><QuotePaper quote={q} seal={seal} demo={demo} /></PaperPreview>
                 <SealCard seal={seal} setSeal={setSeal} demo={demo} />
               </div>
             </div>
@@ -255,19 +255,6 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
   );
 }
 
-function Preview({ zoom, setZoom, children }: { zoom: boolean; setZoom: (v: boolean) => void; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="mb-2 flex items-center justify-between xl:hidden">
-        <p className="text-xs text-muted">A4 한 장이 이렇게 나갑니다</p>
-        <button type="button" onClick={() => setZoom(!zoom)} aria-pressed={zoom} className="tap btn btn-ghost btn-sm">{zoom ? "⤡ 한눈에" : "⤢ 크게"}</button>
-      </div>
-      <div className="overflow-x-auto rounded-xl border border-line shadow-sm scrollbar-thin" tabIndex={0} role="region" aria-label="견적서 미리보기">
-        <div className={`paper-fit ${zoom ? "w-[56rem] xl:w-full" : "w-full"}`}>{children}</div>
-      </div>
-    </div>
-  );
-}
 
 function SendPanel({ quote: q, project: p, supply, onCancel, onSend, onCopy }: { quote: Quote; project: Project; supply: number; onCancel: () => void; onSend: (on: string, how: string) => void; onCopy: () => void }) {
   const { me } = useApp();

@@ -1,0 +1,44 @@
+/* ---------------------------------------------------------------------------
+   발주서 (v25) — 파트너나 자체 공장에 넘기는 한 장. 순수 함수.
+   고객 견적서의 품목을 가져올 때 단가는 가져오지 않는다 — 고객에게 받는 값이 파트너에게 새면 안 된다.
+--------------------------------------------------------------------------- */
+import type { ProductionOrder, Project } from "./data";
+import { currentQuote, filledLines } from "./quote";
+
+export const orderHref = (id: string) => `/ax/production/sheet?o=${encodeURIComponent(id)}`;
+/** 우리 공장에 넘기는 일은 '발주'가 아니라 '제작 지시'다 */
+export const isInHouse = (partner: string) => /공장|자체|사내|직영/.test(partner);
+export const orderTitle = (o: Pick<ProductionOrder, "partner">) => (isInHouse(o.partner) ? "제작 지시서" : "발주서");
+/** 발주번호 PO-260915-X7K2 — 발주일 + 발주 id 끝 네 자리. 따로 세지 않으니 기기끼리 겹치지 않는다 */
+export const orderNo = (o: Pick<ProductionOrder, "id" | "orderDate">) => `PO-${/^\d{4}-/.test(o.orderDate) ? o.orderDate.slice(2).replace(/-/g, "") : "000000"}-${o.id.replace(/[^a-z0-9]/gi, "").slice(-4).toUpperCase()}`;
+
+/** 견적 품목 → 사양 글. 한 줄에 '품목 · 규격 · 수량'. 단가·금액은 절대 넣지 않는다 */
+export function linesFromQuote(p: Pick<Project, "quotes"> | undefined): string {
+  const q = p ? currentQuote(p) : null;
+  if (!q) return "";
+  return filledLines(q).filter((l) => !/설치비|운반비|디자인|시안|실측|철거/.test(l.name)).map((l) => [l.name.trim(), l.spec.trim(), `${l.qty.toLocaleString("ko-KR")}${l.unit}`].filter(Boolean).join(" · ")).join("\n");
+}
+
+export interface OrderSheet { title: string; no: string; site: string; rows: [string, string][]; detail: string[] }
+/** 종이와 카톡 문구가 같은 자료를 쓴다. withCost가 꺼져 있으면 금액 줄이 아예 없다 */
+export function orderSheet(o: ProductionOrder, p: Pick<Project, "client" | "name" | "owner"> | undefined, withCost: boolean): OrderSheet {
+  const rows: [string, string][] = [["품목", o.item], ["납기", o.due]];
+  if (o.place?.trim()) rows.push(["납품 장소", o.place.trim()]);
+  if (o.installLink && o.installLink !== "미정") rows.push(["설치 일정", o.installLink]);
+  if (withCost && o.cost > 0) rows.push(["제작비", `${o.cost.toLocaleString("ko-KR")}원 (부가세 별도)`]);
+  if (p?.owner && p.owner !== "미배정") rows.push(["담당", p.owner]);
+  return { title: orderTitle(o), no: orderNo(o), site: p ? `${p.client} ${p.name}` : "현장 미정", rows, detail: (o.detail ?? "").split("\n").map((x) => x.trim()).filter(Boolean) };
+}
+export function orderMessage(s: OrderSheet, o: Pick<ProductionOrder, "partner" | "memo">, company: { name: string; tel: string }): string {
+  return [
+    `[${s.title}] ${company.name}`,
+    `${o.partner} 앞 · ${s.no}`,
+    "",
+    `현장: ${s.site}`,
+    ...s.rows.map(([k, v]) => `${k}: ${v}`),
+    ...(s.detail.length ? ["", "■ 사양", ...s.detail.map((d) => `- ${d}`)] : []),
+    ...(o.memo?.trim() ? ["", "■ 전달 사항", o.memo.trim()] : []),
+    "",
+    `확인하셨으면 답장 부탁드립니다. 문의 ${company.tel}`,
+  ].join("\n");
+}

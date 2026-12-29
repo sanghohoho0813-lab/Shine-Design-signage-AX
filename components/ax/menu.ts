@@ -103,11 +103,19 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
     hint: "다음 수주로 잇기",
     items: [
       {
+        href: "/ax/clients",
+        label: "거래처",
+        icon: "handshake",
+        color: "var(--mg-growth)",
+        tone: 1,
+        desc: "발주처별 프로젝트 · 견적 · 다시 연락할 때",
+      },
+      {
         href: "/ax/bids",
         label: "입찰·제안 관리",
         icon: "bid",
         color: "var(--mg-growth)",
-        tone: 1,
+        tone: 2,
         desc: "입찰 준비도 · 서류 체크리스트",
       },
       {
@@ -115,7 +123,7 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
         label: "증빙·리포트",
         icon: "evidence",
         color: "var(--mg-growth)",
-        tone: 2,
+        tone: 3,
         desc: "완료 실적 증빙 · 실적 요약 인쇄",
       },
     ],

@@ -6,6 +6,7 @@ import { useApp } from "@/lib/store";
 import { STAGES } from "@/lib/data";
 import { useOrders } from "@/lib/hooks";
 import { openProject } from "@/lib/todo";
+import { Stat } from "@/components/ax/Stat";
 import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { ink } from "@/components/ax/stage";
@@ -165,7 +166,7 @@ export default function SchedulePage() {
             )}
           </div>
         </div>
-        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted">
+        <div className={`mt-3 flex-wrap gap-x-4 gap-y-1 text-[0.6875rem] text-muted ${view === "week" ? "hidden sm:flex" : "flex"}`}>
           {(Object.keys(TONE) as Kind[]).map((k) => (
             <span key={k} className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: TONE[k] }} aria-hidden />{k}</span>
           ))}
@@ -326,13 +327,3 @@ export default function SchedulePage() {
   );
 }
 
-function Stat({ label, value, sub, bar, accent }: { label: string; value: string; sub?: string; bar: string; accent?: boolean }) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-line bg-surface p-4 pl-5 shadow-sm">
-      <span className="absolute inset-y-0 left-0 w-1.5" style={{ background: bar }} aria-hidden />
-      <p className="text-xs text-muted">{label}</p>
-      <p className={`mt-1 text-xl font-black tabular-nums ${accent ? "" : "text-ink"}`} style={accent ? { color: ink(bar) } : undefined}>{value}</p>
-      {sub && <p className="mt-0.5 text-[0.6875rem] text-muted">{sub}</p>}
-    </div>
-  );
-}

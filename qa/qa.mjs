@@ -483,7 +483,7 @@ if (want("b5-coverage")) {
   await p.click('[role="tab"]:has-text("보드")'); await p.waitForTimeout(300);
   ok("pipeline: board view fits viewport", (await p.getAttribute('[role="tab"]:has-text("보드")', "aria-selected")) === "true" && (await p.evaluate(() => document.documentElement.scrollWidth)) <= 1440);
   await p.click('[role="tab"]:has-text("리스트")'); await p.waitForTimeout(200);
-  await p.selectOption("select", "budget"); await p.waitForTimeout(300);
+  await p.selectOption('select[aria-label="정렬 기준"]', "budget"); await p.waitForTimeout(300);
   ok("pipeline: sort by budget puts largest first", ((await p.locator("tbody tr").first().textContent()) ?? "").includes("한국도로교통공단"));
   // 역할: 직원은 금액 숨김
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem("shine-ax-state-v1")); s.role = "staff"; localStorage.setItem("shine-ax-state-v1", JSON.stringify(s)); });
@@ -848,7 +848,7 @@ if (want("v16")) {
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
 for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
-    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/why-ax", "/ax/settings"];
+    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/production/sheet?o=m1", "/ax/clients", "/ax/bids", "/ax/evidence", "/ax/evidence/photos?p=p1", "/ax/why-ax", "/ax/settings"];
   {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
@@ -869,6 +869,7 @@ for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
         });
         const text = [];
         document.querySelectorAll("p, span, li, td, th, a, button, label, dt, dd").forEach((el) => {
+          if (el.closest(".paper")) return; // A4 축소 미리보기 — 읽는 글이 아니라 배치 확인용이고 '크게'로 키운다
           if (!vis(el) || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return;
           const fs = parseFloat(getComputedStyle(el).fontSize);
           if (fs < 11.5) text.push(`${fs.toFixed(1)}px:${el.textContent.trim().slice(0, 12)}`);
@@ -1705,7 +1706,7 @@ const axeRun = async (p, rules) => {
 };
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
-const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings", "/ax/clients"];
 const IMG_DIR = new URL("../public/images/", import.meta.url).pathname;
 const JPG = ["ax_signature_output.jpg", "ax_report_evidence.jpg", "ax_cover_main.jpg"].map((f) => IMG_DIR + f);
 if (want("a11y-desktop")) {
@@ -2334,6 +2335,122 @@ if (want("v24-review-photo")) {
     ok(`print: ${per}컷 with 118-character captions and portrait photos stays on ${pages} pages`, n === pages, String(n));
   }
   ok("v24 review photo: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B21. v25 — 칸이 빠진 자료로도 모든 화면이 열린다 · 폰 첫 화면에 내용이 보인다 ==================== */
+if (want("v25-robust")) {
+  const { ctx, p } = await page({ width: 1280, height: 900 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  // 옛 백업이나 손으로 고친 파일 — id 말고는 아무것도 없다
+  const thin = { projects: [{ id: "pc-1" }, { id: "pc-2", stage: "완료" }, { id: "pi-q1", fromInquiry: true, stageLog: [{ at: "2026-09-10T00:00:00.000Z" }] }], inquiries: [{ id: "q1" }], customOrders: [{ id: "mc-1" }, { id: "mc-2", projectId: "pc-1" }], orderStates: { "mc-2": { status: "검수대기", log: [{}] } }, customBids: [{ id: "bc-1" }], bidStates: { "bc-1": { status: "준비", log: [{}] } }, weeklyReviews: [{ week: "2026-09-07", at: "2026-09-08T00:00:00.000Z", use: {}, values: {} }], baselines: [{ at: "2026-09-08T00:00:00.000Z", values: {} }], actionLog: [{ id: "x", at: "2026-09-08T00:00:00.000Z", state: "done" }] };
+  await seed(p, thin, "/ax"); const bad = [];
+  for (const r of [...ALL_ROUTES.filter((x) => x.startsWith("/ax") || x.startsWith("/inquiry")), "/ax/pipeline?open=pc-1", "/ax/pipeline?open=pi-q1", "/ax/quotes/sheet?p=pc-1", "/ax/evidence/photos?p=pc-1"]) {
+    await visit(p, r); if ((await p.locator('[data-testid="ax-error"]').count()) || (await body(p)).includes("화면을 불러오지 못했습니다")) bad.push(r);
+  }
+  ok("rows with nothing but an id: every screen still opens", bad.length === 0 && errs.length === 0, bad.join(" ") + errs.slice(0, 2).join("; "));
+
+  // 그래도 한 화면이 깨지면 — 메뉴는 살아 있고, 데이터는 그대로라고 말하고, 백업을 받을 수 있다
+  await seed(p, { projects: [qp("pc-1")] }, "/ax"); errs.length = 0;
+  await p.evaluate(() => { const o = Array.prototype.flatMap; window.__restore = () => { window.__boom = false; Array.prototype.flatMap = o; }; Array.prototype.flatMap = function (...a) { if (window.__boom) throw new Error("일부러 낸 오류"); return o.apply(this, a); }; window.__boom = true; });
+  await p.click('aside a[href="/ax/weekly"]'); await p.waitForSelector('[data-testid="ax-error"]');
+  ok("one broken screen: says the data is safe, menu still there", (await p.textContent('[data-testid="ax-error"]')).includes("데이터는 그대로 있습니다") && (await p.locator("aside a").count()) > 8);
+  const dl = p.waitForEvent("download", { timeout: 5000 }).catch(() => null); await p.click('[data-testid="ax-error"] button:has-text("데이터 백업")'); const f = await dl; const path = f ? await f.path() : null;
+  ok("one broken screen: backup works from there", !!path && readFileSync(path, "utf8").includes("하남도서관"));
+  await p.evaluate(() => window.__restore()); await p.click('[data-testid="ax-error"] a:has-text("대시보드로")'); await p.waitForSelector('[data-tutorial="todo"]');
+  ok("one broken screen: other screens keep working", (await p.locator('[data-testid="ax-error"]').count()) === 0);
+  await ctx.close();
+}
+if (want("v25-phone-first")) {
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { me: "박실장", pilotStartedAt: "2026-09-01T00:00:00.000Z", projects: [qp("pc-1", { risk: "높음", riskNote: "CI 매뉴얼 개정본을 아직 받지 못해 색상 확정이 늦어지고 있음" }), qp("pc-2", { client: "구리시립미술관", stage: "완료" })] }, "/ax/pipeline");
+  const y = async (sel) => Math.round((await p.locator(sel).first().boundingBox())?.y ?? 9999);
+  ok("first visit: the page's purpose is spelled out once", await p.locator('p:has-text("8단계로 모든 프로젝트를")').isVisible());
+  await visit(p, "/ax/pipeline");
+  ok("after that it's folded behind '?' and one tap away", !(await p.locator('p:has-text("8단계로 모든 프로젝트를")').isVisible()));
+  await p.locator('button[aria-label="프로젝트 관리 설명"]').tap(); ok("'?' opens it", await p.locator('p:has-text("8단계로 모든 프로젝트를")').isVisible()); await p.locator('button[aria-label="프로젝트 관리 설명"]').tap();
+  const limits = [["/ax", '[data-tutorial="todo"] li', 420], ["/ax/pipeline", "tbody tr", 520], ["/ax/quotes", '[data-testid="quote-board"] li', 340], ["/ax/weekly", '[data-testid="week-stats"]', 380], ["/ax/evidence", "#closeout li", 420], ["/ax/briefing", "section h3", 300], ["/ax/schedule", '[aria-label="주간 일정"]', 590]];
+  const far = [];
+  for (const [r, sel, max] of limits) { await visit(p, r); await visit(p, r); const at = await y(sel); if (at > max) far.push(`${r}=${at}>${max}`); }
+  ok("phone: the thing you came for starts in the upper half of the first screen", far.length === 0, far.join(" "));
+  await visit(p, "/ax/pipeline");
+  ok("pipeline: stage filter is one swipeable row, page itself doesn't scroll sideways", await p.evaluate(() => { const t = document.querySelector('[aria-label="단계 필터"]'); return t.scrollWidth > t.clientWidth && t.getBoundingClientRect().height < 60 && document.documentElement.scrollWidth <= innerWidth; }));
+  await visit(p, "/ax"); const li = await p.locator('[data-tutorial="todo"] li').first().boundingBox();
+  ok("to-do: one task is about two lines, not four", li.height < 96, String(Math.round(li.height)));
+  await visit(p, "/ax/settings"); const heads = await p.evaluate(() => ["pilot", "people", "data", "look", "demo", "ai"].map((id) => document.getElementById(id).getBoundingClientRect().top));
+  ok("settings: sections follow the order of the shortcuts above them", heads.every((v, i) => i === 0 || v > heads[i - 1]) && (await body(p)).includes("앱으로 설치"));
+  await visit(p, "/inquiry"); const bars = await p.evaluate(() => [...document.querySelectorAll('[role="group"][aria-label^="5단계"] button > span:first-child')].map((e) => Math.round(e.getBoundingClientRect().top)));
+  ok("inquiry: the five progress bars sit on one line", bars.length === 5 && new Set(bars).size === 1, bars.join());
+  ok("v25 phone: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B22. v25 — 발주서: 등록 → 사양 → 카톡·종이 → 제작중 ==================== */
+if (want("v25-order")) {
+  const { ctx, p } = await page({ width: 1440, height: 950 });
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { projects: [qp("pc-1", { stage: "승인", quotes: [qq("q1", { to: "하남도서관", lines: [ql("층별안내사인", 5, 350000, { spec: "갈바 600×900" }), ql("설치비", 1, 700000, { unit: "식" })] })] })] }, "/ax/production");
+  await p.locator('button:has-text("새 발주 등록")').first().click();
+  await p.fill('input[aria-label="파트너"]', "대성금속"); await p.fill('input[aria-label="제작 품목"]', "층별안내사인 5EA"); await p.fill('input[aria-label="납기"]', "2026-10-01"); await p.fill('input[aria-label="제작비"]', "120만");
+  await p.click('form[aria-label="새 발주 등록"] button[type="submit"]'); await p.waitForTimeout(120);
+  await p.locator('table a[aria-label="층별안내사인 5EA 발주서"]').click(); await p.waitForSelector('[data-testid="order-paper"]');
+  await p.click('button:has-text("견적 품목 가져오기")'); await p.fill('[aria-label="납품 장소"]', "현장 직납"); await p.fill('[aria-label="전달 사항"]', "도장 전 샘플 사진 먼저"); await p.waitForTimeout(700);
+  let o = (await getState(p)).customOrders[0];
+  ok("order sheet: quote items brought in without prices, saved by itself", o.detail === "층별안내사인 · 갈바 600×900 · 5EA" && o.place === "현장 직납" && o.memo.includes("샘플"));
+  const paper = await p.locator(".print-area [data-testid=order-paper]").textContent();
+  ok("order sheet paper: partner, site, spec, our cost — not the customer's price", paper.includes("대성금속") && paper.includes("하남도서관") && paper.includes("갈바 600×900") && paper.includes("1,200,000원") && !/350,000|1,750,000/.test(paper));
+  await p.click('[aria-label="제작비 넣기"]'); await p.click('button:has-text("카톡으로 보내기")'); await p.waitForTimeout(100);
+  const clip = await p.evaluate(() => navigator.clipboard.readText());
+  ok("order message: cost left out when switched off", clip.includes("[발주서]") && clip.includes("납기: 2026-10-01") && !clip.includes("1,200,000"));
+  await p.emulateMedia({ media: "print" }); const n = pdfPages(await p.pdf({ preferCSSPageSize: true })); await p.emulateMedia({ media: "screen" });
+  await p.setViewportSize({ width: 360, height: 780 }); ok("order sheet: fits a 360px phone", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await p.setViewportSize({ width: 1440, height: 950 });
+  ok("order sheet: one A4 page", n === 1, String(n));
+  await p.click('button:has-text("보냈어요")'); await p.waitForTimeout(120);
+  ok("order sheet: sent → 제작중", (await getState(p)).orderStates[o.id].status === "제작중" && (await p.locator('button:has-text("보냈어요")').count()) === 0);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
+  ok("order sheet: undo", !(await getState(p)).orderStates[o.id]);
+  await visit(p, "/ax/production/sheet?o=nope"); ok("order sheet: unknown order explained", (await p.locator('[data-testid="order-missing"]').count()) === 1);
+  // 시연 발주
+  await p.evaluate((k) => localStorage.setItem(k, "{}"), LS); await visit(p, "/ax/production/sheet?o=m1");
+  ok("demo order: in-house factory gets a 제작 지시서, marked as a demo, can't be edited", (await p.textContent("h2")).includes("제작 지시서") && (await p.locator(".print-area [data-testid=order-paper]").textContent()).includes("실제 발주가 아닙니다") && (await p.isDisabled("#od-detail")));
+  ok("v25 order: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+/* ==================== B23. v26 — 거래처: 묶어 보기 · 다시 연락할 때 · 이어서 새 프로젝트 ==================== */
+if (want("v26-clients")) {
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const old = (id, client, d, x = {}) => qp(id, { client, name: "외부 간판 " + id, stage: "완료", updatedAt: d, stageLog: [{ stage: "설치", at: d }, { stage: "완료", at: d }], closeout: Object.fromEntries(["납품 확인서", "준공 사진", "검수 리포트", "유사실적 카드"].map((k) => [k, d])), ...x });
+  await seed(p, { me: "박실장", lastBackupAt: "2026-09-15T00:00:00.000Z", projects: [
+    qp("pc-1", { client: "한국도로교통공단", name: "원주본부 사인", budget: 42000000 }), old("pc-2", "한국도로교통공단", "2026-02-01T01:00:00.000Z"),
+    old("pc-3", "조용한 보건소", "2025-12-01T01:00:00.000Z", { contact: { name: "이주무관", phone: "031-222-3333" } }),
+  ] }, "/ax");
+  ok("dashboard: one quiet client suggested, last in the list", (await p.locator('[data-tutorial="todo"] li').last().textContent()).includes("조용한 보건소에 안부 전화"));
+  await p.locator('[data-tutorial="todo"] a:has-text("안부 전화")').tap(); await p.waitForSelector('[data-testid="recall"]');
+  ok("recall: listed with how long it's been and a phone link", (await p.textContent('[data-testid="recall"]')).includes("9개월째 조용함") && (await p.getAttribute('[data-testid="recall"] a[href^="tel:"]', "href")) === "tel:0312223333");
+  const row = p.locator('[data-testid="client-list"] > li', { hasText: "한국도로교통공단" });
+  ok("list: one row per client, not per project", (await p.locator('[data-testid="client-list"] > li').count()) === 2 && (await row.textContent()).includes("진행 1") && (await row.textContent()).includes("완료 1"));
+  await row.locator("button").first().tap(); await p.waitForTimeout(150);
+  ok("open: both projects, and the company's real track record there", (await row.locator('ul[aria-label$="프로젝트"] li').count()) === 2 && /지명원 실적 \d{2}건/.test(await row.locator('[data-testid="client-records"]').textContent()));
+  ok("phone: fits", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await p.fill('[aria-label="거래처 검색"]', "ㅈㅇㅎ"); await p.waitForTimeout(80);
+  ok("search: 초성", (await p.locator('[data-testid="client-list"] > li').count()) === 1);
+  await p.locator('[data-testid="client-list"] > li button').first().tap(); await p.locator('a:has-text("이 거래처로 새 프로젝트")').tap(); await p.waitForSelector('form[aria-label="새 프로젝트 등록"]');
+  ok("new project from a client: name and contact already filled", (await p.inputValue('[aria-label="발주처"]')) === "조용한 보건소" && (await p.inputValue('[aria-label="발주처 담당자 전화"]')) === "031-222-3333" && (await p.textContent('[data-testid="known-client"]')).includes("1건"));
+  await p.fill('[aria-label="사업명"]', "유지보수"); await p.click('form[aria-label="새 프로젝트 등록"] button[type="submit"]'); await p.waitForSelector("#proj-title"); await p.keyboard.press("Escape");
+  await visit(p, "/ax/clients");
+  ok("after that: no longer on the quiet list", (await p.locator('[data-testid="recall"]').count()) === 0);
+  // 그냥 이름을 쳤을 때도
+  await visit(p, "/ax/pipeline?new=1"); await p.waitForSelector('form[aria-label="새 프로젝트 등록"]'); await p.fill('[aria-label="발주처"]', "조용한보건소"); await p.waitForTimeout(80);
+  await p.click('button:has-text("연락처 가져오기")');
+  ok("typing a known name: offers the contact on file", (await p.inputValue('[aria-label="발주처 담당자 이름"]')) === "이주무관");
+  await p.keyboard.press("Escape");
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/clients");
+  ok("staff: no amounts", !/만원|억원/.test(await p.textContent("main")));
+  ok("v26 clients: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
 }
 

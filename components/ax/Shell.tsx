@@ -254,7 +254,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
               <button onClick={() => setDrawer(true)} className="tap rounded-lg p-2 text-ink-2 hover:bg-soft lg:hidden" aria-label="AX 메뉴 열기">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
               </button>
-              <h1 className="truncate text-[0.9375rem] font-bold text-ink">{current?.label ?? "Business AX"}</h1>
+              <h1 className="truncate text-[0.9375rem] font-bold text-ink">{(current?.label ?? "Business AX").replace(/ 관리$/, "")}{/ 관리$/.test(current?.label ?? "") && <span className="hidden sm:inline"> 관리</span>}</h1>
               <span className="ml-1 hidden rounded bg-accent/15 px-1.5 py-0.5 text-[0.625rem] font-bold text-accent sm:block" title="현재 단계 — 설정 > 데모에서 변경">{deliveryStage}{dataMode === "real" ? " · 실데이터" : ""}</span>
             </div>
 
