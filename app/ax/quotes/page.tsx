@@ -9,6 +9,7 @@ import { toast } from "@/components/Toast";
 import { EmptyState } from "@/components/ax/EmptyState";
 import { parseAmount } from "@/lib/amount";
 import { ink } from "@/components/ax/stage";
+import { QuoteBoard } from "@/components/ax/quote/QuoteBoard";
 
 /* 원가 카테고리 팔레트 — dataviz 검증 통과(고정 순서, 순환 금지) */
 const COST_ITEMS: { key: keyof NonNullable<Project["costs"]>; label: string; color: string }[] = [
@@ -96,7 +97,7 @@ function CostEditor({ project, onDone }: { project: Project; onDone: () => void 
 }
 
 export default function QuotesPage() {
-  const { projects, hydrated, role } = useApp();
+  const { projects, archivedProjects, hydrated, role } = useApp();
   const [openId, setOpenId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
 
@@ -125,9 +126,12 @@ export default function QuotesPage() {
     <div className="space-y-5 p-4 sm:p-6">
       <PageHeader
         title="견적·원가 관리"
-        purpose="프로젝트별 원가 구성과 예상 Margin을 봅니다. 카드를 클릭하면 항목별 금액과 견적 인사이트가 열립니다."
+        purpose="견적서를 쓰고 보낸 뒤 답을 챙깁니다. 아래에서는 프로젝트별 원가 구성과 예상 Margin을 봅니다."
         stat={`목표 Margin 30%`}
       />
+      <QuoteBoard projects={projects} archived={archivedProjects} />
+
+      <h3 className="pt-1 font-bold text-ink">원가 · Margin</h3>
       {/* Summary — 컬러 스탯 타일 */}
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="견적 합계" value={totalQuote.toLocaleString() + "원"} bar="var(--ic-overview)" sub={`${quoted.length}개 프로젝트`} />

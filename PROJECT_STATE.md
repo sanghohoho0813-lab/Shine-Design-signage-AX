@@ -7,7 +7,7 @@
 |---|---|---|
 | PRIMARY CONSTRAINT STATUS | **LOCKED** | PROJECT_SPEC — 견적·승인 대기 / 원가 누락 / 문의 누락. 핵심기능 6/9 직결 |
 | MONEY KPI / BASELINE STATUS | **DEFINED · BASELINE UNKNOWN · 5/5 측정 가능** | `lib/kpi.ts` 5개 — v14부터 낙찰률(입찰 결과)·Margin 미달(원가 실입력)까지 입력 지점 있음. Baseline 스냅샷, DEMO에서는 변화량 숨김 |
-| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 8 Entity · schemaVersion 6 · 탭 동기화·복구 사본·백업 알림(v20) · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
+| DATA FOUNDATION | **SSOT 정의됨 · 백업 가능 · 입력 지점 10곳 · 실데이터 모드** | `lib/dictionary.ts` 9 Entity · schemaVersion 8 · 탭 동기화·복구 사본·백업 알림(v20) · 문의/원가/입찰 등록·체크·결과/발주 등록·상태/납기 변경 + **프로젝트 직접 등록·정보 수정·CSV 가져오기(v19)** · 시드 숨김(삭제 아님) · 내보내기/가져오기 |
 | AI / LOGIC STATUS | **RULE ×5 · LLM 0** | `lib/ai.ts` Method Matrix(+Schedule Guard) · L2 · 오류비용 · 승인 · AI Ready 모달 |
 | PROOF STATUS | **PREPARE NOW → PILOT 착수 가능** | Evidence Log 7 type(+BID·SCHEDULE) · CSV/복사 · Action Lifecycle · Baseline 스냅샷 · 인쇄 Evidence Pack · Event 21종 + sink · **PILOT 준비도 7관문 · PILOT 시작 이후만 집계(v19)** |
 | ADOPTION READINESS | **준비됨 · 온보딩 경로 있음** | AX Owner 필드 · 팀 목록(1인당 KPI 분모) · 담당자 빠른 배정 · PILOT 시작 마법사(백업 → 시드 처리 → 팀 → 시작) |
@@ -20,7 +20,14 @@
 - 「(주)샤인디자인 지명원_2026」 — `lib/company.ts` / `lib/records.ts` (337건)
 - 사업자등록증 · 실제 현장 사진 47장
 
-## v22 — 실사용 규모 · 접근성 · 코드 리뷰 21건 (최신)
+## v23 — 견적서 작성 · 인쇄/PDF · 보냄 기록 (최신)
+- **`/ax/quotes/sheet`** 품목·할인·부가세·조건 → A4 견적서(한글 금액·직인) → 인쇄/PDF → '보냄' 기록 → 수정본(2차) ✅
+- **빨리 쓰기**: 지난 견적 불러오기 · 엑셀 표 붙여넣기 · 지난 단가(보낸 견적에서만) · 자동 저장 ✅
+- **챙기기**: 견적서 현황판(안 쓴 것 → 쓰는 중 → 답 기다림) · 할 일(5일째 답 없음, 2일째 초안, 유효기간 지남) · 주간 점검 연동 ✅
+- **KPI**: '문의 → 견적 제출 소요일'이 단계 클릭이 아니라 실제 보낸 날을 잰다 · 놓친 문의는 전환율 분모에 남는다 ✅
+- schemaVersion 8 (Project.quotes · deletedQuotes) · 직인은 이 기기에만 · QA 507/507 · 단위 190/190 ✅
+
+## v22 — 실사용 규모 · 접근성 · 코드 리뷰 21건
 - **찾기**: 초성·메모·전화번호·담당자 검색, 담당자 필터(화면을 옮겨도 유지), 완료 접기, 할 일 급한 순 8건 + 담당만 보기 ✅
 - **접근성**: 글자색/면색 토큰 분리, 7테마 × 20화면 대비 위반 0, axe 0, 기기 '동작 줄이기' 따름 — QA에 상시 포함 ✅
 - **코드 리뷰**: v20~v22 변경분 재검토 21건 발견·수정, 각각 재현 테스트 추가 ✅

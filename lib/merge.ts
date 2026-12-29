@@ -15,6 +15,7 @@
 import type { Project } from "./data";
 import type { PersistedState } from "./state";
 import { isReal } from "./state";
+import { mergeQuotes } from "./quote";
 
 type WithAt = { at: string };
 
@@ -34,6 +35,7 @@ export function lastTouched(p: Project): string {
   let t = p.updatedAt ?? "";
   for (const l of [p.stageLog, p.deadlineLog, p.notes, p.changeLog]) for (const x of l ?? []) if (x.at > t) t = x.at;
   if (p.archived && p.archived.at > t) t = p.archived.at;
+  for (const q of p.quotes ?? []) if (q.updatedAt > t) t = q.updatedAt;
   return t;
 }
 
@@ -75,6 +77,9 @@ export function mergeProject(mine: Project, theirs: Project): Project {
   const notes = unionLog(mine.notes, theirs.notes)?.filter((n) => !dead.includes(n.id));
   set("notes", notes?.length || mine.notes || theirs.notes ? notes ?? [] : undefined);
   set("changeLog", unionLog(mine.changeLog, theirs.changeLog));
+  const deadQ = Array.from(new Set([...(mine.deletedQuotes ?? []), ...(theirs.deletedQuotes ?? [])]));
+  set("deletedQuotes", deadQ.length ? deadQ : undefined);
+  set("quotes", mergeQuotes(mine.quotes, theirs.quotes, deadQ));
   return out;
 }
 

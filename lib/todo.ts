@@ -8,7 +8,8 @@ import type { ResolvedBid } from "./bids";
 import type { ResolvedOrder } from "./production";
 import { lastTouched } from "./merge";
 import { outsideTouches } from "./activity";
-import { addDays, daysBetween, dayOf, isDate } from "./date";
+import { addDays, daysBetween, dayOf, isDate, shortDate } from "./date";
+import { DRAFT_DAYS, REPLY_DAYS, draftOf, sheetHref, validUntil, waitingReply } from "./quote";
 
 export interface TodoItem {
   id: string;
@@ -120,10 +121,19 @@ export function buildTodo(input: {
         tone: "var(--ic-sales)",
       }),
     );
+  // v23 — 견적: 쓰다 만 것 · 보내고 답이 없는 것. '견적·승인 대기'가 이 회사의 가장 큰 병목이다
+  active.forEach((p) => {
+    const d = draftOf(p);
+    const age = d ? daysBetween(dayOf(d.createdAt), today) : 0;
+    if (d && age >= DRAFT_DAYS) out.push({ id: "qd-" + p.id, label: `${p.client} 견적서 마무리해서 보내기`, why: `${d.rev}차 견적서를 쓰기 시작한 지 ${age}일`, href: sheetHref(p.id, d.id), tone: "var(--ic-sales)" });
+    const w = waitingReply(p, today, [lastTouched(p), outside.get(p.id) ?? ""].sort().pop());
+    if (w && (w.expired || w.quiet >= REPLY_DAYS))
+      out.push({ id: "qw-" + p.id, label: `${p.client} 견적 답변 확인`, why: `${shortDate(w.quote.sent!.on)} 보냄 · ${w.quiet}일째 소식 없음 · 유효기간 ${shortDate(validUntil(w.quote))}${w.expired ? " 지남" : "까지"}`, href: openProject(p.id), tone: "var(--ic-sales)" });
+  });
   // v20 — 조용히 멈춘 프로젝트. 다른 이유로 이미 떠 있는 건은 한 번만 말한다
   active.forEach((p) => {
     const n = quietDays(p, today, outside);
-    if (n === null || n < STALE_DAYS || out.some((t) => t.id === "late-" + p.id || t.id === "risk-" + p.id)) return;
+    if (n === null || n < STALE_DAYS || out.some((t) => ["late-", "risk-", "qd-", "qw-"].some((k) => t.id === k + p.id))) return;
     out.push({ id: "stale-" + p.id, label: `${p.client} 진행 상황 확인`, why: `${n}일째 기록 없음 · ${p.stage} · ${p.owner}`, href: openProject(p.id), tone: "var(--ic-system)" });
   });
   // v20 — 완료했지만 증빙이 덜 모인 건 (완료 후 30일까지만 재촉한다)
@@ -161,7 +171,7 @@ export function buildTodo(input: {
       });
   }
   // 고객이 기다리는 일 > 이미 늦은 일 > 위험 > 곧 닥칠 일 > 챙길 일. 같은 무게면 규칙 순서 그대로
-  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30]];
+  const WEIGHT: [RegExp, number][] = [[/^inq-/, 90], [/^late-/, 85], [/^risk-/, 80], [/^qw-/, 75], [/^qd-/, 72], [/^qc-/, 70], [/^backup-/, 65], [/^bid-/, 62], [/^week-/, 60], [/^own-/, 55], [/^mg-/, 50], [/^cost-/, 45], [/^stale-/, 40], [/^doc-/, 30]];
   const ownerOf = new Map(projects.map((p) => [p.id, p.owner]));
   const orderProject = new Map(orders.map((o) => [o.id, o.projectId]));
   return raw

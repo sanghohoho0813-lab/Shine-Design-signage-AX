@@ -62,7 +62,7 @@ export function Toaster() {
 
   if (!mounted || items.length === 0) return null;
   return createPortal(
-    <div className="pointer-events-none fixed inset-x-0 top-4 z-[130] flex flex-col items-center gap-2 px-4" role="status" aria-live="polite">
+    <div className="no-print pointer-events-none fixed inset-x-0 top-4 z-[130] flex flex-col items-center gap-2 px-4" role="status" aria-live="polite">
       {items.map((t) => (
         <div
           key={t.id}

@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Overlay } from "../Overlay";
 import { DevicePreviewButton } from "../DevicePreview";
 import { MenuIcon, Icons, menuToneColor } from "./icons";
-import { AX_MENU_GROUPS, AX_MENU_FLAT } from "./menu";
+import { AX_MENU_GROUPS, AX_MENU_FLAT, menuOf } from "./menu";
 import { AX_FUTURE } from "./future";
 import { FutureRow, FutureSheet, type FutureMenu } from "../FutureSheet";
 import { useApp, useClock, ROLE_LABELS } from "@/lib/store";
@@ -18,7 +18,7 @@ import { PaletteButton } from "../CommandPalette";
 import { PageTransition } from "../PageTransition";
 
 function NavList({ onNavigate, onFuture }: { onNavigate?: () => void; onFuture: (m: FutureMenu) => void }) {
-  const pathname = usePathname();
+  const here = menuOf(usePathname())?.href;
   const { role } = useApp();
   /* 향후 확장은 기본으로 접어 둔다 — 실제 모듈 9개가 스크롤 밖으로 밀리지 않게 */
   const [openFuture, setOpenFuture] = useState(false);
@@ -41,7 +41,7 @@ function NavList({ onNavigate, onFuture }: { onNavigate?: () => void; onFuture: 
             </p>
             <div className="space-y-0.5">
               {items.map((m) => {
-                const active = pathname === m.href;
+                const active = here === m.href;
                 return (
                   <Link
                     key={m.href}
@@ -220,7 +220,7 @@ export default function AxShell({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const current = AX_MENU_FLAT.find((m) => m.href === pathname);
+  const current = menuOf(pathname);
 
   return (
     <div className="flex min-h-dvh bg-canvas">

@@ -6,6 +6,8 @@
 --------------------------------------------------------------------------- */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useApp } from "./store";
+import { ARCHIVE_VOID, marginOf } from "./data";
+import { kpiNow } from "./kpi";
 import { resolveBids } from "./bids";
 import { resolveOrders } from "./production";
 import { buildTodo } from "./todo";
@@ -41,6 +43,17 @@ export function useInquiries() {
     const hidden = new Set(archivedProjects.map((p) => p.id));
     return hidden.size ? inquiries.filter((q) => !hidden.has("pi-" + q.id)) : inquiries;
   }, [inquiries, archivedProjects]);
+}
+
+/** Money KPI 현재값 — 화면마다 재료를 따로 고르면 같은 KPI가 다르게 나온다 (v23)
+    전환율의 분모: 중복·오입력·스팸은 없던 일이지만, '다른 업체로 결정'은 놓친 문의다. 치웠다고 전환율이 오르면 안 된다 */
+export function useKpiNow(): Record<string, string> {
+  const { projects, archivedProjects, inquiries, team } = useApp();
+  const bidStates = useVisibleBidStates();
+  return useMemo(() => {
+    const drop = new Set(archivedProjects.filter((p) => (ARCHIVE_VOID as readonly string[]).includes(p.archived?.reason ?? "")).map((p) => p.id));
+    return kpiNow(projects, inquiries.filter((q) => !drop.has("pi-" + q.id)), marginOf as never, bidStates, team.length);
+  }, [projects, archivedProjects, inquiries, bidStates, team]);
 }
 
 /** 화면에 보이는 입찰의 상태 기록만 — 낙찰률 KPI가 숨긴 시드 결과를 세지 않게 */
@@ -82,7 +95,7 @@ export function useTodo() {
     () => {
       const all = buildTodo({ projects, inquiries, bids, orders, team, today, review: dataMode === "real" ? dueReview(weeklyReviews, pilotStartedAt, today) : null, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } });
       // 견적·원가는 대표만 여는 화면이다 — 직원에게 열 수 없는 할 일을 주지 않는다
-      return role === "staff" ? all.filter((t) => t.href !== "/ax/quotes") : all;
+      return role === "staff" ? all.filter((t) => !t.href.startsWith("/ax/quotes")) : all;
     },
     [projects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews],
   );

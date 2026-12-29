@@ -9,7 +9,7 @@
     "lint": "next lint",
     "qa": "node qa/run.mjs",
     "qa:full": "next build && (next start -p 3100 & SERVER=$!; sleep 4; node qa/run.mjs; CODE=$?; kill $SERVER; exit $CODE)",
-    "qa:unit": "node qa/csv.unit.mjs && node qa/core.unit.mjs",
+    "qa:unit": "node qa/csv.unit.mjs && node qa/core.unit.mjs && node qa/quote.unit.mjs",
     "qa:serial": "node qa/qa.mjs"
   },
   "dependencies": {

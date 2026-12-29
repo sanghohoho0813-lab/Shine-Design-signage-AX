@@ -515,7 +515,7 @@ li {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
-.input::placeholder { color: var(--muted); }
+.input::placeholder { color: var(--muted); font-weight: 400; }
 
 } /* @layer components */
 
@@ -633,6 +633,11 @@ a {
   .print-area {
     display: block !important;
   }
+  /* 화면 높이를 채우던 껍데기의 배경이 종이 아래쪽에 회색으로 찍히지 않게 */
+  .min-h-dvh {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
   main {
     padding: 0 !important;
   }
@@ -643,6 +648,64 @@ a {
   a[href]:after {
     content: "";
   }
+}
+
+/* ---------------------------------------------------------------------------
+   견적서 종이 (v23) — 화면에서는 .paper-fit의 폭에 맞춰 글자까지 통째로 줄고(cqw),
+   인쇄에서는 pt로 고정된다. 안쪽 치수는 전부 em. 앱의 글자 크기·테마 설정을 따르지 않는다:
+   누가 어떤 설정으로 뽑아도 같은 문서가 나와야 한다.
+--------------------------------------------------------------------------- */
+.paper-fit { container-type: inline-size; }
+.paper {
+  position: relative;
+  min-height: calc(100cqw * 1.414);
+  padding: 4em 3.9em;
+  background: #fff;
+  color: #16181d;
+  font-size: calc(100cqw / 62.7);
+  line-height: 1.5;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+.paper table { width: 100%; border-collapse: collapse; }
+.paper th, .paper td { border: 1px solid #c4c8d0; padding: 0.4em 0.6em; text-align: left; vertical-align: middle; }
+.paper th { background: #f3f4f6; font-weight: 600; color: #3c424d; white-space: nowrap; }
+.paper .c { text-align: center; }
+.paper .r, .paper-total td { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.paper-title { margin-bottom: 1.1em; border-bottom: 2px solid #16181d; padding-bottom: 0.5em; text-align: center; font-size: 2.3em; font-weight: 800; letter-spacing: 0.35em; line-height: 1.2; text-indent: 0.35em; }
+.paper-demo { position: absolute; inset: 1.2em 0 auto; text-align: center; font-size: 1em; font-weight: 700; color: #b42318; }
+.paper-top { display: grid; grid-template-columns: 1fr 1.12fr; gap: 1.6em; align-items: start; }
+.paper-to { border-bottom: 1px solid #16181d; padding-bottom: 0.3em; margin-bottom: 0.6em; font-size: 1.15em; }
+.paper-to b { font-size: 1.15em; }
+.paper-dl { display: grid; grid-template-columns: 5em 1fr; gap: 0.2em 0.6em; }
+.paper-dl dt { color: #5d6573; }
+.paper-dl dd { min-width: 0; }
+.paper-lead { margin-top: 0.7em; }
+.paper-co th { width: 5.2em; }
+.paper-ceo { position: relative; white-space: nowrap; }
+.paper-in { color: #5d6573; }
+/* 흰 바탕째 스캔한 도장도 글자 위에 자연스럽게 겹친다 */
+.paper-seal { position: absolute; right: -0.4em; top: 50%; height: 4.6em; max-width: 6em; object-fit: contain; transform: translateY(-50%); mix-blend-mode: multiply; }
+.paper-sum { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2em 1em; margin: 1.4em 0 0.9em; border: 2px solid #16181d; padding: 0.6em 1em; }
+.paper-sum b { font-size: 1.25em; font-weight: 800; }
+.paper-num { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+.paper-items th { text-align: center; }
+.paper-items .w-no { width: 2.8em; } .paper-items .w-spec { width: 27%; } .paper-items .w-qty { width: 4em; } .paper-items .w-unit { width: 4em; } .paper-items .w-won { width: 8em; }
+.paper-items tr { break-inside: avoid; }
+.paper-total { width: 22em !important; margin: 0.8em 0 0 auto; break-inside: avoid; }
+.paper-total th { width: 7em; }
+.paper-total .sum th, .paper-total .sum td { border-top: 2px solid #16181d; font-size: 1.1em; font-weight: 800; color: #16181d; }
+.paper-vat { margin-top: 0.4em; text-align: right; font-size: 0.9em; color: #5d6573; }
+.paper-terms { margin-top: 1.4em; border-top: 1px solid #c4c8d0; }
+.paper-terms > div { display: grid; grid-template-columns: 5em 1fr; border-bottom: 1px solid #e3e5ea; padding: 0.45em 0; break-inside: avoid; }
+.paper-terms dt { font-weight: 700; }
+.paper-terms dd { white-space: pre-wrap; }
+
+@page { size: A4; margin: 14mm 13mm; }
+@media print {
+  .paper { min-height: 0; padding: 0; font-size: 9.5pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .paper-demo { position: static; margin-bottom: 0.6em; }
+  .paper-fit { container-type: normal; }
 }
 
 /* 키보드 사용자를 위한 본문 바로가기 */

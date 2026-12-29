@@ -4,10 +4,9 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useApp, fmtTime } from "@/lib/store";
-import { marginOf } from "@/lib/data";
-import { useActivity, useInquiries, useOrders, useTodo, useVisibleBidStates, todayIso } from "@/lib/hooks";
+import { useActivity, useInquiries, useOrders, useKpiNow, useTodo, todayIso } from "@/lib/hooks";
 import { addDays, dayOf, isDate, mondayOf, shortDate } from "@/lib/date";
-import { MONEY_KPIS, kpiNow } from "@/lib/kpi";
+import { MONEY_KPIS } from "@/lib/kpi";
 import { agenda, handledRate, ownerLoad, replyHours, upcoming, weekLabel, weeklyText, weekStats } from "@/lib/weekly";
 import { effectiveState, openProject } from "@/lib/todo";
 import { copyText } from "@/lib/file";
@@ -42,7 +41,7 @@ function Weekly() {
   const inquiries = useInquiries();
   const activity = useActivity();
   const todo = useTodo();
-  const bidStates = useVisibleBidStates();
+  const values = useKpiNow();
   const today = todayIso();
   const thisWeek = mondayOf(today);
   const asked = useSearchParams().get("week");
@@ -68,7 +67,6 @@ function Weekly() {
   const openIds = todo.filter((t) => !t.id.startsWith("week-") && effectiveState(actionStates[t.id], today).state === "todo").map((t) => t.id);
   // 지난 주의 '안 본 할 일'은 알 수 없다 — 저장해 둔 값만 쓴다
   const rate = current ? handledRate(handledIds, openIds) : review?.use.rate ?? null;
-  const values = kpiNow(projects, inquiries, marginOf as never, bidStates, team.length);
   const canSeeMoney = role !== "staff";
   const kpis = MONEY_KPIS.filter((k) => canSeeMoney || k.id !== "margin-miss");
   const pilotReviews = weeklyReviews.filter((r) => r.stage !== "DEMO");

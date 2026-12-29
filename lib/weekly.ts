@@ -10,6 +10,8 @@ import type { Activity } from "./activity";
 import type { ResolvedOrder } from "./production";
 import { addDays, dayOf, dday, isDate, mondayOf, shortDate } from "./date";
 import { quietDays, STALE_DAYS } from "./todo";
+import { REPLY_DAYS, waitingReply } from "./quote";
+import { lastTouched } from "./merge";
 
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 export const weekLabel = (monday: string) => `${shortDate(monday)}(월) ~ ${shortDate(addDays(monday, 6))}(일)`;
@@ -22,6 +24,8 @@ export interface WeekStats {
   back: number;
   deadlines: number;
   notes: number;
+  /** 보낸 견적서 (v23) */
+  quotes: number;
   /** 처리한 할 일 — 같은 일을 확인·실행중·완료로 세 번 눌러도 한 건 */
   handled: number;
   /** 기록이 하나라도 있는 날 수 */
@@ -43,6 +47,7 @@ export function weekStats(all: Activity[], monday: string): WeekStats {
     back: n("back"),
     deadlines: n("deadline"),
     notes: n("note"),
+    quotes: n("quote"),
     handled: new Set(xs.filter((a) => a.kind === "action").map((a) => a.taskId ?? a.title)).size,
     // 고객이 넣은 문의는 우리가 '쓴' 날이 아니다
     days: new Set(xs.filter((a) => !a.external).map((a) => dayOf(a.at))).size,
@@ -85,8 +90,10 @@ export function agenda(projects: Project[], team: string[], today: string, outsi
       if (d && d.days < 0) { say(`납기 ${-d.days}일 지남`); weight += 100 - d.days; }
       if (p.risk === "높음") { say(p.riskNote ? `리스크: ${p.riskNote}` : "리스크 높음", "리스크 높음"); weight += 80; }
       if (d && d.days >= 0 && d.days <= 7 && !["설치", "제작"].includes(p.stage)) { say(`납기 ${d.label}인데 아직 '${p.stage}'`); weight += 60 - d.days; }
+      const wait = waitingReply(p, today, [lastTouched(p), outside?.get(p.id) ?? ""].sort().pop());
+      if (wait && (wait.expired || wait.quiet >= REPLY_DAYS)) { say(wait.expired ? "견적 유효기간 지남" : `견적 보내고 ${wait.quiet}일째 답 없음`); weight += 50; }
       const q = quietDays(p, today, outside);
-      if (q !== null && q >= STALE_DAYS) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
+      if (q !== null && q >= STALE_DAYS && !wait) { say(`${q}일째 기록 없음`); weight += 20 + Math.min(q, 30); }
       if (p.owner === "미배정" || !team.includes(p.owner)) { say("담당자 없음"); weight += 15; }
       return { id: p.id, client: p.client, name: p.name, reasons, share, owner: p.owner, stage: p.stage, weight };
     })
@@ -144,7 +151,7 @@ export function replyHours(inquiries: Inquiry[], monday: string): { avg: number 
 export function weeklyText(input: { monday: string; stats: WeekStats; agenda: AgendaItem[]; upcoming: Upcoming[]; decision: string; company?: string }): string {
   const { stats: s } = input;
   const L = [`[${input.company ?? "샤인디자인"} 주간 점검] ${weekLabel(input.monday)}`];
-  const move = [s.created && `새 프로젝트 ${s.created}`, s.moved && `단계 이동 ${s.moved}`, s.done && `완료 ${s.done}`, s.deadlines && `납기 변경 ${s.deadlines}`].filter(Boolean);
+  const move = [s.created && `새 프로젝트 ${s.created}`, s.moved && `단계 이동 ${s.moved}`, s.quotes && `견적 제출 ${s.quotes}`, s.done && `완료 ${s.done}`, s.deadlines && `납기 변경 ${s.deadlines}`].filter(Boolean);
   L.push(move.length ? move.join(" · ") : "이번 주 움직인 프로젝트 없음");
   if (input.agenda.length) {
     L.push("", "■ 먼저 볼 것");

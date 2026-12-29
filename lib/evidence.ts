@@ -20,7 +20,7 @@ export interface EvidenceItem {
 export const EVIDENCE_TYPES: EvidenceType[] = ["BASELINE", "ADOPTION", "ACTION", "RESULT", "CUSTOMER", "BID", "SCHEDULE", "RISK"];
 
 const TYPE_OF: Partial<Record<ActivityKind, EvidenceType>> = {
-  create: "ACTION", stage: "ACTION", back: "RISK", done: "RESULT", deadline: "SCHEDULE", note: "ACTION", change: "ACTION", archive: "RISK", closeout: "RESULT",
+  create: "ACTION", stage: "ACTION", back: "RISK", done: "RESULT", deadline: "SCHEDULE", note: "ACTION", change: "ACTION", archive: "RISK", closeout: "RESULT", draft: "ACTION", quote: "RESULT",
 };
 
 export function buildEvidence(input: {

@@ -2,22 +2,24 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { STAGES, fmtKRWshort, costTotal, marginOf, isSeedProjectId, type Project, type Stage } from "@/lib/data";
+import { ARCHIVE_REASONS, STAGES, fmtKRWshort, costTotal, marginOf, isSeedProjectId, type Project, type Stage } from "@/lib/data";
 import { useApp, fmtTime, type Inquiry } from "@/lib/store";
-import { dday, isDate } from "@/lib/date";
+import { dday, isDate, localDate, shortDate } from "@/lib/date";
+import { currentQuote, quoteTotals, sheetHref, waitingReply } from "@/lib/quote";
 import { Overlay } from "@/components/Overlay";
 import { toast, toastUndo } from "@/components/Toast";
 import { ProjectForm } from "./ProjectForm";
 import { NoteComposer, ProjectTimeline } from "./Timeline";
 import { STAGE_COLORS, STAGE_INK } from "./stage";
 import { Icons } from "./icons";
+import { StatusChip } from "./quote/StatusChip";
 
 /* ---------------------------------------------------------------------------
    프로젝트 상세 (v20에서 파이프라인 화면 밖으로 분리) — 폰에서는 바텀시트.
    위에서부터: 지금 바로 할 일(전화·기록·납기·원가) → 상태 → 진행 기록 → 원본 정보 → 보관
 --------------------------------------------------------------------------- */
 
-const ARCHIVE_REASONS = ["중복 등록", "잘못 입력", "발주 취소", "보류·무기한 연기"] as const;
+
 
 export function ProjectDrawer({ project, onClose }: { project: Project; onClose: () => void }) {
   const { inquiries, markInquiry, team, role, updateProject, moveStage, advanceProject, restoreProject, archiveProject, changeDeadline } = useApp();
@@ -118,6 +120,7 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
                 {canSeeMoney && <Info k="견적금액" v={p.budget ? p.budget.toLocaleString() + "원" : "견적 전"} />}
                 {canSeeMoney && <Info k="예상 원가" v={p.costs ? costTotal(p.costs).toLocaleString() + "원" : "-"} />}
               </dl>
+              {canSeeMoney && <QuoteCard project={p} />}
               {canSeeMoney && (m !== null || !p.costs) && (
                 <Link href="/ax/quotes" className="tap flex items-center justify-between gap-3 rounded-xl bg-canvas px-4 py-3 text-sm hover:bg-soft">
                   <span className="text-ink-2">예상 Margin <b className="ml-1 tabular-nums text-ink">{m !== null ? `${m.toFixed(1)}%` : "원가 입력 전"}</b></span>
@@ -201,6 +204,25 @@ export function ProjectDrawer({ project, onClose }: { project: Project; onClose:
         )}
       </div>
     </Overlay>
+  );
+}
+
+/** 견적서 — 지금 어디까지 왔는지 한 줄과 다음 한 걸음 */
+function QuoteCard({ project: p }: { project: Project }) {
+  const today = localDate();
+  const q = currentQuote(p);
+  if (!q && ["제작", "설치", "완료"].includes(p.stage)) return null;
+  const w = waitingReply(p, today);
+  return (
+    <Link href={sheetHref(p.id, q?.id)} className="tap flex items-center justify-between gap-3 rounded-xl border border-line px-4 py-3 text-sm hover:bg-soft" data-testid="quote-card">
+      <span className="min-w-0">
+        <span className="flex flex-wrap items-center gap-2 text-ink-2">견적서 {q && <StatusChip q={q} today={today} />}</span>
+        <span className="block truncate text-xs tabular-nums text-muted">
+          {!q ? "아직 쓰지 않았습니다" : q.sent ? `${shortDate(q.sent.on)} ${q.sent.how}${w ? ` · ${w.days}일째` : ""} · ${quoteTotals(q).total.toLocaleString("ko-KR")}원` : `${quoteTotals(q).total.toLocaleString("ko-KR")}원 · 아직 보내지 않음`}
+        </span>
+      </span>
+      <span className="shrink-0 text-xs font-bold text-accent">{!q ? "쓰기 →" : q.sent ? "보기 →" : "이어 쓰기 →"}</span>
+    </Link>
   );
 }
 

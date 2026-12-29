@@ -77,7 +77,7 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
         icon: "quote",
         color: "var(--mg-ops)",
         tone: 2,
-        desc: "원가 구성과 예상 Margin",
+        desc: "견적서 쓰기 · 보낸 견적 챙기기 · 원가와 예상 Margin",
         ceoOnly: true,
       },
       {
@@ -145,3 +145,6 @@ export const AX_MENU_GROUPS: AxMenuGroup[] = [
 ];
 
 export const AX_MENU_FLAT: AxMenuItem[] = AX_MENU_GROUPS.flatMap((g) => g.items);
+
+/** 지금 주소가 속한 메뉴 — /ax/quotes/sheet 처럼 안쪽 화면에서도 메뉴가 켜져 있게. /ax는 정확히 같을 때만 */
+export const menuOf = (pathname: string): AxMenuItem | undefined => AX_MENU_FLAT.find((m) => m.href === pathname) ?? AX_MENU_FLAT.find((m) => m.href !== "/ax" && pathname.startsWith(m.href + "/"));

@@ -6,9 +6,10 @@
 import type { Project } from "./data";
 import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, OrderRecord, WeeklyReview } from "./state";
 import { ACTION_LABELS } from "./state";
+import { sentAt } from "./quote";
 
 export type ActivityKind =
-  | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout"
+  | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout" | "draft" | "quote"
   | "action" | "order" | "bid" | "inquiry" | "baseline" | "review";
 
 export interface Activity {
@@ -31,7 +32,7 @@ export interface Activity {
 
 export const ACTIVITY_LABELS: Record<ActivityKind, string> = {
   create: "등록", stage: "단계", back: "되돌림", done: "완료", deadline: "납기", note: "기록", change: "변경", archive: "보관",
-  closeout: "증빙", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
+  closeout: "증빙", draft: "견적", quote: "견적", action: "처리", order: "발주", bid: "입찰", inquiry: "문의", baseline: "Baseline", review: "주간 점검",
 };
 
 const MONEY_FIELDS = ["견적금액", "원가 합계"];
@@ -48,6 +49,11 @@ export function projectActivity(p: Project): Activity[] {
   p.deadlineLog?.forEach((l) => out.push({ ...base, at: l.at, by: l.by, kind: "deadline", title: `납기 ${l.from} → ${l.to}`, detail: l.reason }));
   p.notes?.forEach((n) => out.push({ ...base, at: n.at, by: n.by, kind: "note", title: n.kind, detail: n.text }));
   p.changeLog?.forEach((c) => out.push({ ...base, at: c.at, by: c.by, kind: "change", title: c.from || c.to ? `${c.field} ${c.from} → ${c.to}` : `${c.field} 수정`, ...(MONEY_FIELDS.includes(c.field) ? { money: true } : {}) }));
+  // 금액은 싣지 않는다 — 보낸 견적금액은 변경 이력(견적금액)에 따로 남는다
+  p.quotes?.forEach((q) => {
+    out.push({ ...base, at: q.createdAt, by: q.by, kind: "draft", title: `${q.rev}차 견적서 쓰기 시작` });
+    if (q.sent) out.push({ ...base, at: sentAt(q)!, by: q.sent.by, kind: "quote", title: `${q.rev}차 견적서 보냄`, detail: `${q.sent.how} · ${q.no}` });
+  });
   if (p.archived) out.push({ ...base, at: p.archived.at, by: p.archived.by, kind: "archive", title: "보관함으로 옮김", detail: p.archived.reason });
   Object.entries(p.closeout ?? {}).forEach(([doc, at]) => { if (at.length > 10) out.push({ ...base, at, kind: "closeout", title: `${doc} 확인` }); });
   return out;

@@ -399,7 +399,7 @@ if (want("b4-widths")) {
   const { ctx, p } = await page({ width: 1440, height: 1000 });
   await fresh(p);
   const WIDTHS = [360, 390, 430, 768, 1024, 1280, 1440, 1920];
-  const RR = ["/", "/portfolio", "/inquiry", "/ax", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/settings", "/ax/why-ax"];
+  const RR = ["/", "/portfolio", "/inquiry", "/ax", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/settings", "/ax/why-ax"];
   const over = [];
   for (const w of WIDTHS) {
     await p.setViewportSize({ width: w, height: 900 });
@@ -848,7 +848,7 @@ if (want("v16")) {
 /* ---------- v17: 모바일 가드 — 18라우트 × 360/390: 넘침 0 · 44px 미만 터치 0 · 11.5px 미만 글자 0 · 이름 없는 버튼 0 · 하단 바 가림 0 ---------- */
 for (const width of [360, 390]) if (want(`v17-scan-${width}`)) {
   const ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status",
-    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+    "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
   {
     const ctx = await newCtx({ viewport: { width, height: 800 }, isMobile: true, hasTouch: true });
     const p = await ctx.newPage();
@@ -1705,7 +1705,7 @@ const axeRun = async (p, rules) => {
 };
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const A11Y_STATE = { me: "박실장", projects: [qp("pc-1", { contact: { name: "김주무관", phone: "031-1" }, notes: [{ id: "n", at: "2026-09-14T02:00:00.000Z", kind: "통화", text: "메모", by: "박실장" }], risk: "높음", riskNote: "지연" }), qp("pc-2", { client: "늦은기관", deadline: "2026-09-01", owner: "미배정" }), qp("pc-3", { client: "완료기관", stage: "완료" }), qp("pc-4", { client: "보관기관", archived: { at: "2026-09-14T02:00:00.000Z", reason: "중복 등록" } })] };
-const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
+const ALL_ROUTES = ["/", "/about", "/services", "/portfolio", "/portfolio/koroad-gangseo", "/process", "/inquiry", "/inquiry/status", "/ax", "/ax/briefing", "/ax/weekly", "/ax/pipeline", "/ax/quotes", "/ax/quotes/sheet?p=p4", "/ax/schedule", "/ax/production", "/ax/bids", "/ax/evidence", "/ax/why-ax", "/ax/settings"];
 if (want("a11y-desktop")) {
   const { ctx, p } = await page({ width: 1280, height: 900 }, { reducedMotion: "reduce" });
   await fresh(p); const bad = [];
@@ -1721,13 +1721,18 @@ if (want("a11y-desktop")) {
   await p.click('[data-testid="vault-open"]'); await scan("vault"); await p.keyboard.press("Escape");
   await p.click('button[aria-label^="알림"]'); await scan("alerts"); await p.keyboard.press("Escape");
   await p.keyboard.press("Control+k"); await scan("palette"); await p.keyboard.press("Escape");
-  ok("a11y desktop: 7 overlays — 0 violations", over.length === 0, over.slice(0, 5).join(" | "));
+  await visit(p, "/ax/quotes/sheet?p=pc-1"); await p.fill('[aria-label="품목 1 이름"]', "유도사인"); await p.fill('[aria-label="품목 1 단가"]', "협의"); await p.click('[data-testid="q-inside"] button'); await p.click('[data-testid="q-to"]'); await scan("quote-editor");
+  await p.click('button:has-text("엑셀 붙여넣기")'); await p.fill('[aria-label="견적 표 붙여넣기"]', "품목\t단가\nA\t100\nB\t협의"); await scan("quote-paste"); await p.keyboard.press("Escape");
+  await p.click('button:has-text("지난 견적에서")'); await scan("quote-past"); await p.keyboard.press("Escape");
+  await p.fill('[aria-label="품목 1 단가"]', "10만"); await p.click('button:has-text("보냈어요")'); await scan("quote-send");
+  await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await scan("quote-sent");
+  ok("a11y desktop: 12 overlays and states — 0 violations", over.length === 0, over.slice(0, 5).join(" | "));
   await ctx.close();
 }
 if (want("a11y-phone")) {
   const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
   const p = await ctx.newPage(); await seed(p, A11Y_STATE, "/ax"); const bad = [];
-  for (const r of ALL_ROUTES) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
+  for (const r of [...ALL_ROUTES, "/ax/quotes/sheet?p=pc-1"]) { await visit(p, r, 120); (await axeRun(p, WCAG)).forEach((v) => bad.push(r + " " + v)); }
   ok(`a11y phone: ${ALL_ROUTES.length} screens, real data — 0 violations`, bad.length === 0, bad.slice(0, 5).join(" | "));
   await ctx.close();
 }
@@ -1736,9 +1741,9 @@ if (want("a11y-themes")) {
   await fresh(p); const bad = [];
   for (const t of ["navy-blue", "navy-gold", "emerald-gold", "forest-sage", "deep-teal", "steel-platinum"]) {
     await p.evaluate(([k, id]) => localStorage.setItem(k, JSON.stringify({ theme: id, schemaVersion: 7 })), [LS, t]);
-    for (const r of ["/", "/about", "/ax", "/ax/bids", "/ax/briefing", "/ax/why-ax"]) { await visit(p, r, 100); (await axeRun(p, ["color-contrast"])).forEach((v) => bad.push(`${t}${r} ${v}`)); }
+    for (const r of ["/", "/about", "/ax", "/ax/bids", "/ax/briefing", "/ax/quotes/sheet?p=p4", "/ax/why-ax"]) { await visit(p, r, 100); (await axeRun(p, ["color-contrast"])).forEach((v) => bad.push(`${t}${r} ${v}`)); }
   }
-  ok("a11y themes: text contrast ≥ 4.5:1 in the other 6 themes × 6 screens", bad.length === 0, bad.slice(0, 5).join(" | "));
+  ok("a11y themes: text contrast ≥ 4.5:1 in the other 6 themes × 7 screens", bad.length === 0, bad.slice(0, 5).join(" | "));
   await ctx.close();
 }
 
@@ -1906,6 +1911,220 @@ if (want("v22-review-rules")) {
   ok("archive reason: kept with the project, never in the event buffer", (await getState(p)).projects[0].archived.reason.includes("010-5555") && !(await p.evaluate(() => localStorage.getItem("shine-ax-events-v1") ?? "")).includes("010-5555"));
   ok("v22 review rules: no page errors", errs.length === 0, errs.join("; "));
   await ctx.close();
+}
+
+/* ==================== B18. v23 — 견적서: 쓰기 → 인쇄 → 보냄 → 수정본 → 답 챙기기 ==================== */
+const ql = (name, qty, price, x = {}) => ({ id: "l" + name, name, spec: "", qty, unit: "EA", price, ...x });
+const qq = (id, x = {}) => ({ id, no: "SD-260901-01", rev: 1, issued: "2026-09-01", validDays: 30, to: "구리시립미술관", person: "", title: "외부 파사드", lines: [ql("유도사인", 10, 120000, { spec: "아크릴 5T" }), ql("설치비", 1, 700000, { unit: "식" })], discount: 0, vat: "separate", delivery: "계약 후 30일 이내", payment: "검수 완료 후 일괄", note: "미술관 야간 작업", createdAt: "2026-09-01T01:00:00.000Z", updatedAt: "2026-09-01T01:00:00.000Z", sent: { on: "2026-09-01", at: "2026-09-01T03:00:00.000Z", how: "이메일", by: "박실장" }, ...x });
+const pdfPages = (buf) => (buf.toString("latin1").match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+
+if (want("v23-quote")) {
+  const { ctx, p } = await page({ width: 1440, height: 950 });
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => {});
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const costs = { design: 1000000, material: 1000000, oem: 1000000, direct: 0, transport: 0, install: 500000, etc: 0 };
+  await seed(p, { me: "박실장", projects: [
+    qp("pc-1", { costs, contact: { name: "김주무관" }, stageLog: [{ stage: "문의", at: "2026-09-10T01:00:00.000Z" }, { stage: "디자인", at: "2026-09-12T01:00:00.000Z" }] }),
+    qp("pc-2", { client: "구리시립미술관", name: "외부 파사드", stage: "제작", stageLog: [{ stage: "제작", at: "2026-09-05T01:00:00.000Z" }], quotes: [qq("q-old")] }),
+  ] }, "/ax/quotes");
+  const board = p.locator('[data-testid="quote-board"]');
+  ok("board: a project without a quote is listed, one already past the quote stage isn't", (await board.textContent()).includes("하남도서관") && !(await board.textContent()).includes("구리시립미술관") && (await p.textContent('[data-testid="quote-record"]')).includes("1건 · 승인 1건"));
+  await board.locator('a:has-text("하남도서관")').click(); await p.waitForSelector('[data-testid="q-lines"]');
+  ok("menu: 견적·원가 stays highlighted inside the sheet", (await p.locator('aside a[aria-current="page"]').textContent()).includes("견적·원가 관리") && (await p.textContent("header h1")).includes("견적·원가 관리"));
+  const S = async () => (await getState(p)).projects.find((x) => x.id === "pc-1");
+  ok("open only: nothing saved until something is typed", !(await S()).quotes);
+  ok("prefilled: client, contact, title — terms carried over, another client's remark not", (await p.textContent('[data-testid="q-to"]')).includes("하남도서관 · 김주무관") && (await p.inputValue('[aria-label="납품"]')) === "계약 후 30일 이내" && (await p.inputValue('[aria-label="비고"]')) === "");
+
+  // 지난 단가
+  await p.fill('[aria-label="품목 1 이름"]', "유도 사인"); await p.waitForTimeout(80);
+  ok("past price: offered with client and date, not filled in silently", (await p.textContent('[data-testid="past-price"]')).includes("120,000원") && (await p.textContent('[data-testid="past-price"]')).includes("구리시립미술관") && (await p.inputValue('[aria-label="품목 1 단가"]')) === "");
+  await p.click('[data-testid="past-price"] button');
+  await p.fill('[aria-label="품목 1 수량"]', "20");
+  ok("past price: one tap fills price and spec", (await p.inputValue('[aria-label="품목 1 단가"]')) === "120,000" && (await p.inputValue('[aria-label="품목 1 규격"]')) === "아크릴 5T");
+  await p.waitForTimeout(700);
+  let one = await S();
+  ok("autosave: draft stored with number, name and lines", one.quotes?.length === 1 && one.quotes[0].no === "SD-260915-01" && one.quotes[0].by === "박실장" && one.quotes[0].lines[0].qty === 20 && (await p.textContent('[data-testid="autosave"]')).includes("자동 저장됨"));
+  ok("draft doesn't move the stage or the project's price", one.stage === "디자인" && one.budget === 30000000);
+
+  // 금액 — 만 단위 · 못 읽는 값 · 부가세 · 절사
+  await p.click('button:has-text("품목 추가")');
+  ok("add line: cursor goes to the new line", await p.evaluate(() => document.activeElement?.getAttribute("aria-label") === "품목 2 이름"));
+  await p.fill('[aria-label="품목 2 이름"]', "종합안내사인"); await p.fill('[aria-label="품목 2 단가"]', "123만");
+  const grand = () => p.textContent('[data-testid="q-grand"]');
+  ok("amount: '123만' understood — total incl. VAT", (await grand()) === "3,993,000원", await grand());
+  await p.fill('[aria-label="품목 2 단가"]', "협의"); await p.waitForTimeout(60);
+  ok("amount: unreadable text flagged, kept on screen, counted as 0", (await p.getAttribute('[aria-label="품목 2 단가"]', "aria-invalid")) === "true" && (await p.inputValue('[aria-label="품목 2 단가"]')) === "협의" && (await grand()) === "2,640,000원");
+  await p.click('button:has-text("보냈어요")'); await p.waitForTimeout(100);
+  ok("send: blocked while a line has no price, and says which", (await p.locator('form[aria-label="보냄 기록"]').count()) === 0 && (await body(p)).includes("'종합안내사인' 단가가 없습니다"));
+  await p.fill('[aria-label="품목 2 단가"]', "1,234,567");
+  await p.click('button:has-text("만원 미만 절사")'); await p.waitForTimeout(60);
+  ok("round down: supply lands on 만원", (await p.textContent('[data-testid="q-total"]')).includes("3,630,000원") && (await grand()) === "3,993,000원", await grand());
+  await p.click('[role="radio"]:has-text("단가에 부가세 포함")'); await p.waitForTimeout(60);
+  ok("VAT included: total equals what was typed", (await grand()) === "3,630,000원");
+  await p.click('[role="radio"]:has-text("단가에 부가세 별도")');
+  await p.click('[data-testid="q-inside"] button'); await p.waitForTimeout(60);
+  ok("inside panel: margin and the price needed for 30%", (await p.textContent('[data-testid="q-inside"]')).includes("3.6%") && (await p.textContent('[data-testid="q-inside"]')).includes("5,000,000원"));
+
+  // 종이 — 안에서만 볼 값이 새지 않는다
+  const paper = await p.locator(".print-area [data-testid=paper]").textContent();
+  ok("paper: company, client, words for the amount, no internal numbers", paper.includes("519-87-03609") && paper.includes("하남도서관") && paper.includes("일금 삼백구십구만삼천원정") && !/Margin|원가|3,500,000|박실장/.test(paper), paper.slice(0, 80));
+  const title0 = await p.title();
+  await p.evaluate(() => { window.print = () => { window.__printTitle = document.title; window.dispatchEvent(new Event("afterprint")); }; });
+  await p.locator('button:has-text("인쇄 · PDF")').first().click(); await p.waitForTimeout(100);
+  ok("print: PDF gets a real file name, page title restored, then asks to record", (await p.evaluate(() => window.__printTitle)) === "견적서_하남도서관_층별 안내사인_2026-09-15" && (await p.title()) === title0 && (await p.textContent('[data-testid="q-bar"]')).includes("보내셨다면 기록해 두세요"));
+  await p.emulateMedia({ media: "print" });
+  const pdf = await p.pdf({ preferCSSPageSize: true, printBackground: true });
+  const shown = await p.evaluate(() => [...document.querySelectorAll("header, aside, nav, .no-print")].filter((e) => getComputedStyle(e).display !== "none").length);
+  await p.emulateMedia({ media: "screen" });
+  ok("print: exactly one A4 page, none of the app around it", pdfPages(pdf) === 1 && shown === 0, `pages=${pdfPages(pdf)} shown=${shown}`);
+
+  // 새로고침 직전의 글자까지 남는다
+  await p.fill('[aria-label="비고"]', "마지막 순간에 적은 말"); await p.reload(); await p.waitForFunction(() => document.documentElement.dataset.ready === "1"); await p.waitForSelector('[data-testid="q-lines"]');
+  ok("closing right after typing loses nothing", (await p.inputValue('[aria-label="비고"]')) === "마지막 순간에 적은 말");
+
+  // 보냄
+  await p.click('button:has-text("보냈어요")'); await p.waitForSelector('form[aria-label="보냄 기록"]');
+  const eff = await p.textContent('[data-testid="send-effects"]');
+  ok("send panel: says what will change, warns on low margin", eff.includes("3,630,000원") && eff.includes("'견적'으로") && eff.includes("목표 30%보다 낮습니다"));
+  await p.click('[role="radio"]:has-text("카톡·문자")'); await p.fill('[aria-label="보낸 날"]', "2026-09-14");
+  await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForSelector('[data-testid="sent-card"]');
+  one = await S();
+  ok("sent: locked, stage moved, price = supply, change logged", one.stage === "견적" && one.budget === 3630000 && one.quotes[0].sent.on === "2026-09-14" && one.quotes[0].sent.how === "카톡·문자" && one.quotes[0].sent.by === "박실장" && one.changeLog.at(-1).field === "견적금액" && (await p.locator('[data-testid="q-lines"]').count()) === 0);
+  ok("sent: shows how long it took since the inquiry", (await p.textContent('[data-testid="sent-card"]')).includes("4.5일"));
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  one = await S();
+  ok("sent → undo: everything back, still a draft", one.stage === "디자인" && one.budget === 30000000 && !one.quotes[0].sent && !one.changeLog?.length && (await p.locator('[data-testid="q-lines"]').count()) === 1);
+  await p.click('button:has-text("보냈어요")'); await p.fill('[aria-label="보낸 날"]', "2026-09-14"); await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForSelector('[data-testid="sent-card"]');
+  await p.click('button:has-text("보낼 문구 복사")'); await p.waitForTimeout(80);
+  const clip = await p.evaluate(() => navigator.clipboard.readText());
+  ok("message: ready to paste, nothing internal", clip.includes("김주무관님") && clip.includes("3,993,000원 (부가세 포함)") && !/Margin|원가/.test(clip));
+
+  // 수정본
+  await p.click('button:has-text("수정본 쓰기 (2차)")'); await p.waitForSelector('[data-testid="q-lines"]');
+  await p.fill('[aria-label="품목 1 수량"]', "25"); await p.waitForTimeout(700);
+  one = await S();
+  ok("revision: new number and round, the sent one untouched", one.quotes.length === 2 && one.quotes[1].rev === 2 && one.quotes[1].no === "SD-260915-02" && one.quotes[1].lines[0].qty === 25 && one.quotes[0].lines[0].qty === 20 && one.quotes[0].sent);
+  await p.locator('[data-testid="versions"] a:has-text("1차")').click(); await p.waitForSelector('[data-testid="sent-card"]');
+  ok("versions: the first round still opens as it was sent", (await p.locator(".print-area [data-testid=paper]").textContent()).includes("2,400,000"));
+  ok("revision: with a draft open, the sent page leads back to it instead of starting a third", (await p.locator('button:has-text("수정본 쓰기")').count()) === 0 && (await p.locator('a:has-text("쓰던 2차 이어 쓰기")').count()) === 1);
+  await p.click('a:has-text("쓰던 2차 이어 쓰기")'); await p.waitForSelector('[data-testid="q-lines"]');
+  // 막 친 글자가 저장되기 전에 보냄 → 되돌리기
+  await p.fill('[aria-label="비고"]', "보내기 직전 글자"); await p.click('button:has-text("보냈어요")'); await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForSelector('[data-testid="sent-card"]');
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForSelector('[data-testid="q-lines"]');
+  ok("sent → undo: words typed a moment before sending survive", (await p.inputValue('[aria-label="비고"]')) === "보내기 직전 글자");
+  await p.click('button:has-text("이 초안 지우기")'); await p.waitForSelector('[data-testid="sent-card"]');
+  one = await S();
+  ok("delete draft: only the draft goes, remembered for merging", one.quotes.length === 1 && one.deletedQuotes.length === 1);
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(150);
+  ok("delete draft: undo brings it back", (await S()).quotes.length === 2);
+
+  // KPI · 이력 · 직원
+  await visit(p, "/ax/evidence"); const ev = await body(p);
+  ok("evidence: 보냄 recorded without an amount; lead time counts to the day it was sent", ev.includes("1차 견적서 보냄 · 이메일") && /4\.\d일/.test(ev), (/\d\.\d일/.exec(ev) ?? [])[0]);
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
+  await visit(p, "/ax/quotes/sheet?p=pc-1");
+  ok("staff: the sheet stays closed, no numbers on the page", (await body(p)).includes("대표 전용") && !(await body(p)).includes("3,993,000"));
+  await visit(p, "/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title");
+  ok("staff: project drawer has no quote card, history has no amounts", (await p.locator('[data-testid="quote-card"]').count()) === 0 && !(await p.textContent('[data-testid="timeline"]')).includes("363만"));
+  ok("v23 quote: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+if (want("v23-quote-more")) {
+  const { ctx, p } = await page({ width: 1440, height: 950 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  const waiting = qp("pc-w", { client: "답없는보건소", name: "외부간판", stage: "견적", updatedAt: "2026-09-08T01:00:00.000Z", stageLog: [{ stage: "문의", at: "2026-09-03T01:00:00.000Z" }, { stage: "견적", at: "2026-09-08T01:00:00.000Z" }], quotes: [qq("q-w", { to: "답없는보건소", issued: "2026-09-08", updatedAt: "2026-09-08T01:00:00.000Z", sent: { on: "2026-09-08", at: "2026-09-08T01:00:00.000Z", how: "이메일" } })] });
+  await seed(p, { projects: [qp("pc-1"), waiting, qp("pc-d", { client: "쓰다만기관", quotes: [qq("q-d", { sent: undefined, to: "쓰다만기관", createdAt: "2026-09-12T01:00:00.000Z" })] })] }, "/ax");
+  const todo = p.locator('[data-tutorial="todo"]');
+  ok("to-do: unanswered quote and unfinished draft, each once", (await todo.textContent()).includes("답없는보건소 견적 답변 확인") && (await todo.textContent()).includes("9.8 보냄 · 7일째 소식 없음") && (await todo.textContent()).includes("쓰다만기관 견적서 마무리해서 보내기") && !(await todo.textContent()).includes("답없는보건소 진행 상황 확인"));
+  await todo.locator('a:has-text("쓰다만기관 견적서")').first().click(); await p.waitForSelector('[data-testid="q-lines"]');
+  ok("to-do: opens that very draft", (await p.textContent("h2")).includes("쓰다만기관") && (await p.inputValue('[aria-label="품목 1 이름"]')) === "유도사인");
+  await visit(p, "/ax/quotes");
+  const cols = await p.locator('[data-testid="quote-board"]').textContent();
+  ok("board: three steps filled in order", /아직 안 쓴 것 1.*하남도서관.*쓰는 중 1.*쓰다만기관.*답을 기다리는 중 1.*답없는보건소/s.test(cols), cols.slice(0, 200));
+
+  // 지난 견적에서 · 엑셀
+  await visit(p, "/ax/quotes/sheet?p=pc-1");
+  await p.click('button:has-text("지난 견적에서")'); await p.waitForSelector('[data-testid="past-sheet"]');
+  await p.fill('[aria-label="지난 견적 검색"]', "없는것"); ok("past quotes: search says when nothing matches", (await p.textContent('[data-testid="past-sheet"]')).includes("없습니다"));
+  await p.fill('[aria-label="지난 견적 검색"]', "보건소"); await p.click('[data-testid="past-sheet"] li button'); await p.waitForTimeout(120);
+  ok("past quotes: lines copied in", (await p.locator('[data-testid="q-lines"] li').count()) === 2 && (await p.inputValue('[aria-label="품목 2 이름"]')) === "설치비");
+  await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(120);
+  ok("past quotes: undo empties it again", (await p.locator('[data-testid="q-lines"] li').count()) === 1 && (await p.inputValue('[aria-label="품목 1 이름"]')) === "");
+  await p.click('button:has-text("엑셀 붙여넣기")'); await p.waitForSelector('[data-testid="paste-sheet"]');
+  await p.fill('[aria-label="견적 표 붙여넣기"]', "품명\t규격\t수량\t단위\t단가\t금액\n층별안내사인\t600×900\t5\tEA\t350,000\t1,750,000\n유도사인\t아크릴\t열개\tEA\t100\n합계\t\t\t\t\t1,750,000");
+  const pv = await p.textContent('[data-testid="paste-sheet"]');
+  ok("excel paste: preview shows what goes in and what is skipped and why", pv.includes("층별안내사인") && pv.includes("1줄 넣기") && pv.includes("수량을 읽지 못함") && pv.includes("합계 줄"));
+  await p.click('[data-testid="paste-sheet"] button:has-text("1줄 넣기")'); await p.waitForTimeout(120);
+  ok("excel paste: applied", (await p.inputValue('[aria-label="품목 1 단가"]')) === "350,000" && (await p.inputValue('[aria-label="품목 1 수량"]')) === "5");
+  // 칸에 바로 붙여넣어도 표로 읽는다
+  await p.click('button:has-text("품목 추가")');
+  await p.evaluate(() => { const el = document.activeElement; const dt = new DataTransfer(); dt.setData("text", "실명사인\t포맥스\t24\tEA\t35000\n점자안내판\t아크릴\t3\tEA\t90000"); el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await p.waitForTimeout(120);
+  ok("excel paste: straight into the name cell works too", (await p.locator('[data-testid="q-lines"] li').count()) === 3 && (await p.inputValue('[aria-label="품목 3 이름"]')) === "점자안내판");
+  await p.click('button[aria-label="품목 3 위로"]'); ok("lines: move up", (await p.inputValue('[aria-label="품목 2 이름"]')) === "점자안내판");
+  await p.click('button[aria-label="품목 2 지우기"]'); await p.waitForTimeout(100);
+  ok("lines: remove, with undo", (await p.locator('[data-testid="q-lines"] li').count()) === 2); await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(100);
+  ok("lines: undone", (await p.locator('[data-testid="q-lines"] li').count()) === 3);
+
+  // 직인 — 이 기기에만
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4GBgYGJgQEAGgIDAf7W5b0AAAAASUVORK5CYII=", "base64");
+  await p.setInputFiles('[aria-label="직인 이미지"]', { name: "seal.png", mimeType: "image/png", buffer: png }); await p.waitForTimeout(250);
+  ok("seal: stamped on the paper, kept out of the app state and backups", (await p.locator(".print-area .paper-seal").count()) === 1 && !(await p.evaluate((k) => localStorage.getItem(k), LS)).includes("data:image") && (await p.evaluate(() => localStorage.getItem("shine-ax-seal-v1")))?.startsWith("data:image/png"));
+  await p.setInputFiles('[aria-label="직인 이미지"]', { name: "x.png", mimeType: "image/png", buffer: Buffer.from("not an image") }); await p.waitForTimeout(200);
+  ok("seal: a broken file is refused, the old one stays", (await body(p)).includes("이미지를 읽지 못했습니다") && (await p.locator(".print-area .paper-seal").count()) === 1);
+
+  // 긴 견적 — 두 장으로 넘어가도 표 머리가 따라온다
+  await p.evaluate(([k, lines]) => { const s = JSON.parse(localStorage.getItem(k)); s.projects.find((x) => x.id === "pc-d").quotes[0].lines = lines; localStorage.setItem(k, JSON.stringify(s)); }, [LS, Array.from({ length: 45 }, (_, i) => ql(`품목${i}`, 1, 10000, { spec: "길고 긴 규격 설명이 들어가는 줄 " + i }))]);
+  await visit(p, "/ax/quotes/sheet?p=pc-d"); await p.emulateMedia({ media: "print" });
+  const n = pdfPages(await p.pdf({ preferCSSPageSize: true })); await p.emulateMedia({ media: "screen" });
+  ok("print: 45 lines run onto a second or third page, no blank extra", n === 2 || n === 3, String(n));
+
+  // 시연 프로젝트 — 진짜 견적서로 오해받지 않게
+  await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.dataMode = "demo"; delete s.projects; localStorage.setItem(k, JSON.stringify(s)); }, LS); await visit(p, "/ax/quotes/sheet?p=p4");
+  ok("demo project: marked on paper and never sealed", (await p.locator(".print-area [data-testid=paper]").textContent()).includes("실제 견적서가 아닙니다") && (await p.locator(".print-area .paper-seal").count()) === 0 && (await p.locator('[data-testid="demo-note"]').count()) === 1);
+  await visit(p, "/ax/quotes/sheet?p=nope"); ok("unknown project: explains and offers a way back", (await p.textContent('[data-testid="sheet-missing"]')).includes("찾을 수 없습니다"));
+
+  // '다른 업체로 결정'은 전환율 분모에 남고, 중복은 빠진다
+  const inq = (id) => ({ id, clientType: "공공기관", projectType: "안내사인", org: "기관" + id, name: "담당", phone: "010", createdAt: "2026-09-10", axStatus: "검토중" });
+  const pi = (id, x) => qp("pi-" + id, { client: "기관" + id, fromInquiry: true, ...x });
+  const arch = (reason) => ({ stage: "견적", archived: { at: "2026-09-14T00:00:00.000Z", reason } });
+  await seed(p, { inquiries: ["a", "b", "c", "d"].map(inq), projects: [pi("a", { stage: "승인" }), pi("b", { stage: "견적" }), pi("c", arch("다른 업체로 결정")), pi("d", arch("중복 등록"))] }, "/ax/evidence");
+  ok("conversion: a lost inquiry stays in the denominator, a duplicate doesn't (1/3)", (await body(p)).includes("33%"));
+  ok("v23 more: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+if (want("v23-quote-phone")) {
+  const errs = [];
+  for (const [w, font] of [[390, "md"], [360, "xl"]]) {
+    const ctx = await newCtx({ viewport: { width: w, height: 780 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+    const p = await ctx.newPage(); p.on("pageerror", (e) => errs.push(String(e)));
+    await seed(p, { fontScale: font, projects: [qp("pc-1", { client: "아주긴이름의공공기관중앙행정복합청사관리본부" }), qp("pc-2", { client: "구리시립미술관", stage: "제작", quotes: [qq("q-old")] })] }, "/ax/quotes/sheet?p=pc-1");
+    const wide = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    const small = () => p.evaluate(() => [...document.querySelectorAll("main a, main button, main input, main select")].filter((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && s.visibility !== "hidden" && !e.classList.contains("sr-only") && (Math.max(r.height, parseFloat(getComputedStyle(e, "::after").height) || 0) < 36 || r.width < 36); }).map((e) => (e.getAttribute("aria-label") || e.textContent).slice(0, 14)));
+    ok(`phone ${w}/${font}: item fields come up early`, (await p.locator('[aria-label="품목 1 이름"]').boundingBox()).y < (font === "xl" ? 1100 : 640), String(Math.round((await p.locator('[aria-label="품목 1 이름"]').boundingBox()).y)));
+    await p.fill('[aria-label="품목 1 이름"]', "유도사인"); await p.locator('[data-testid="past-price"] button').first().tap(); await p.fill('[aria-label="품목 1 단가"]', "123,456,789");
+    const cut = await p.evaluate(() => { const e = document.querySelector('[aria-label="품목 1 단가"]'); return e.scrollWidth - e.clientWidth; });
+    ok(`phone ${w}/${font}: a nine-digit price fits its box`, cut <= 1, String(cut));
+    ok(`phone ${w}/${font}: no sideways scroll, no tiny targets while writing`, (await wide()) <= 0 && (await small()).length === 0, `${await wide()} ${(await small()).join(",")}`);
+    await p.locator('[data-testid="q-to"]').tap(); await p.waitForTimeout(60);
+    ok(`phone ${w}/${font}: recipient fields open on demand and still fit`, (await p.locator('[aria-label="건명"]').isVisible()) && (await wide()) <= 0);
+    await p.locator('[role="tab"]:has-text("미리보기")').tap(); await p.waitForTimeout(80);
+    const fit = await p.evaluate(() => { const r = document.querySelector(".paper-fit").getBoundingClientRect(); return r.width <= innerWidth && r.height > r.width * 1.3; });
+    await p.locator('button:has-text("크게")').tap(); await p.waitForTimeout(80);
+    const big = await p.evaluate(() => { const e = document.querySelector('[aria-label="견적서 미리보기"]'); return e.scrollWidth > e.clientWidth + 100 && document.documentElement.scrollWidth <= innerWidth; });
+    ok(`phone ${w}/${font}: whole A4 fits the screen, '크게' zooms inside its own frame`, fit && big);
+    await p.locator('button:has-text("보냈어요")').tap(); await p.waitForSelector('form[aria-label="보냄 기록"]'); await p.waitForTimeout(80);
+    await p.locator('form[aria-label="보냄 기록"] button[type="submit"]').scrollIntoViewIfNeeded(); // 아주 큰 글자에서는 패널 안에서 스크롤된다
+    const nav = await p.evaluate(() => { const b = document.querySelector('form[aria-label="보냄 기록"] button[type="submit"]').getBoundingClientRect(), n = document.querySelector('nav[aria-label="AX 하단 메뉴"]').getBoundingClientRect(), h = document.querySelector("header").getBoundingClientRect(), f = document.querySelector('[data-testid="q-bar"]').getBoundingClientRect(); return { clear: b.bottom <= n.top, top: Math.round(f.top - h.bottom) }; });
+    ok(`phone ${w}/${font}: record panel sits between the bars, button not covered`, nav.clear && nav.top >= -1 && (await wide()) <= 0, JSON.stringify(nav));
+    await p.locator('form[aria-label="보냄 기록"] button[type="submit"]').tap(); await p.waitForSelector('[data-testid="sent-card"]');
+    ok(`phone ${w}/${font}: sent card first, then the paper`, (await wide()) <= 0 && (await p.locator('[data-testid="sent-card"]').boundingBox()).y < (await p.locator(".paper-fit").first().boundingBox()).y);
+    await visit(p, "/ax/quotes"); ok(`phone ${w}/${font}: board fits`, (await wide()) <= 0);
+    await ctx.close();
+  }
+  ok("v23 phone: no page errors", errs.length === 0, errs.join("; "));
 }
 
 await browser.close();

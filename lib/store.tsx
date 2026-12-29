@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind } from "./data";
+import { STAGES, CLOSEOUT_DOCS, costTotal, isSeedProjectId, fmtKRWshort, type Project, type Stage, type ProductionOrder, type ProductionStatus, type Risk, type CostBreakdown, type NoteKind, type Quote } from "./data";
 import {
   defaultState, normalizeState, parseBackup, serializeState, FONT_SCALES, SCHEMA_VERSION,
   type PersistedState, type ThemeId, type Role, type FontScale, type Inquiry, type ActionState, type ActionRecord, type ActionLogItem, type DeliveryStage,
@@ -11,6 +11,7 @@ import { mergeStates, type MergeSummary } from "./merge";
 import { dropOldestRecovery, pushRecovery } from "./recovery";
 import { revertChange } from "./undo";
 import { localDate } from "./date";
+import { filledLines, quoteTotals } from "./quote";
 import { track } from "./events";
 
 /* ---------------------------------------------------------------------------
@@ -65,6 +66,14 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   undoImport: (ids: string[]) => number;
   addNote: (id: string, kind: NoteKind, text: string) => void;
   removeNote: (id: string, noteId: string) => void;
+  /** v23 — 견적서 초안을 저장(없으면 더한다). 이미 보낸 견적서는 바꾸지 않는다 */
+  saveQuote: (id: string, q: Quote) => void;
+  /** 초안만 지울 수 있다. 되돌리기용 직전 모습을 돌려준다 */
+  deleteQuote: (id: string, quoteId: string) => Project | null;
+  /** '보냈다'를 기록 — 견적서를 잠그고, 단계를 '견적'까지 올리고, 견적금액을 공급가액으로 맞춘다 */
+  sendQuote: (id: string, q: Quote, sent: { on: string; how: string }) => Project | null;
+  /** 잘못 기록했을 때 — 견적서를 다시 고칠 수 있게 연다. 단계·금액은 그대로 둔다 */
+  unsendQuote: (id: string, quoteId: string) => Project | null;
   setCloseout: (id: string, doc: (typeof CLOSEOUT_DOCS)[number], done: boolean) => void;
   /** v19 — 팀(담당자) 목록. 1인당 KPI의 분모, 담당자 선택지 */
   setTeam: (names: string[]) => void;
@@ -419,6 +428,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         track("ax_project_note", { id, kind });
       },
       removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId), deletedNotes: [...(p.deletedNotes ?? []), noteId] })),
+      saveQuote: (id, q) => {
+        mutProject(id, (p, at) => {
+          const cur = p.quotes?.find((x) => x.id === q.id);
+          if (cur?.sent) return p;
+          const next = { ...q, updatedAt: at };
+          return { ...p, quotes: cur ? p.quotes!.map((x) => (x.id === q.id ? next : x)) : [...(p.quotes ?? []), next] };
+        });
+        // 자동 저장이라 글자마다 불린다 — 처음 한 번만 센다
+        if (!find(id)?.quotes?.some((x) => x.id === q.id)) track("ax_quote_create", { id, rev: q.rev });
+      },
+      deleteQuote: (id, quoteId) => {
+        const prev = find(id);
+        if (!prev?.quotes?.some((x) => x.id === quoteId && !x.sent)) return null;
+        mutProject(id, (p) => {
+          const { quotes = [], ...rest } = p;
+          const left = quotes.filter((x) => x.id !== quoteId);
+          return { ...rest, ...(left.length ? { quotes: left } : {}), deletedQuotes: [...(p.deletedQuotes ?? []), quoteId] };
+        });
+        return prev;
+      },
+      sendQuote: (id, q, { on, how }) => {
+        const prev = find(id);
+        if (!prev) return null;
+        const supply = quoteTotals(q).supply;
+        mutProject(id, (p, at, who) => {
+          const { unsentAt: _u, ...rest } = q;
+          void _u;
+          const done: Quote = { ...rest, lines: filledLines(q), updatedAt: at, sent: { on, at, how, ...(who ? { by: who } : {}) } };
+          const has = p.quotes?.some((x) => x.id === q.id);
+          const log = diffLog(p, { budget: supply }, at, who);
+          const up = STAGES.indexOf(p.stage) < STAGES.indexOf("견적");
+          return {
+            ...p,
+            quotes: has ? p.quotes!.map((x) => (x.id === q.id ? done : x)) : [...(p.quotes ?? []), done],
+            budget: supply,
+            ...(log.length ? { changeLog: [...(p.changeLog ?? []), ...log] } : {}),
+            ...(up ? { stage: "견적" as Stage, stageLog: [...(p.stageLog ?? []), { stage: "견적" as Stage, at, ...(who ? { by: who } : {}) }] } : {}),
+          };
+        });
+        track("ax_quote_send", { id, rev: q.rev, how });
+        return prev;
+      },
+      unsendQuote: (id, quoteId) => {
+        const prev = find(id);
+        if (!prev) return null;
+        mutProject(id, (p, at) => ({ ...p, quotes: p.quotes?.map((x) => { if (x.id !== quoteId || !x.sent) return x; const { sent: _s, ...rest } = x; void _s; return { ...rest, unsentAt: at, updatedAt: at }; }) }));
+        track("ax_undo", { id, kind: "quote" });
+        return prev;
+      },
       setCloseout: (id, doc, done) => {
         mutProject(id, (p, at) => {
           const next = { ...(p.closeout ?? {}) };

@@ -33,6 +33,9 @@ export type EventName =
   | "ax_closeout"
   | "ax_merge"
   | "ax_weekly_review"
+  | "ax_quote_create"
+  | "ax_quote_send"
+  | "ax_quote_print"
   | "export_evidence"
   | "theme_change"
   | "demo_reset";
@@ -105,6 +108,9 @@ export const EVENT_LABELS: Record<EventName, string> = {
   ax_closeout: "AX · 완료 증빙 확인",
   ax_merge: "AX · 팀 데이터 합치기",
   ax_weekly_review: "AX · 주간 점검 저장",
+  ax_quote_create: "AX · 견적서 쓰기 시작",
+  ax_quote_send: "AX · 견적서 보냄 기록",
+  ax_quote_print: "AX · 견적서 인쇄·PDF",
   export_evidence: "AX · Evidence Log 내보내기",
   theme_change: "테마 변경",
   demo_reset: "Demo Reset",

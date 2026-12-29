@@ -5,6 +5,9 @@
    측정 지점만 정의한다. Demo 시드로 개선률을 지어내지 않는다 — 그것이 P0다.
 --------------------------------------------------------------------------- */
 
+import type { Quote } from "./data";
+import { firstSentAt } from "./quote";
+
 export type KpiKind = "COST" | "REVENUE" | "SCALE";
 
 export interface MoneyKpi {
@@ -28,8 +31,8 @@ export const MONEY_KPIS: MoneyKpi[] = [
     kind: "COST",
     name: "문의 → 견적 제출 소요일",
     definition: "고객 문의가 접수된 날부터 견적서를 보낸 날까지의 일수",
-    measurement: "문의 statusLog[접수].at 과 파이프라인 '견적' 단계 진입 시각의 차이 — 파이프라인에서 자동 기록",
-    screen: "프로젝트 관리 · 증빙",
+    measurement: "문의 단계 진입 시각과 견적서를 처음 '보냄'으로 기록한 시각의 차이. 앱에서 견적서를 쓰지 않은 건은 '견적' 단계 진입 시각으로 대신",
+    screen: "견적·원가 관리 · 증빙",
     baseline: "UNKNOWN",
     constraint: "TIME LEAK — 견적·승인 대기",
   },
@@ -48,7 +51,7 @@ export const MONEY_KPIS: MoneyKpi[] = [
     kind: "REVENUE",
     name: "문의 → 수주 전환율",
     definition: "접수된 문의 중 '승인' 단계 이상으로 진행된 비율",
-    measurement: "fromInquiry 프로젝트 중 stage ≥ 승인 ÷ 전체 문의 — 파이프라인에서 자동",
+    measurement: "fromInquiry 프로젝트 중 stage ≥ 승인 ÷ 전체 문의(중복·잘못 입력·스팸 제외, 다른 업체로 결정·취소는 포함) — 파이프라인에서 자동",
     screen: "프로젝트 관리 · 대시보드",
     baseline: "UNKNOWN",
     constraint: "REVENUE LEAK — 문의 후 미전환",
@@ -101,7 +104,7 @@ export const KPI_KIND_LABELS: Record<KpiKind, string> = {
  * 화면에는 반드시 "현재값 (Demo)" 로 표기한다.
  */
 export function kpiNow(
-  projects: { stage: string; budget: number; costs?: unknown; fromInquiry?: boolean; stageLog?: { stage: string; at: string }[] }[],
+  projects: { stage: string; budget: number; costs?: unknown; fromInquiry?: boolean; stageLog?: { stage: string; at: string }[]; quotes?: Quote[] }[],
   inquiries: { id: string }[],
   marginOf: (p: never) => number | null,
   bidStates: Record<string, { result?: string }> = {},
@@ -112,12 +115,13 @@ export function kpiNow(
   const won = results.filter((r) => r === "낙찰").length;
   const lost = results.filter((r) => r === "유찰").length;
   const bidWin = won + lost ? `${Math.round((won / (won + lost)) * 100)}%` : "—";
-  // 문의 → 견적 소요일: stageLog에 '문의'와 '견적' 진입 시각이 둘 다 있는 건만
+  // 문의 → 견적 소요일: '문의' 진입 시각과 견적서를 보낸 시각(없으면 '견적' 진입)이 둘 다 있는 건만
   const leads = projects
     .map((p) => {
       const a = p.stageLog?.find((l) => l.stage === "문의")?.at;
-      const b = p.stageLog?.find((l) => l.stage === "견적")?.at;
-      return a && b ? (new Date(b).getTime() - new Date(a).getTime()) / 86400000 : null;
+      const b = firstSentAt(p) ?? p.stageLog?.find((l) => l.stage === "견적")?.at;
+      // 보낸 날을 문의보다 앞으로 적었으면(날짜 착오) 0일로 본다
+      return a && b ? Math.max(0, (new Date(b).getTime() - new Date(a).getTime()) / 86400000) : null;
     })
     .filter((d): d is number => d !== null);
   const quoteLead = leads.length ? `${(leads.reduce((s, d) => s + d, 0) / leads.length).toFixed(1)}일` : "—";

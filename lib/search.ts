@@ -28,7 +28,7 @@ export function matchText(text: string, query: string): boolean {
 /** 찾은 곳 — 제목 쪽이면 "title", 메모에서만 나오면 그 메모 한 조각. 없으면 null */
 export function matchProject(p: Project, query: string): "title" | { snippet: string } | null {
   if (!query.trim()) return "title";
-  if (matchText([p.client, p.name, p.category, p.owner, p.contact?.name ?? "", p.contact?.phone ?? ""].join(" "), query)) return "title";
+  if (matchText([p.client, p.name, p.category, p.owner, p.contact?.name ?? "", p.contact?.phone ?? "", ...(p.quotes ?? []).map((q) => q.no)].join(" "), query)) return "title";
   // 메모는 초성으로 찾지 않는다 — 긴 글에서는 아무거나 걸린다
   const terms = query.trim().split(/\s+/).map(flat).filter(Boolean);
   if (terms.some(onlyCho)) return null;

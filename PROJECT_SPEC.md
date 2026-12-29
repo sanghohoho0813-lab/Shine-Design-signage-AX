@@ -36,7 +36,7 @@ PRIMARY CONSTRAINT (TIME + MONEY LEAK):
 ### MONEY KPI 3 (+2) — `lib/kpi.ts`
 | 종류 | KPI | 측정 지점 | Baseline |
 |---|---|---|---|
-| COST | 문의 → 견적 제출 소요일 | Inquiry.statusLog[접수] ↔ Project.stage=견적 진입 | **UNKNOWN** |
+| COST | 문의 → 견적 제출 소요일 | 문의 단계 진입 ↔ 첫 견적서 `sent`(없으면 견적 단계 진입) | **UNKNOWN** |
 | COST | 목표 Margin(30%) 미달 견적 비율 | 견적·원가 관리 (costs 입력 건) | **UNKNOWN** |
 | REVENUE | 문의 → 수주 전환율 | fromInquiry 프로젝트 중 stage ≥ 승인 | **UNKNOWN** |
 | REVENUE | 입찰 참여 대비 낙찰률 | 입찰·제안 관리 결과 입력(낙찰/유찰, 미참여 제외) | **UNKNOWN** |

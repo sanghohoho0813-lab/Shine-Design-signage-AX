@@ -7,12 +7,11 @@ import { PageHeader } from "@/components/ax/PageHeader";
 import { AxSkeleton } from "@/components/ax/Skeleton";
 import { COMPANY, CREDENTIALS } from "@/lib/company";
 import { BUSINESS_RECORDS, RECORD_TOTAL } from "@/lib/records";
-import { MONEY_KPIS, KPI_KIND_LABELS, kpiNow } from "@/lib/kpi";
-import { marginOf } from "@/lib/data";
+import { MONEY_KPIS, KPI_KIND_LABELS } from "@/lib/kpi";
 import { fmtTime, STAGE_LABELS } from "@/lib/store";
 import { toast } from "@/components/Toast";
 import { buildEvidence, evidenceCsv, EVIDENCE_TYPES } from "@/lib/evidence";
-import { useAllOrders, useBids, useInquiries, useVisibleBidStates } from "@/lib/hooks";
+import { useAllOrders, useBids, useKpiNow, useVisibleBidStates } from "@/lib/hooks";
 import { track } from "@/lib/events";
 import { saveCsv, copyText } from "@/lib/file";
 import { localDate } from "@/lib/date";
@@ -20,16 +19,15 @@ import { CLOSEOUT_DOCS, isSeedProjectId } from "@/lib/data";
 import { ink } from "@/components/ax/stage";
 
 export default function EvidencePage() {
-  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, team, dataMode, pilotStartedAt, setCloseout, role } = useApp();
+  const { projects, archivedProjects, hydrated, inquiries, actionLog, actionStates, weeklyReviews, deliveryStage, baselines, captureBaseline, dataMode, pilotStartedAt, setCloseout, role } = useApp();
   const allBids = useBids();
   const allOrders = useAllOrders();
-  const openInquiries = useInquiries();
   const visibleBidStates = useVisibleBidStates();
+  const kpi = useKpiNow();
   if (!hydrated) return <AxSkeleton variant="cards" />;
   const seedBids = allBids;
   const canSeeMoney = role !== "staff";
-  const now = kpiNow(projects, openInquiries, marginOf as never, visibleBidStates, team.length);
-  if (!canSeeMoney) now["margin-miss"] = "권한 제한";
+  const now: Record<string, string> = canSeeMoney ? kpi : { ...kpi, "margin-miss": "권한 제한" };
   const baseline = baselines.length ? baselines[baselines.length - 1] : null;
   /* DEMO 단계에서는 Baseline 대비 변화를 계산하지 않는다 — 시연 값으로 개선율을 만들지 않기 위해 */
   const showDelta = deliveryStage !== "DEMO" && !!baseline && baseline.stage !== "DEMO";

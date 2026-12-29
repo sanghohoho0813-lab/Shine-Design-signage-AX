@@ -105,6 +105,53 @@ export interface Project {
   closeoutOff?: Record<string, string>;
   /** 지운 메모 id — 합칠 때 되살아나지 않게 (v22) */
   deletedNotes?: string[];
+  /** 고객에게 내는 견적서 — 1차, 2차… 보낸 것은 고치지 않는다 (v23, lib/quote.ts) */
+  quotes?: Quote[];
+  /** 지운 견적서 초안 id */
+  deletedQuotes?: string[];
+}
+
+/** 보관 사유. 앞의 셋은 '없던 일'이라 문의 전환율에서 빼고, 나머지는 놓친 일이라 분모에 남긴다 (v23) */
+export const ARCHIVE_VOID = ["중복 등록", "잘못 입력", "스팸·광고"] as const;
+export const ARCHIVE_REASONS = [...ARCHIVE_VOID, "다른 업체로 결정", "발주 취소", "보류·무기한 연기"] as const;
+
+/* v23 — 견적서. 합계는 저장하지 않는다(줄에서 계산) */
+export interface QuoteLine {
+  id: string;
+  name: string;
+  spec: string;
+  qty: number;
+  unit: string;
+  /** 단가(원) — vat가 included면 부가세 포함 단가 */
+  price: number;
+}
+export interface Quote {
+  id: string;
+  /** 문서번호 SD-260915-01 */
+  no: string;
+  /** 몇 차 견적인지 */
+  rev: number;
+  /** 작성일 YYYY-MM-DD */
+  issued: string;
+  validDays: number;
+  /** 받는 곳 · 참조 · 건명 */
+  to: string;
+  person: string;
+  title: string;
+  lines: QuoteLine[];
+  /** 할인(절사 포함). 단가와 같은 기준 */
+  discount: number;
+  vat: "separate" | "included";
+  delivery: string;
+  payment: string;
+  note: string;
+  createdAt: string;
+  updatedAt: string;
+  by?: string;
+  /** 보낸 기록. on: 보낸 날(직접 고를 수 있음) / at: 이 기록을 남긴 시각 */
+  sent?: { on: string; at: string; how: string; by?: string };
+  /** 보낸 기록을 취소한 시각 — 합칠 때 취소가 이기게 */
+  unsentAt?: string;
 }
 
 export type NoteKind = "메모" | "통화" | "현장" | "회의";
