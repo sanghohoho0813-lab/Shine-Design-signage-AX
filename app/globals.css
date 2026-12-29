@@ -714,7 +714,7 @@ a {
 .sheet-img { display: flex; height: var(--h); align-items: center; justify-content: center; overflow: hidden; background: #fafafa; }
 .sheet-img img { width: 100%; height: 100%; object-fit: contain; }
 .sheet-photos figcaption { display: grid; grid-template-columns: auto 1fr auto; gap: 0.8em; border-top: 1px solid #c4c8d0; padding: 0.4em 0.7em; line-height: 1.35; }
-.sheet-photos figcaption span { min-width: 0; overflow-wrap: anywhere; }
+.sheet-photos figcaption span { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .sheet-photos time { color: #5d6573; white-space: nowrap; }
 
 @page { size: A4; margin: 14mm 13mm; }

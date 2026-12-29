@@ -17,6 +17,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 
 /** 겹쳐 열린 창 — ESC와 Tab은 맨 위 창에만 듣는다. 서랍 위에 사진을 띄웠을 때 ESC 한 번에 둘 다 닫히지 않게 (v24) */
 const stack: object[] = [];
+/** 스크롤 잠금은 몇 겹이든 한 번만 — 두 창이 한꺼번에 닫히면 안쪽이 기억한 hidden이 남아 화면이 굳었다 */
+let unlocked = "";
 
 export function Overlay({
   onClose,
@@ -41,15 +43,15 @@ export function Overlay({
   onCloseRef.current = onClose;
   const panelRef = useRef<HTMLDivElement>(null);
   const touch = useRef<{ y: number; atTop: boolean } | null>(null);
+  const self = useRef<object>({});
 
   useEffect(() => {
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     // 열기 전 포커스를 기억했다가 닫힐 때 되돌린다 (v3.0 Q-4 Focus restoration)
     const opener = document.activeElement as HTMLElement | null;
     const focusables = () =>
       panelRef.current ? [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null) : [];
-    const me = {};
+    const me = self.current;
+    if (!stack.length) { unlocked = document.body.style.overflow; document.body.style.overflow = "hidden"; }
     stack.push(me);
     const onKey = (e: KeyboardEvent) => {
       if (stack[stack.length - 1] !== me) return;
@@ -82,8 +84,8 @@ export function Overlay({
     }, 30);
     return () => {
       stack.splice(stack.indexOf(me), 1);
+      if (!stack.length) document.body.style.overflow = unlocked;
       clearTimeout(t);
-      document.body.style.overflow = prev;
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("popstate", onPop);
       if (opener && typeof opener.focus === "function") setTimeout(() => opener.focus(), 0);
@@ -101,7 +103,8 @@ export function Overlay({
 
   /* 쓸어내려 닫기 — 시트 모드에서, 스크롤이 맨 위일 때 90px 이상 아래로 */
   const onTouchStart = (e: React.TouchEvent) => {
-    if (!sheet || window.innerWidth > 640) return;
+    // 포털 안의 창에서 난 손짓도 React에서는 부모까지 올라온다 — 맨 위 창일 때만 듣는다
+    if (!sheet || window.innerWidth > 640 || stack[stack.length - 1] !== self.current) return;
     const scroller = (e.target as HTMLElement).closest("[data-ov-scroll], .overflow-y-auto, .overflow-auto") as HTMLElement | null;
     touch.current = { y: e.touches[0].clientY, atTop: !scroller || scroller.scrollTop <= 0 };
   };

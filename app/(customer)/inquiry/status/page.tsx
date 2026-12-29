@@ -1,5 +1,6 @@
 "use client";
 
+import { lastSent } from "@/lib/quote";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useApp, type Inquiry } from "@/lib/store";
@@ -130,6 +131,13 @@ export default function InquiryStatusPage() {
                       })}
                     </ol>
                     <p className="mt-3 rounded-xl bg-canvas p-3.5 text-sm text-ink-2">{STATUS_DESC[i.axStatus]}</p>
+
+                    {/* 견적서를 보낸 사실만 — 금액은 견적서에만 있다 (v24) */}
+                    {proj && lastSent(proj) && (
+                      <p className="mt-3 rounded-xl border border-accent/30 bg-accent/8 p-3.5 text-sm text-ink-2" data-testid="quote-sent">
+                        <b className="text-ink">{lastSent(proj)!.rev > 1 ? `${lastSent(proj)!.rev}차 ` : ""}견적서를 보내드렸습니다</b> · {lastSent(proj)!.sent!.on.replace(/-/g, ".")} · {lastSent(proj)!.sent!.how}. 받지 못하셨다면 전화 주세요.
+                      </p>
+                    )}
 
                     {/* 내부 진행 단계 — 문의가 프로젝트로 넘어가면 여기서도 보인다 */}
                     {proj && (

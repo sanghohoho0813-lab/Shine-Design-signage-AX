@@ -1283,7 +1283,7 @@ const getState = (p) => p.evaluate((k) => JSON.parse(localStorage.getItem(k) || 
 const qp = (id, extra = {}) => ({ id, client: "하남도서관", name: "층별 안내사인", category: "공공·행정", stage: "디자인", deadline: "2026-10-20", budget: 30000000, owner: "박실장", risk: "낮음", updatedAt: "2026-09-14T01:00:00.000Z", stageLog: [{ stage: "문의", at: "2026-09-10T01:00:00.000Z" }, { stage: "디자인", at: "2026-09-14T01:00:00.000Z" }], ...extra });
 async function seed(p, state, path = "/ax/pipeline") {
   await visit(p, "/"); // 앱의 첫 저장이 끝난 뒤에 심는다
-  await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); localStorage.setItem(k, JSON.stringify({ dataMode: "real", deliveryStage: "PILOT", pilotStartedAt: "2026-09-14T00:00:00.000Z", schemaVersion: 6, ...s })); }, [LS, state]);
+  await p.evaluate(([k, s]) => { localStorage.clear(); localStorage.setItem("shine-ax-tutorial-seen", "1"); localStorage.setItem("shine-ax-device-v1", "A"); localStorage.setItem(k, JSON.stringify({ dataMode: "real", deliveryStage: "PILOT", pilotStartedAt: "2026-09-14T00:00:00.000Z", schemaVersion: 6, ...s })); }, [LS, state]);
   await visit(p, path);
 }
 const openRow = async (p, text) => { await p.locator(`tr:has-text("${text}")`).first().click(); await p.waitForSelector("#proj-title"); };
@@ -1948,7 +1948,7 @@ if (want("v23-quote")) {
   ok("past price: one tap fills price and spec", (await p.inputValue('[aria-label="품목 1 단가"]')) === "120,000" && (await p.inputValue('[aria-label="품목 1 규격"]')) === "아크릴 5T");
   await p.waitForTimeout(700);
   let one = await S();
-  ok("autosave: draft stored with number, name and lines", one.quotes?.length === 1 && one.quotes[0].no === "SD-260915-01" && one.quotes[0].by === "박실장" && one.quotes[0].lines[0].qty === 20 && (await p.textContent('[data-testid="autosave"]')).includes("자동 저장됨"));
+  ok("autosave: draft stored with number, name and lines", one.quotes?.length === 1 && one.quotes[0].no === "SD-260915-01A" && one.quotes[0].by === "박실장" && one.quotes[0].lines[0].qty === 20 && (await p.textContent('[data-testid="autosave"]')).includes("자동 저장됨"));
   ok("draft doesn't move the stage or the project's price", one.stage === "디자인" && one.budget === 30000000);
 
   // 금액 — 만 단위 · 못 읽는 값 · 부가세 · 절사
@@ -2008,7 +2008,7 @@ if (want("v23-quote")) {
   await p.click('button:has-text("수정본 쓰기 (2차)")'); await p.waitForSelector('[data-testid="q-lines"]');
   await p.fill('[aria-label="품목 1 수량"]', "25"); await p.waitForTimeout(700);
   one = await S();
-  ok("revision: new number and round, the sent one untouched", one.quotes.length === 2 && one.quotes[1].rev === 2 && one.quotes[1].no === "SD-260915-02" && one.quotes[1].lines[0].qty === 25 && one.quotes[0].lines[0].qty === 20 && one.quotes[0].sent);
+  ok("revision: new number and round, the sent one untouched", one.quotes.length === 2 && one.quotes[1].rev === 2 && one.quotes[1].no === "SD-260915-02A" && one.quotes[1].lines[0].qty === 25 && one.quotes[0].lines[0].qty === 20 && one.quotes[0].sent);
   await p.locator('[data-testid="versions"] a:has-text("1차")').click(); await p.waitForSelector('[data-testid="sent-card"]');
   ok("versions: the first round still opens as it was sent", (await p.locator(".print-area [data-testid=paper]").textContent()).includes("2,400,000"));
   ok("revision: with a draft open, the sent page leads back to it instead of starting a third", (await p.locator('button:has-text("수정본 쓰기")').count()) === 0 && (await p.locator('a:has-text("쓰던 2차 이어 쓰기")').count()) === 1);
@@ -2025,7 +2025,7 @@ if (want("v23-quote")) {
 
   // KPI · 이력 · 직원
   await visit(p, "/ax/evidence"); const ev = await body(p);
-  ok("evidence: 보냄 recorded without an amount; lead time counts to the day it was sent", ev.includes("1차 견적서 보냄 · 이메일") && /4\.\d일/.test(ev), (/\d\.\d일/.exec(ev) ?? [])[0]);
+  ok("evidence: 보냄 recorded without an amount; lead time counts to the day it was sent", ev.includes("1차 견적서 보냄 (9.14) · 이메일") && /4\.\d일/.test(ev), (/\d\.\d일/.exec(ev) ?? [])[0]);
   await p.evaluate((k) => { const s = JSON.parse(localStorage.getItem(k)); s.role = "staff"; localStorage.setItem(k, JSON.stringify(s)); }, LS);
   await visit(p, "/ax/quotes/sheet?p=pc-1");
   ok("staff: the sheet stays closed, no numbers on the page", (await body(p)).includes("대표 전용") && !(await body(p)).includes("3,993,000"));
@@ -2233,7 +2233,7 @@ if (want("v24-photo-safety")) {
 
   // 치우기 — 지운 사진은 하루 뒤에, 쓰는 사진은 절대
   const ids = (await getState(A.p)).projects.find((x) => x.id === "pc-1").photos.map((x) => x.id);
-  await A.p.evaluate(([k, id]) => { const s = JSON.parse(localStorage.getItem(k)); const pr = s.projects.find((x) => x.id === "pc-1"); pr.photos = pr.photos.filter((x) => x.id !== id); pr.deletedPhotos = []; localStorage.setItem(k, JSON.stringify(s)); }, [LS, ids[0]]);
+  await A.p.evaluate(([k, id]) => { const s = JSON.parse(localStorage.getItem(k)); const pr = s.projects.find((x) => x.id === "pc-1"); pr.photos = pr.photos.filter((x) => x.id !== id); pr.deletedPhotos = [id]; localStorage.setItem(k, JSON.stringify(s)); }, [LS, ids[0]]);
   await visit(A.p, "/ax"); await A.p.waitForTimeout(8600);
   ok("sweep: a photo removed today is still there (undo, copies)", (await photoRows(A.p)).length === 3);
   await A.ctx.clock.setSystemTime(new Date("2026-09-17T10:00:00")); await visit(A.p, "/ax"); await A.p.waitForTimeout(8600);
@@ -2248,6 +2248,93 @@ if (want("v24-photo-safety")) {
   ok("delete for good: photo files go at once", (await photoRows(A.p)).length === 0);
   ok("v24 photo safety: no page errors", errs.length === 0, errs.join("; "));
   await A.ctx.close();
+}
+
+/* ==================== B20. v24 — v23·v24 코드 리뷰에서 찾은 문제가 다시 생기지 않게 ==================== */
+/** 브라우저에서 그린 작은 사진 — 세로·가로, 색을 골라 여러 장 */
+const drawJpg = (p, w, h, n = 1) => p.evaluate(async ([w, h, n]) => { const out = []; for (let i = 0; i < n; i++) { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"); x.fillStyle = `hsl(${(i * 47) % 360} 60% 50%)`; x.fillRect(0, 0, w, h); out.push(c.toDataURL("image/jpeg", 0.8).split(",")[1]); } return out; }, [w, h, n]).then((xs) => xs.map((b, i) => ({ name: `p${i}.jpg`, mimeType: "image/jpeg", buffer: Buffer.from(b, "base64") })));
+
+if (want("v24-review-quote")) {
+  const { ctx, p } = await page({ width: 1440, height: 950 });
+  const errs = []; p.on("pageerror", (e) => errs.push(String(e))); p.on("dialog", (d) => d.accept());
+  const incl = qp("pc-2", { client: "포함기관", stage: "제작", quotes: [qq("q-i", { to: "포함기관", vat: "included", lines: [ql("실명사인", 1, 110000)] })] });
+  await seed(p, { projects: [qp("pc-1", { budget: 250000000 }), incl] }, "/ax/quotes/sheet?p=pc-1");
+  const S = async (id = "pc-1") => (await getState(p)).projects.find((x) => x.id === id);
+  // 부가세 기준이 다른 견적을 섞을 때
+  await p.click('[role="radio"]:has-text("단가에 부가세 별도")'); await p.fill('[aria-label="품목 1 이름"]', "설치비"); await p.fill('[aria-label="품목 1 단가"]', "1,000,000");
+  await p.click('button:has-text("지난 견적에서")'); await p.click('[data-testid="past-sheet"] li button:has-text("포함기관")'); await p.waitForTimeout(120);
+  ok("past quote with the other VAT basis: price converted and said so", (await p.inputValue('[aria-label="품목 2 단가"]')) === "100,000" && (await body(p)).includes("부가세 기준에 맞춰"));
+  // 되돌리기는 줄 단위
+  await p.fill('[aria-label="품목 1 단가"]', "2,000,000"); await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(100);
+  ok("undo insert: only those lines go, the price typed meanwhile stays", (await p.locator('[data-testid="q-lines"] li').count()) === 1 && (await p.inputValue('[aria-label="품목 1 단가"]')) === "2,000,000");
+  await p.click('button:has-text("품목 추가")'); await p.fill('[aria-label="품목 2 이름"]', "운반비"); await p.fill('[aria-label="품목 2 단가"]', "300000");
+  await p.click('[aria-label="품목 2 지우기"]'); await p.fill('[aria-label="품목 1 단가"]', "254,000,000"); await p.click('[data-testid="toast-undo"] button'); await p.waitForTimeout(100);
+  ok("undo delete: the line returns, the other price stays", (await p.inputValue('[aria-label="품목 2 이름"]')) === "운반비" && (await p.inputValue('[aria-label="품목 1 단가"]')) === "254,000,000");
+  // 표를 칸에 바로 붙여넣을 때 건너뛴 줄
+  await p.focus('[aria-label="품목 2 이름"]');
+  await p.evaluate(() => { const dt = new DataTransfer(); dt.setData("text", "계단 안내사인\t아크릴\t4\tEA\t50000\n계\t\t\t\t200000"); document.activeElement.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); }); await p.waitForTimeout(150);
+  ok("paste into a cell: '계단' kept, the total row reported", (await p.locator('[data-testid="q-lines"] input[aria-label$="이름"]').evaluateAll((xs) => xs.map((x) => x.value))).join() === "설치비,계단 안내사인,운반비" && (await body(p)).includes("1줄은 건너뛰었습니다"));
+  for (const n of [3, 2]) await p.click(`[aria-label="품목 ${n} 지우기"]`);
+  // 패널을 연 뒤 망가뜨리기
+  await p.click('button:has-text("보냈어요")'); await p.fill('[aria-label="품목 1 단가"]', ""); await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForTimeout(150);
+  ok("send: a price removed while the panel is open still blocks it", (await p.locator('[data-testid="sent-card"]').count()) === 0 && (await S()).budget === 250000000 && (await body(p)).includes("단가가 없습니다"));
+  await p.fill('[aria-label="품목 1 단가"]', "254,000,000"); await p.click('button:has-text("보냈어요")'); await p.click('form[aria-label="보냄 기록"] button[type="submit"]'); await p.waitForSelector('[data-testid="sent-card"]');
+  let one = await S();
+  ok("price change too small for '2.5억': still logged, in full", one.budget === 254000000 && one.changeLog?.at(-1)?.to === "254,000,000원", JSON.stringify(one.changeLog));
+  // 두 탭 — 한쪽에서 지운 초안을 다른 쪽에서 이어 쓴다
+  await p.click('button:has-text("수정본 쓰기")'); await p.waitForSelector('[data-testid="q-lines"]'); await p.waitForTimeout(200);
+  const p2 = await ctx.newPage(); p2.on("pageerror", (e) => errs.push(String(e))); await visit(p2, "/ax/quotes/sheet?p=pc-1");
+  await p.click('button:has-text("이 초안 지우기")'); await p.waitForTimeout(300);
+  await p2.fill('[aria-label="비고"]', "다른 탭에서 계속 씀"); await p2.waitForTimeout(800);
+  one = await S();
+  ok("draft deleted in one tab, still written in another: kept, and no longer marked as deleted", one.quotes.length === 2 && one.quotes[1].note === "다른 탭에서 계속 씀" && !one.deletedQuotes?.length, JSON.stringify(one.deletedQuotes));
+  await p2.close();
+  // 전환율 — 수주한 문의를 치워도 수주한 것이다
+  const inq = (id) => ({ id, clientType: "공공기관", projectType: "안내사인", org: "기관" + id, name: "담당", phone: "010", createdAt: "2026-09-10", axStatus: "검토중" });
+  await seed(p, { inquiries: ["a", "b"].map(inq), projects: [qp("pi-a", { fromInquiry: true, stage: "완료" }), qp("pi-b", { fromInquiry: true, stage: "완료", archived: { at: "2026-09-14T00:00:00.000Z", reason: "끝난 일 정리" } })] }, "/ax/evidence");
+  ok("conversion: a finished order tidied away doesn't lower the rate", (await body(p)).includes("100%"));
+  ok("v24 review quote: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
+}
+
+if (want("v24-review-photo")) {
+  const ctx = await newCtx({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, reducedMotion: "reduce" });
+  const p = await ctx.newPage(); const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
+  await seed(p, { projects: [qp("pc-1", { stage: "설치", name: "아주 길고 긴 사업 이름이 두 줄로 넘어가는 본관 및 별관 층별 안내사인과 유도사인 정비 공사" })] }, "/ax/pipeline"); // 뒤로가기로 돌아올 화면
+  await visit(p, "/ax/pipeline?open=pc-1"); await p.waitForSelector("#proj-title");
+  // 올리는 도중에도 앞 사진은 이미 남아 있다
+  await p.evaluate(() => { const o = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, ...a) { return o.call(this, (b) => setTimeout(() => cb(b), 40), ...a); }; });
+  const pics = await drawJpg(p, 900, 1200, 30);
+  await p.setInputFiles('[aria-label="사진 고르기"]', pics);
+  await p.waitForFunction((k) => (JSON.parse(localStorage.getItem(k)).projects[0].photos?.length ?? 0) >= 2, LS, { timeout: 8000 });
+  ok("upload: photos are in the project before the batch is finished", (await p.textContent('[data-testid="photo-add"]')).includes("올리는 중"));
+  await p.waitForSelector('[data-testid="toast-undo"]', { timeout: 15000 });
+  let one = (await getState(p)).projects[0];
+  ok("upload: thirty photos, one line in the history", one.photos.length === 30 && new Set(one.photos.map((x) => x.at)).size === 1 && (await p.textContent('[data-testid="timeline"]')).includes("설치 사진 30장"));
+
+  // 사진 위에서 아래로 쓸기 · 뒤로가기
+  await p.locator('[data-testid="photos"] li button').first().tap(); await p.waitForSelector('[data-testid="photo-viewer"]');
+  await p.evaluate(() => { const el = document.querySelector('[data-testid="photo-viewer"] img') ?? document.querySelector('[data-testid="photo-viewer"]'); const t = (y) => new Touch({ identifier: 1, target: el, clientX: 200, clientY: y }); el.dispatchEvent(new TouchEvent("touchstart", { touches: [t(200)], changedTouches: [t(200)], bubbles: true, cancelable: true })); el.dispatchEvent(new TouchEvent("touchend", { touches: [], changedTouches: [t(420)], bubbles: true, cancelable: true })); }); await p.waitForTimeout(150);
+  ok("viewer: dragging down on the photo doesn't close the project underneath", (await p.locator("#proj-title").count()) === 1 && (await p.locator('[data-testid="photo-viewer"]').count()) === 1);
+  await p.goBack(); await p.waitForTimeout(400);
+  ok("back button with a photo open: everything closes and the page scrolls again", (await p.locator('[role="dialog"]').count()) === 0 && (await overflowOk(p)));
+
+  // 사진대지 — 서른 장을 한꺼번에, 읽는 중에 바로 인쇄
+  await visit(p, "/ax/evidence/photos?p=pc-1");
+  await p.evaluate(() => { window.print = () => { window.__p = { loading: document.querySelectorAll(".print-area [data-loading]").length, imgs: [...document.querySelectorAll(".print-area img")].map((i) => i.complete && i.naturalWidth > 0) }; window.dispatchEvent(new Event("afterprint")); }; });
+  await p.click('[aria-label="한 장에 넣을 컷 수"] button:has-text("6컷")'); await p.click('button:has-text("인쇄 · PDF")'); await p.waitForFunction(() => window.__p, null, { timeout: 12000 });
+  const pr = await p.evaluate(() => window.__p);
+  ok("print: waits until all thirty are really there", pr.loading === 0 && pr.imgs.length === 30 && pr.imgs.every(Boolean), `${pr.imgs.filter(Boolean).length}/${pr.imgs.length}`);
+  // 긴 설명 + 세로 사진
+  await p.evaluate(([k]) => { const s = JSON.parse(localStorage.getItem(k)); s.projects[0].photos.forEach((x) => { x.caption = "본관 1층 로비 중앙 기둥 옆 종합안내사인 설치 후 정면 모습이며 하단 받침 마감까지 완료한 상태입니다. ".repeat(2).slice(0, 118); }); localStorage.setItem(k, JSON.stringify(s)); }, [LS]);
+  await visit(p, "/ax/evidence/photos?p=pc-1"); await p.waitForFunction(() => !document.querySelector(".print-area [data-loading]"));
+  for (const [per, pages] of [[2, 15], [4, 8], [6, 5]]) {
+    await p.click(`[aria-label="한 장에 넣을 컷 수"] button:has-text("${per}컷")`); await p.waitForTimeout(200); await p.waitForFunction(() => !document.querySelector(".print-area [data-loading]"));
+    await p.emulateMedia({ media: "print" }); const n = pdfPages(await p.pdf({ preferCSSPageSize: true })); await p.emulateMedia({ media: "screen" });
+    ok(`print: ${per}컷 with 118-character captions and portrait photos stays on ${pages} pages`, n === pages, String(n));
+  }
+  ok("v24 review photo: no page errors", errs.length === 0, errs.join("; "));
+  await ctx.close();
 }
 
 await browser.close();

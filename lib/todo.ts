@@ -56,12 +56,14 @@ export function buildTodo(input: {
   orders: ResolvedOrder[];
   team: string[];
   today: string;
+  /** 직원 역할 — 견적·원가는 대표만 여는 화면이라 그 할 일을 만들지 않는다. 다 만든 뒤에 빼면 그 때문에 숨긴 '멈춤'까지 사라진다 */
+  staff?: boolean;
   /** v21 — 점검할 주가 있으면 (lib/weekly.ts dueReview) */
   review?: { week: string; last: boolean } | null;
   /** 실데이터 모드 — 백업 알림은 잃으면 안 되는 데이터가 있을 때만 */
   backup?: { real: boolean; lastBackupAt: string | null; since: string | null };
 }): TodoItem[] {
-  const { projects, inquiries, bids, orders, team, today } = input;
+  const { projects, inquiries, bids, orders, team, today, staff } = input;
   const raw: (Omit<TodoItem, "weight" | "owner"> & { owner?: string })[] = [];
   const out = raw;
   const active = projects.filter((p) => p.stage !== "완료");
@@ -76,7 +78,7 @@ export function buildTodo(input: {
   inquiries
     .filter((q) => q.axStatus === "접수")
     .forEach((q) => out.push({ id: "inq-" + q.id, label: "신규 문의 응대", why: [q.org || q.clientType, q.projectType, q.name].filter(Boolean).join(" · "), href: openProject("pi-" + q.id), tone: "var(--ic-overview)" }));
-  active
+  if (!staff) active
     .filter((p) => p.costs && p.budget > 0 && costTotal(p.costs) > 0 && (p.budget - costTotal(p.costs)) / p.budget < 0.25)
     .forEach((p) =>
       out.push({
@@ -106,7 +108,7 @@ export function buildTodo(input: {
   active
     .filter((p) => isDate(p.deadline) && p.deadline < today)
     .forEach((p) => out.push({ id: "late-" + p.id, label: `${p.client} 납기 조정 또는 완료 처리`, why: `납기 ${p.deadline} 지남 · 현재 ${p.stage}`, href: openProject(p.id), tone: "var(--ic-risk)" }));
-  active
+  if (!staff) active
     .filter((p) => !p.costs && p.stage !== "문의")
     .forEach((p) => out.push({ id: "cost-" + p.id, label: `${p.client} 원가 입력`, why: `${p.stage} 단계인데 원가 7항목이 비어 있음 — Margin 계산 불가`, href: "/ax/quotes", tone: "var(--ic-sales)" }));
   // v19 — 담당자 없는 진행 프로젝트 (문의·CSV로 들어온 건)
@@ -125,7 +127,7 @@ export function buildTodo(input: {
   active.forEach((p) => {
     const d = draftOf(p);
     const age = d ? daysBetween(dayOf(d.createdAt), today) : 0;
-    if (d && age >= DRAFT_DAYS) out.push({ id: "qd-" + p.id, label: `${p.client} 견적서 마무리해서 보내기`, why: `${d.rev}차 견적서를 쓰기 시작한 지 ${age}일`, href: sheetHref(p.id, d.id), tone: "var(--ic-sales)" });
+    if (d && !staff && age >= DRAFT_DAYS) out.push({ id: "qd-" + p.id, label: `${p.client} 견적서 마무리해서 보내기`, why: `${d.rev}차 견적서를 쓰기 시작한 지 ${age}일`, href: sheetHref(p.id, d.id), tone: "var(--ic-sales)" });
     const w = waitingReply(p, today, [lastTouched(p), outside.get(p.id) ?? ""].sort().pop());
     if (w && (w.expired || w.quiet >= REPLY_DAYS))
       out.push({ id: "qw-" + p.id, label: `${p.client} 견적 답변 확인`, why: `${shortDate(w.quote.sent!.on)} 보냄 · ${w.quiet}일째 소식 없음 · 유효기간 ${shortDate(validUntil(w.quote))}${w.expired ? " 지남" : "까지"}`, href: openProject(p.id), tone: "var(--ic-sales)" });

@@ -41,6 +41,8 @@ const nq = L.newQuote(P("n", { contact: { name: "이주무관" } }), [old], T, "
 ok("new: takes client, title, contact; carries terms but never another client's remarks", nq.to === "하남도서관" && nq.person === "이주무관" && nq.delivery === "계약 후 30일" && nq.payment === "검수 후 일괄" && nq.vat === "included" && nq.note === "" && nq.rev === 1 && nq.by === "박실장" && nq.lines.length === 1);
 const rv = L.reviseQuote(two.quotes[1], two, [two], T, "r");
 ok("revise: same content, new number and round, not sent", rv.rev === 4 && rv.id === "r" && !rv.sent && rv.no === "SD-260915-02" && rv.lines[0].price === 1250000 && rv.lines[0].id !== two.quotes[1].lines[0].id && rv.issued === T);
+ok("no: a device letter keeps two devices apart before merging", L.nextQuoteNo([], T, "K") === "SD-260915-01K" && L.nextQuoteNo([{ quotes: [Q("a", { no: "SD-260915-03A" })] }], T, "K") === "SD-260915-04K");
+ok("no: same number on two quotes is reported", eq(L.sameNo([P("a", { client: "가", quotes: [Q("1")] }), P("b", { client: "나", quotes: [Q("2"), Q("3", { no: "x" })] })]), [{ no: "SD-260915-01", who: ["가", "나"] }]));
 ok("problems: blocks empty, nameless, priceless", L.quoteProblems(Q("a")).length === 0 && L.quoteProblems(Q("a", { lines: [] })).length === 1 && L.quoteProblems(Q("a", { to: " " }))[0].includes("받는 곳") && L.quoteProblems(Q("a", { lines: [line("", 1, 100)] }))[0].includes("이름이 없습니다") && L.quoteProblems(Q("a", { lines: [line("설치비", 1, 0)] }))[0].includes("설치비") && L.quoteProblems(Q("a", { lines: [line("설치비", 0, 10)] }))[0].includes("수량"));
 ok("problems: trailing blank row is ignored", L.quoteProblems(Q("a", { lines: [line("설치비", 1, 10), line("", 1, 0)] })).length === 0 && L.filledLines({ lines: [line("설치비", 1, 10), line("", 1, 0)] }).length === 1);
 
@@ -62,6 +64,7 @@ ok("paste: no header → 품목·규격·수량·단위·단가", noHead.lines.l
 ok("paste: numbered first column without header is skipped", L.parseQuoteRows("1\t유도사인\t아크릴\t10\tEA\t120000\n2\t실명사인\t포맥스\t24\tEA\t35000").lines[0].name === "유도사인");
 ok("paste: '10EA' split, amount ÷ qty when no unit price", (() => { const r = L.parseQuoteRows("품목\t수량\t금액\n유도사인\t10EA\t1,200,000"); return r.lines[0].qty === 10 && r.lines[0].unit === "EA" && r.lines[0].price === 120000; })());
 ok("paste: unreadable number is reported, not turned into 0", (() => { const r = L.parseQuoteRows("품목\t수량\t단가\n유도사인\t열개\t100\n실명사인\t2\t협의"); return r.lines.length === 0 && r.skipped.length === 2 && r.skipped[0].why.includes("수량") && r.skipped[1].why.includes("단가"); })());
+ok("paste: '계단 안내사인' is an item, '계' alone is a total", (() => { const r = L.parseQuoteRows("품목\t수량\t단가\n유도사인\t1\t100\n계단 안내사인\t2\t200\n계단실 사인\t1\t300\n계\t\t800\n공급가액 합계\t\t800\n부가세(10%)\t\t80"); return r.lines.map((l) => l.name).join() === "유도사인,계단 안내사인,계단실 사인" && r.skipped.length === 3; })());
 ok("paste: empty text", L.parseQuoteRows("").lines.length === 0);
 
 /* ------------------------------ 밖으로 나가는 글 ------------------------------ */
@@ -80,6 +83,8 @@ ok("merge: newer draft wins, both sides' quotes kept", (() => { const r = L.merg
 ok("merge: a sent quote is never overwritten by someone's later draft", L.mergeQuotes([{ ...a, sent: sent(T) }], [later])[0].sent && L.mergeQuotes([later], [{ ...a, sent: sent(T) }])[0].note === "");
 ok("merge: cancelling the 'sent' record wins over the older sent copy", !L.mergeQuotes([{ ...a, unsentAt: iso("2026-09-16") }], [{ ...a, sent: sent(T) }])[0].sent && !L.mergeQuotes([{ ...a, sent: sent(T) }], [{ ...a, unsentAt: iso("2026-09-16") }])[0].sent);
 ok("merge: sent again after cancelling → sent", L.mergeQuotes([{ ...a, unsentAt: iso("2026-09-16") }], [{ ...a, sent: sent("2026-09-17") }])[0].sent.on === "2026-09-17");
+ok("current: two rounds sent the same day but recorded a day late — the higher round is current", L.lastSent({ quotes: [Q("a", { sent: { on: T, at: iso(T, "15:00:00"), how: "x" } }), Q("b", { rev: 2, sent: { on: T, at: iso("2026-09-16"), how: "x" } })] }).id === "b");
+ok("merge: a draft deleted on one device but sent from another survives", L.mergeQuotes([Q("a", { sent: sent(T) })], undefined, ["a"])?.length === 1);
 ok("merge: a deleted draft stays deleted", L.mergeProject(P("p", { deletedQuotes: ["a"] }), P("p", { quotes: [Q("a"), Q("b")] })).quotes.map((q) => q.id).join() === "b" && !("quotes" in L.mergeProject(P("p", { deletedQuotes: ["a"] }), P("p", { quotes: [Q("a")] }))));
 ok("merge: same input twice is stable", (() => { const m = L.mergeProject(two, wait), n = L.mergeProject(m, wait); return eq(m.quotes, n.quotes); })());
 
@@ -90,12 +95,16 @@ ok("todo: sent 7 days ago with no contact → check the reply, and not also 'sta
 ok("todo: a call yesterday resets it", !todo([{ ...wait, updatedAt: iso("2026-09-14") }]).some((t) => t.id === "qw-p"));
 ok("todo: expired quote says so even if touched recently", todo([{ ...wait, updatedAt: iso("2026-09-14"), quotes: [Q("a", { issued: "2026-08-01", sent: sent("2026-08-01") })] }]).some((t) => t.id === "qw-p" && t.why.includes("지남")));
 ok("todo: unsent draft after 2 days, links to the sheet; fresh one stays quiet", todo([P("p", { quotes: [Q("d", { createdAt: iso("2026-09-12") })] })]).some((t) => t.id === "qd-p" && t.href.includes("/ax/quotes/sheet?p=p&q=d")) && !todo([P("p", { quotes: [Q("d")] })]).some((t) => t.id === "qd-p"));
+ok("todo: staff still hear about a stalled project whose quote is unfinished", (() => { const ps = [P("p", { updatedAt: iso("2026-09-01"), stageLog: [{ stage: "문의", at: iso("2026-09-01") }], quotes: [Q("d", { createdAt: iso("2026-09-01"), updatedAt: iso("2026-09-01") })] })]; const run = (staff) => L.buildTodo({ projects: ps, inquiries: [], bids: [], orders: [], team: ["박실장"], today: T, staff }).map((t) => t.id).join(); return run(true).includes("stale-p") && !run(true).includes("qd-") && run(false).includes("qd-p") && !run(false).includes("stale"); })());
 ok("todo: no amounts in the text", !/원/.test(w1.find((t) => t.id === "qw-p").why));
 const lead = (p) => L.kpiNow([p], [], () => null)["quote-lead"];
 ok("kpi: lead time ends when the quote was first sent, not when the stage moved", lead(P("p", { stageLog: [{ stage: "문의", at: iso("2026-09-10") }, { stage: "견적", at: iso("2026-09-11") }], quotes: [Q("a", { sent: sent("2026-09-14") }), Q("b", { sent: sent("2026-09-20") })] })) === "4.0일");
 ok("kpi: without a quote falls back to the stage; back-dated before the inquiry → 0, never negative", lead(P("p", { stageLog: [{ stage: "문의", at: iso("2026-09-10") }, { stage: "견적", at: iso("2026-09-12") }] })) === "2.0일" && lead(P("p", { quotes: [Q("a", { sent: sent("2026-09-01") })] })) === "0.0일");
 const acts = L.projectActivity(P("p", { quotes: [Q("a", { by: "박실장", sent: sent(T, { by: "권유진" }) })] }));
 ok("activity: started and sent, with who and how, no amount", acts.some((x) => x.kind === "draft" && x.by === "박실장") && acts.some((x) => x.kind === "quote" && x.by === "권유진" && x.detail.includes("이메일")) && !/5,000|5000/.test(JSON.stringify(acts)));
+const late = L.projectActivity(P("p", { stageLog: [], quotes: [Q("a", { createdAt: iso(T), sent: { on: "2026-09-01", at: iso(T), how: "이메일" } })] }));
+ok("activity: a back-dated quote counts as use today, not in the week it claims", late.find((x) => x.kind === "quote").at === iso(T) && late.find((x) => x.kind === "quote").title.includes("(9.1)") && L.activeWeeks(late, iso("2026-08-25")) === 1);
+ok("kpi: an order that was later archived still counts as won", L.kpiNow([{ fromInquiry: true, stage: "승인", budget: 0 }], [{ id: "a" }, { id: "b" }], () => null, {}, 1, [{ stage: "완료" }])["inquiry-conv"] === "100%");
 const ag = L.agenda([{ ...wait, updatedAt: iso("2026-09-08") }], ["박실장"], T);
 ok("weekly: waiting quote on the agenda once, without a second 'no activity' line", ag[0].reasons.join().includes("견적 보내고 7일째") && !ag[0].reasons.join().includes("기록 없음"));
 

@@ -162,6 +162,7 @@ export function DataSafety() {
                     <b className="text-[var(--ink-sales)]">같은 이름으로 따로 등록된 건 {merge.sum.twins.length}건:</b> {merge.sum.twins.map((p) => `${p.client} · ${p.name}`).join(" / ")}. 합친 뒤 한쪽을 &lsquo;중복 등록&rsquo;으로 보관하세요.
                   </p>
                 )}
+                {merge.sum.sameNo.length > 0 && <p className="mt-2 rounded-lg border border-[var(--ic-sales)]/40 bg-[var(--ic-sales)]/8 p-2.5 text-xs text-ink-2"><b className="text-[var(--ink-sales)]">문서번호가 같은 견적서:</b> {merge.sum.sameNo.map((x) => `${x.no} (${x.who.join(", ")})`).join(" / ")}. 이미 보낸 번호는 바뀌지 않습니다.</p>}
                 <p className="mt-2 text-[0.6875rem] text-muted">같은 프로젝트를 둘이 고쳤으면 단계·금액·담당은 나중에 고친 쪽을 쓰고, 이력과 메모는 양쪽을 모두 남깁니다.</p>
               </>
             )}

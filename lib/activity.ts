@@ -6,7 +6,7 @@
 import type { Project } from "./data";
 import type { ActionLogItem, ActionRecord, BaselineSnapshot, BidRecord, Inquiry, OrderRecord, WeeklyReview } from "./state";
 import { ACTION_LABELS } from "./state";
-import { sentAt } from "./quote";
+import { dayOf, shortDate } from "./date";
 
 export type ActivityKind =
   | "create" | "stage" | "back" | "done" | "deadline" | "note" | "change" | "archive" | "closeout" | "draft" | "quote" | "photo"
@@ -52,7 +52,8 @@ export function projectActivity(p: Project): Activity[] {
   // 금액은 싣지 않는다 — 보낸 견적금액은 변경 이력(견적금액)에 따로 남는다
   p.quotes?.forEach((q) => {
     out.push({ ...base, at: q.createdAt, by: q.by, kind: "draft", title: `${q.rev}차 견적서 쓰기 시작` });
-    if (q.sent) out.push({ ...base, at: sentAt(q)!, by: q.sent.by, kind: "quote", title: `${q.rev}차 견적서 보냄`, detail: `${q.sent.how} · ${q.no}` });
+    // 기록한 시각에 남긴다. 보낸 날을 지난주로 적었다고 지난주에 앱을 쓴 것이 되지는 않는다
+    if (q.sent) out.push({ ...base, at: q.sent.at, by: q.sent.by, kind: "quote", title: `${q.rev}차 견적서 보냄${q.sent.on !== dayOf(q.sent.at) ? ` (${shortDate(q.sent.on)})` : ""}`, detail: `${q.sent.how} · ${q.no}` });
   });
   // 한 번에 올린 사진은 한 줄로. 사진 설명은 증빙·CSV에 싣지 않는다(메모와 같은 규칙)
   const shots = new Map<string, { at: string; by?: string; kind: string; n: number }>();

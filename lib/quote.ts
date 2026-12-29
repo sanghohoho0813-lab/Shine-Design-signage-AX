@@ -90,7 +90,9 @@ export function quoteStatus(q: Quote, today: string): QuoteStatus {
   return validUntil(q) < today ? "기간 지남" : "보냄";
 }
 /** 보낸 견적 중 가장 최근 것 */
-export const lastSent = (p: Pick<Project, "quotes">): Quote | null => [...(p.quotes ?? [])].filter((q) => q.sent).sort((a, b) => (sentAt(a)! < sentAt(b)! ? 1 : -1))[0] ?? null;
+/** 나중에 보낸 것이 앞. 같은 날이면 차수가 높은 것이 나중이다 — 다음 날 몰아서 기록해도 순서가 뒤집히지 않게 */
+export const bySent = (a: Quote, b: Quote) => (a.sent!.on !== b.sent!.on ? (a.sent!.on < b.sent!.on ? 1 : -1) : b.rev - a.rev || (a.sent!.at < b.sent!.at ? 1 : -1));
+export const lastSent = (p: Pick<Project, "quotes">): Quote | null => (p.quotes ?? []).filter((q) => q.sent).sort(bySent)[0] ?? null;
 export const draftOf = (p: Pick<Project, "quotes">): Quote | null => [...(p.quotes ?? [])].reverse().find((q) => !q.sent) ?? null;
 /** 화면에서 먼저 열 견적 — 쓰던 것이 있으면 그것, 없으면 마지막에 보낸 것 */
 export const currentQuote = (p: Pick<Project, "quotes">): Quote | null => draftOf(p) ?? lastSent(p);
@@ -118,22 +120,29 @@ export function waitingReply(p: Project, today: string, lastTouch?: string | nul
 }
 
 /* ------------------------------ 새로 쓰기 ------------------------------ */
-/** 문서번호 SD-260915-01 — 같은 날 몇 번째인지. 이미 쓴 번호는 건너뛴다 */
-export function nextQuoteNo(projects: Pick<Project, "quotes">[], day: string): string {
+/** 문서번호 SD-260915-01K — 같은 날 몇 번째인지 + 기기 글자. 이미 쓴 번호는 건너뛴다.
+    기기 글자가 있는 이유: 사무실 PC와 폰이 아직 합치기 전에 같은 날 견적을 쓰면 둘 다 01이 된다 */
+export function nextQuoteNo(projects: Pick<Project, "quotes">[], day: string, device = ""): string {
   const head = `SD-${day.slice(2).replace(/-/g, "")}-`;
   const used = projects.flatMap((p) => p.quotes ?? []).map((q) => q.no).filter((n) => n.startsWith(head)).map((n) => parseInt(n.slice(head.length), 10)).filter((n) => n > 0);
-  return head + String(Math.max(0, ...used) + 1).padStart(2, "0");
+  return head + String(Math.max(0, ...used) + 1).padStart(2, "0") + device;
+}
+/** 문서번호가 겹치는 견적서 — 합치기 미리보기에서 알린다 */
+export function sameNo(projects: Project[]): { no: string; who: string[] }[] {
+  const m = new Map<string, string[]>();
+  projects.forEach((p) => p.quotes?.forEach((q) => { if (q.no) m.set(q.no, [...(m.get(q.no) ?? []), p.client]); }));
+  return [...m].filter(([, who]) => who.length > 1).map(([no, who]) => ({ no, who }));
 }
 const lid = () => "l" + Math.random().toString(36).slice(2, 8);
 export const emptyLine = (): QuoteLine => ({ id: lid(), name: "", spec: "", qty: 1, unit: "EA", price: 0 });
 
 /** 새 견적서. 조건(납품·결제·비고)은 이 프로젝트의 지난 견적 → 회사의 마지막 견적 순으로 이어받는다 */
-export function newQuote(p: Project, all: Project[], today: string, id: string, by?: string): Quote {
+export function newQuote(p: Project, all: Project[], today: string, id: string, by?: string, device = ""): Quote {
   const latest = [...all.flatMap((x) => x.quotes ?? [])].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
   const base = lastSent(p) ?? latest;
   const now = new Date().toISOString();
   return {
-    id, no: nextQuoteNo(all, today), rev: Math.max(0, ...(p.quotes ?? []).map((q) => q.rev)) + 1,
+    id, no: nextQuoteNo(all, today, device), rev: Math.max(0, ...(p.quotes ?? []).map((q) => q.rev)) + 1,
     issued: today, validDays: base?.validDays ?? VALID_DAYS,
     to: p.client, person: p.contact?.name ?? "", title: p.name,
     lines: [emptyLine()], discount: 0, vat: base?.vat ?? "separate",
@@ -143,11 +152,11 @@ export function newQuote(p: Project, all: Project[], today: string, id: string, 
   };
 }
 /** 보낸 견적의 수정본 — 내용은 그대로, 번호·차수·날짜는 새로 */
-export function reviseQuote(q: Quote, p: Project, all: Project[], today: string, id: string, by?: string): Quote {
+export function reviseQuote(q: Quote, p: Project, all: Project[], today: string, id: string, by?: string, device = ""): Quote {
   const { sent: _s, unsentAt: _u, by: _b, ...rest } = q;
   void _s; void _u; void _b;
   const now = new Date().toISOString();
-  return { ...rest, id, no: nextQuoteNo(all, today), rev: Math.max(0, ...(p.quotes ?? []).map((x) => x.rev)) + 1, issued: today, lines: q.lines.map((l) => ({ ...l, id: lid() })), createdAt: now, updatedAt: now, ...(by ? { by } : {}) };
+  return { ...rest, id, no: nextQuoteNo(all, today, device), rev: Math.max(0, ...(p.quotes ?? []).map((x) => x.rev)) + 1, issued: today, lines: q.lines.map((l) => ({ ...l, id: lid() })), createdAt: now, updatedAt: now, ...(by ? { by } : {}) };
 }
 /** 빈 줄은 문서에 싣지 않는다 */
 export const filledLines = (q: Pick<Quote, "lines">) => q.lines.filter((l) => l.name.trim() || l.price > 0);
@@ -173,7 +182,7 @@ const nameKey = (s: string) => s.toLowerCase().replace(/[\s·\-_/(),.]/g, "");
 /** 품목 이름 → 가장 최근에 쓴 단가들(최대 3건, 규격이 다르면 따로). 보낸 견적만 — 쓰다 만 값은 회사 단가가 아니다 */
 export function priceBook(projects: Project[]): Map<string, PriceHit[]> {
   const m = new Map<string, PriceHit[]>();
-  const sent = projects.flatMap((p) => (p.quotes ?? []).filter((q) => q.sent).map((q) => ({ p, q }))).sort((a, b) => (sentAt(a.q)! < sentAt(b.q)! ? 1 : -1));
+  const sent = projects.flatMap((p) => (p.quotes ?? []).filter((q) => q.sent).map((q) => ({ p, q }))).sort((a, b) => bySent(a.q, b.q));
   for (const { p, q } of sent)
     for (const l of q.lines) {
       if (!l.name.trim() || l.price <= 0) continue;
@@ -187,7 +196,7 @@ export function priceBook(projects: Project[]): Map<string, PriceHit[]> {
 }
 export const pricesFor = (book: Map<string, PriceHit[]>, name: string): PriceHit[] => (name.trim() ? book.get(nameKey(name)) ?? [] : []);
 /** 지난 단가가 '부가세 포함'으로 적혀 있었는데 지금은 '별도'라면(반대도) 기준을 맞춘다 */
-export const priceAs = (h: PriceHit, vat: Quote["vat"]) => (h.vat === vat ? h.price : vat === "separate" ? Math.round(h.price / 1.1) : Math.round(h.price * 1.1));
+export const priceAs = (h: Pick<PriceHit, "price" | "vat">, vat: Quote["vat"]) => (h.vat === vat ? h.price : vat === "separate" ? Math.round(h.price / 1.1) : Math.round(h.price * 1.1));
 
 /* ----------------------------- 붙여넣기 ----------------------------- */
 const COL: Record<string, keyof QuoteLine | "amount"> = {
@@ -198,7 +207,7 @@ const COL: Record<string, keyof QuoteLine | "amount"> = {
 };
 const HEAD = (s: string) => COL[s.replace(/[\s()·/\-원₩]/g, "")];
 /** 합계·소계·부가세 줄은 품목이 아니다 */
-const TOTAL_ROW = /^(소계|합계|총계|총액|계|부가세|부가가치세|vat|공급가액)/i;
+const TOTAL_ROW = /^(?:소계|합계|총계|총액|누계|부가세|부가가치세|공급가액|vat)|^계(?:\(.*\))?$/i; // '계'는 혼자일 때만 — 계단 안내사인이 있다
 
 /** 엑셀에서 복사한 견적 표 → 줄. 머리글이 있으면 그 순서대로, 없으면 품목·규격·수량·단위·단가 순으로 본다 */
 export function parseQuoteRows(text: string): { lines: QuoteLine[]; skipped: { row: number; why: string }[] } {
@@ -301,6 +310,7 @@ export function mergeQuotes(a: Quote[] | undefined, b: Quote[] | undefined, dead
       m.set(t.id, no.unsentAt && no.unsentAt > yes.sent!.at ? no : yes);
     } else if (t.updatedAt > mine.updatedAt) m.set(t.id, t);
   }
-  const out = [...m.values()].filter((q) => !dead.includes(q.id)).sort((x, y) => (x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0));
+  // 지운 초안은 되살리지 않는다. 보낸 것은 지울 수 없는 기록이라, 다른 기기에서 초안일 때 지웠어도 남는다
+  const out = [...m.values()].filter((q) => q.sent || !dead.includes(q.id)).sort((x, y) => (x.createdAt < y.createdAt ? -1 : x.createdAt > y.createdAt ? 1 : 0));
   return out.length ? out : undefined;
 }

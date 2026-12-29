@@ -52,7 +52,7 @@ export function useKpiNow(): Record<string, string> {
   const bidStates = useVisibleBidStates();
   return useMemo(() => {
     const drop = new Set(archivedProjects.filter((p) => (ARCHIVE_VOID as readonly string[]).includes(p.archived?.reason ?? "")).map((p) => p.id));
-    return kpiNow(projects, inquiries.filter((q) => !drop.has("pi-" + q.id)), marginOf as never, bidStates, team.length);
+    return kpiNow(projects, inquiries.filter((q) => !drop.has("pi-" + q.id)), marginOf as never, bidStates, team.length, archivedProjects.filter((p) => p.fromInquiry && !drop.has(p.id)));
   }, [projects, archivedProjects, inquiries, bidStates, team]);
 }
 
@@ -92,11 +92,7 @@ export function useTodo() {
   const orders = useOrders();
   const today = localDate();
   return useMemo(
-    () => {
-      const all = buildTodo({ projects, inquiries, bids, orders, team, today, review: dataMode === "real" ? dueReview(weeklyReviews, pilotStartedAt, today) : null, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } });
-      // 견적·원가는 대표만 여는 화면이다 — 직원에게 열 수 없는 할 일을 주지 않는다
-      return role === "staff" ? all.filter((t) => !t.href.startsWith("/ax/quotes")) : all;
-    },
+    () => buildTodo({ projects, inquiries, bids, orders, team, today, staff: role === "staff", review: dataMode === "real" ? dueReview(weeklyReviews, pilotStartedAt, today) : null, backup: { real: dataMode === "real", lastBackupAt, since: pilotStartedAt } }),
     [projects, inquiries, bids, orders, team, today, dataMode, lastBackupAt, pilotStartedAt, role, weeklyReviews],
   );
 }

@@ -63,16 +63,38 @@ export const photoPath = (p: Pick<Project, "client" | "name">, x: ProjectPhoto) 
 export const idFromPath = (name: string): string | null => /\((ph-[\w-]+)\)\.jpe?g$/i.exec(name)?.[1] ?? null;
 export const DATA_FILE = "shine-ax-data.json";
 
-/** 어디서도 쓰지 않는 사진 파일 — 지운 지 하루가 지났고, 저장값·되돌리기 사본 어디에도 id가 없는 것만.
-    하나라도 의심스러우면 남긴다: 자리를 조금 더 쓰는 것이 사진을 잃는 것보다 낫다 */
-export function orphans(files: { id: string; at: number }[], raws: string[], now: number): string[] {
-  if (!raws.length || !raws[0]) return [];
-  return files.filter((f) => now - f.at > 86400000 && !raws.some((r) => r.includes(f.id))).map((f) => f.id);
+/** 저장값·되돌리기 사본에서 아직 쓰는 사진 id. '지운 사진' 목록(deletedPhotos)은 쓰는 것이 아니다.
+    못 읽는 사본에 적힌 id는 모두 쓰는 것으로 친다. 저장값 자체를 못 읽으면 null — 아무것도 치우지 않는다 */
+export function photoRefs(state: string | null, copies: string[]): Set<string> | null {
+  const out = new Set<string>();
+  const collect = (raw: string) => {
+    const v = JSON.parse(raw) as { projects?: { photos?: { id?: unknown }[] }[] };
+    if (!Array.isArray(v.projects)) throw new Error("no projects");
+    for (const p of v.projects) for (const x of p?.photos ?? []) if (typeof x?.id === "string") out.add(x.id);
+  };
+  if (!state) return null;
+  try { collect(state); } catch { return null; }
+  for (const c of copies) try { collect(c); } catch { for (const id of c.match(/ph-[\w-]+/g) ?? []) out.add(id); }
+  return out;
+}
+const DAY = 86400000;
+/** 치우기 계획 — 처음 '안 쓰는 것'으로 보인 때를 적어 두고(mark), 하루가 지나도 그대로면 지운다(drop).
+    올린 날이 아니라 안 쓰게 된 날부터 센다. 다시 쓰이면 표시를 지운다(clear) */
+export function sweepPlan(files: { id: string; gone?: number }[], refs: Set<string> | null, now: number): { mark: string[]; clear: string[]; drop: string[] } {
+  const plan = { mark: [] as string[], clear: [] as string[], drop: [] as string[] };
+  if (!refs) return plan;
+  for (const f of files) {
+    if (refs.has(f.id)) { if (f.gone) plan.clear.push(f.id); }
+    else if (!f.gone) plan.mark.push(f.id);
+    else if (now - f.gone > DAY) plan.drop.push(f.id);
+  }
+  return plan;
 }
 
 /** 사진대지 한 컷의 사진 높이(mm) — 가로 사진만 있는 쪽은 낮춰서 빈 띠를 줄이고, 세로 사진이 있으면 쪽을 넘지 않는 데까지 키운다 */
 export function cutHeight(xs: Pick<ProjectPhoto, "w" | "h">[], per: number): number {
-  const width = per === 2 ? 183 : 89.5, max = per === 6 ? 64 : 106;
+  // 설명 두 줄(약 12mm)과 두 줄짜리 사업명까지 들어가도 한 쪽을 넘지 않는 높이
+  const width = per === 2 ? 183 : 89.5, max = per === 6 ? 60 : 99;
   const need = Math.max(...xs.map((x) => (width * x.h) / x.w), 40);
   return Math.round(Math.min(max, need));
 }

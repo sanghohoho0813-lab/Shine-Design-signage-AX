@@ -109,6 +109,8 @@ export function kpiNow(
   marginOf: (p: never) => number | null,
   bidStates: Record<string, { result?: string }> = {},
   teamSize = 3,
+  /** 보관한 문의 프로젝트 — 분모에 남긴 문의가 이미 수주된 건이면 분자에도 세야 한다 */
+  archivedInquiries: { stage: string }[] = [],
 ) {
   // 입찰 낙찰률: 결과가 입력된 건만. 미참여는 제출이 아니므로 제외
   const results = Object.values(bidStates).map((b) => b.result).filter(Boolean);
@@ -130,7 +132,7 @@ export function kpiNow(
     const m = marginOf(p as never);
     return m !== null && m < 30;
   }).length;
-  const fromInq = projects.filter((p) => p.fromInquiry);
+  const fromInq = [...projects.filter((p) => p.fromInquiry), ...archivedInquiries];
   const STAGE_ORDER = ["문의", "현장·요구사항", "디자인", "견적", "승인", "제작", "설치", "완료"];
   const converted = fromInq.filter((p) => STAGE_ORDER.indexOf(p.stage) >= 4).length;
   const active = projects.filter((p) => p.stage !== "완료").length;

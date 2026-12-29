@@ -10,6 +10,7 @@ import { COMPANY } from "@/lib/company";
 import { copyText } from "@/lib/file";
 import { isDate, localDate } from "@/lib/date";
 import { track } from "@/lib/events";
+import { deviceLetter } from "@/lib/device";
 import { openProject } from "@/lib/todo";
 import { SEND_HOW, currentQuote, draftOf, firstSentAt, newQuote, quoteFileTitle, quoteMessage, quoteProblems, quoteTotals, reviseQuote, sentAt, sheetHref, validUntil } from "@/lib/quote";
 import { clearSeal, readSeal, saveSeal, shrinkSeal } from "@/lib/seal";
@@ -68,7 +69,7 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
   const router = useRouter();
   const all = useMemo(() => [...app.projects, ...app.archivedProjects], [app.projects, app.archivedProjects]);
   const today = localDate();
-  const [q, setQ] = useState<Quote>(() => p.quotes?.find((x) => x.id === qid) ?? currentQuote(p) ?? newQuote(p, all, today, uid(), me ?? undefined));
+  const [q, setQ] = useState<Quote>(() => p.quotes?.find((x) => x.id === qid) ?? currentQuote(p) ?? newQuote(p, all, today, uid(), me ?? undefined, deviceLetter()));
   const stored = p.quotes?.find((x) => x.id === q.id);
   const view = stored?.sent ? stored : q;
   const sent = view.sent;
@@ -86,7 +87,7 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
     setPending(false);
     save.current(p.id, latest.current);
   }, [p.id]);
-  const edit = useCallback((patch: Partial<Quote>) => { dirty.current = true; setPending(true); setQ((x) => ({ ...x, ...patch })); }, []);
+  const edit = useCallback((patch: Partial<Quote> | ((x: Quote) => Partial<Quote>)) => { dirty.current = true; setPending(true); setQ((x) => ({ ...x, ...(typeof patch === "function" ? patch(x) : patch) })); }, []);
   useEffect(() => { if (!pending) return; const t = setTimeout(flush, 500); return () => clearTimeout(t); }, [q, pending, flush]);
   useEffect(() => {
     // 창을 닫거나 다른 앱으로 넘어가는 순간 — 0.5초를 기다리지 않고 그 자리에서 저장까지 끝낸다
@@ -128,6 +129,9 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
   };
   const copyMsg = async () => toast((await copyText(quoteMessage(view, COMPANY, p.owner))) ? "보낼 문구를 복사했습니다 — 메일이나 카톡에 붙여넣으세요" : "복사할 수 없습니다", "ok");
   const send = (on: string, how: string) => {
+    // 패널을 연 뒤에 단가를 지웠을 수도 있다 — 잠그기 직전에 한 번 더 본다
+    const now = quoteProblems(latest.current);
+    if (now.length) { toast(now[0], "info"); setSending(false); setTab("write"); return; }
     flushSync(flush); // 막 친 글자까지 초안에 넣고 나서 — '되돌리기'를 눌러도 그 글자가 남는다
     setSending(false); setPrinted(false);
     const prev = sendQuote(p.id, q, { on, how });
@@ -135,7 +139,7 @@ function Sheet({ project: p, qid }: { project: Project; qid: string }) {
     window.scrollTo({ top: 0 });
   };
   const revise = () => {
-    const next = reviseQuote(view, p, all, today, uid(), me ?? undefined);
+    const next = reviseQuote(view, p, all, today, uid(), me ?? undefined, deviceLetter());
     saveQuote(p.id, next);
     router.replace(sheetHref(p.id, next.id));
     toast(`${next.rev}차 견적서를 만들었습니다 — 보낸 ${view.rev}차는 그대로 남습니다`);

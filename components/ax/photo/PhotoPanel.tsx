@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { PHOTO_KINDS, type PhotoKind, type Project, type ProjectPhoto } from "@/lib/data";
 import { useApp } from "@/lib/store";
 import { dayOf, shortDate } from "@/lib/date";
+import { track } from "@/lib/events";
 import { inOrder, kindForStage, takenAt } from "@/lib/photo";
 import { getPhoto, savePhoto } from "@/lib/photoStore";
 import { Overlay } from "@/components/Overlay";
@@ -20,7 +21,7 @@ const pid = () => "ph-" + Date.now().toString(36) + Math.random().toString(36).s
 export const boardHref = (id: string) => `/ax/evidence/photos?p=${encodeURIComponent(id)}`;
 
 export function PhotoPanel({ project: p }: { project: Project }) {
-  const { addPhotos, restoreProject } = useApp();
+  const { addPhotos, removePhotos, setCloseout } = useApp();
   const [kind, setKind] = useState<PhotoKind>(() => kindForStage(p.stage));
   useEffect(() => setKind(kindForStage(p.stage)), [p.id, p.stage]);
   const [busy, setBusy] = useState<{ done: number; all: number } | null>(null);
@@ -34,20 +35,24 @@ export function PhotoPanel({ project: p }: { project: Project }) {
     const fs = [...(files ?? [])];
     if (!fs.length || busy) return;
     setBusy({ done: 0, all: fs.length });
-    const ok: Omit<ProjectPhoto, "at" | "by">[] = [];
+    const ok: string[] = [];
+    const at = new Date().toISOString(); // 한 번에 올린 사진은 같은 시각 — 기록에 한 줄로 남는다
+    const proof = !!p.closeout?.["준공 사진"];
     let bad = 0, full = false;
-    // 한 장씩 — 여러 장을 한꺼번에 풀면 폰 메모리가 모자란다
+    // 한 장씩 풀고, 한 장 될 때마다 바로 프로젝트에 적는다 — 서른 장을 올리다 창이 꺼져도 앞의 스무 장은 남는다
     for (const f of fs) {
       const id = pid();
       const r = await savePhoto(id, f);
       if (r === "read") bad++;
       else if (r === "store") { full = true; break; }
-      else ok.push({ id, taken: takenAt(f.lastModified, Date.now()), kind, w: r.w, h: r.h });
+      else { addPhotos(p.id, [{ id, at, taken: takenAt(f.lastModified, Date.now()), kind, w: r.w, h: r.h }]); ok.push(id); }
       setBusy({ done: ok.length + bad, all: fs.length });
     }
     setBusy(null);
-    const prev = ok.length ? addPhotos(p.id, ok) : null;
-    if (prev) toastUndo(`${kind} 사진 ${ok.length}장을 올렸습니다`, () => restoreProject(prev));
+    if (ok.length) {
+      track("ax_photo_add", { id: p.id, count: ok.length, kind });
+      toastUndo(`${kind} 사진 ${ok.length}장을 올렸습니다`, () => { removePhotos(p.id, ok); if (kind === "준공" && !proof) setCloseout(p.id, "준공 사진", false); });
+    }
     if (full) toast(ok.length ? "저장 공간이 모자라 나머지는 올리지 못했습니다" : "이 브라우저에 사진을 저장할 수 없습니다 — 비공개 창이거나 공간이 모자랍니다", "info");
     else if (bad) toast(`${bad}장은 사진으로 읽지 못해 건너뛰었습니다`, "info");
   };

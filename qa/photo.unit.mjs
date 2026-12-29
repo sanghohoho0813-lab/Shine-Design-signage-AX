@@ -51,12 +51,15 @@ const path = L.photoPath(P(), ph("a1", { kind: "준공", caption: "1층: 로비"
 ok("zip name: readable, safe on Windows, id recoverable", path === "사진/하남도서관_층별 안내 사인/준공_2026-09-10_1층 로비 (ph-a1).jpg" && L.idFromPath(path) === "ph-a1" && L.idFromPath("사진/a.jpg") === null && L.idFromPath("x (ph-../..).jpg") === null, path);
 
 /* -------------------------------- 치우기 -------------------------------- */
-const f = [{ id: "ph-used", at: 0 }, { id: "ph-old", at: 0 }, { id: "ph-new", at: now - 1000 }, { id: "ph-copy", at: 0 }];
-ok("sweep: only files nobody refers to, a day after they were added", eq(L.orphans(f, ['{"id":"ph-used"}', '{"id":"ph-copy"}'], now), ["ph-old"]));
-ok("sweep: no saved state to compare with → touches nothing", L.orphans(f, [], now).length === 0 && L.orphans(f, [""], now).length === 0);
+const raw = (ids, extra = {}) => JSON.stringify({ projects: [{ photos: ids.map((id) => ({ id })), ...extra }] });
+ok("sweep: 'deleted' list is not a use", eq([...L.photoRefs(raw(["ph-a"], { deletedPhotos: ["ph-b"] }), [])], ["ph-a"]));
+ok("sweep: recovery copies count, even ones that can't be parsed", eq([...L.photoRefs(raw(["ph-a"]), [raw(["ph-c"]), '{"projects":[{"photos":[{"id":"ph-d"'])].sort(), ["ph-a", "ph-c", "ph-d"]));
+ok("sweep: unreadable or missing state → null, nothing is touched", L.photoRefs(null, []) === null && L.photoRefs("{broken", []) === null && L.photoRefs("{}", []) === null && eq(L.sweepPlan([{ id: "ph-x" }], null, now), { mark: [], clear: [], drop: [] }));
+const day = 86400000;
+ok("sweep: a day counted from when it stopped being used, however old the photo", eq(L.sweepPlan([{ id: "ph-a" }, { id: "ph-b" }, { id: "ph-c", gone: now - day / 2 }, { id: "ph-d", gone: now - 2 * day }, { id: "ph-e", gone: now - 2 * day }], new Set(["ph-a", "ph-e"]), now), { mark: ["ph-b"], clear: ["ph-e"], drop: ["ph-d"] }));
 
 /* -------------------------------- 종이 -------------------------------- */
-ok("board: pages and cut height", eq(L.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]) && L.cutHeight([ph("a")], 4) === 67 && L.cutHeight([ph("a"), ph("b", { w: 1200, h: 1600 })], 4) === 106 && L.cutHeight([ph("b", { w: 1200, h: 1600 })], 6) === 64 && L.cutHeight([ph("w", { w: 1600, h: 300 })], 4) === 40);
+ok("board: pages and cut height", eq(L.chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]) && L.cutHeight([ph("a")], 4) === 67 && L.cutHeight([ph("a"), ph("b", { w: 1200, h: 1600 })], 4) === 99 && L.cutHeight([ph("b", { w: 1200, h: 1600 })], 6) === 60 && L.cutHeight([ph("w", { w: 1600, h: 300 })], 4) === 40);
 
 /* -------------------------------- 기록 -------------------------------- */
 const acts = L.projectActivity(P({ photos: [ph("a", { caption: "비밀번호 1234" }), ph("b"), ph("c", { kind: "준공" })] })).filter((a) => a.kind === "photo");

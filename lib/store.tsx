@@ -68,7 +68,7 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   addNote: (id: string, kind: NoteKind, text: string) => void;
   removeNote: (id: string, noteId: string) => void;
   /** v24 — 사진 설명을 더한다(파일은 이미 photoStore에 들어간 뒤). 준공 사진이면 완료 증빙도 체크한다 */
-  addPhotos: (id: string, photos: Omit<ProjectPhoto, "at" | "by">[]) => Project | null;
+  addPhotos: (id: string, photos: Omit<ProjectPhoto, "by">[]) => void;
   updatePhoto: (id: string, photoId: string, patch: { kind?: PhotoKind; caption?: string }) => void;
   removePhotos: (id: string, photoIds: string[]) => Project | null;
   /** v23 — 견적서 초안을 저장(없으면 더한다). 이미 보낸 견적서는 바꾸지 않는다 */
@@ -141,8 +141,10 @@ function diffLog(p: Project, patch: Partial<Project>, at: string, by?: string) {
   const out: NonNullable<Project["changeLog"]> = [];
   const add = (field: string, from: string, to: string) => { if (from !== to) out.push({ at, field, from, to, ...(by ? { by } : {}) }); };
   const won = (n: number) => (n ? fmtKRWshort(n) : "없음");
-  if (patch.budget !== undefined && patch.budget !== p.budget) add("견적금액", won(p.budget), won(patch.budget));
-  if (patch.costs !== undefined && costTotal(patch.costs) !== costTotal(p.costs)) add("원가 합계", won(costTotal(p.costs)), won(costTotal(patch.costs)));
+  // 줄여 쓴 금액이 같아 보여도(2.54억 → 2.5억) 값이 다르면 남긴다 — 이 줄이 없으면 합칠 때 옛 금액이 이긴다
+  const money = (field: string, a: number, b: number) => { const [x, y] = won(a) !== won(b) ? [won(a), won(b)] : [`${a.toLocaleString("ko-KR")}원`, `${b.toLocaleString("ko-KR")}원`]; out.push({ at, field, from: x, to: y, ...(by ? { by } : {}) }); };
+  if (patch.budget !== undefined && patch.budget !== p.budget) money("견적금액", p.budget, patch.budget);
+  if (patch.costs !== undefined && JSON.stringify(patch.costs) !== JSON.stringify(p.costs)) money("원가 합계", costTotal(p.costs), costTotal(patch.costs));
   if (patch.client !== undefined) add("발주처", p.client, patch.client);
   if (patch.name !== undefined) add("사업명", p.name, patch.name);
   if (patch.category !== undefined) add("분야", p.category, patch.category);
@@ -334,6 +336,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return prev;
     };
 
+    /** 다른 탭에서 지운 초안을 이 탭에서 이어 썼다 — '지운 것' 표시를 걷어야 다음 합치기에서 사라지지 않는다 */
+    const revive = (p: Project, quoteId: string): Project => {
+      if (!p.deletedQuotes?.includes(quoteId)) return p;
+      const { deletedQuotes, ...rest } = p;
+      const left = deletedQuotes.filter((x) => x !== quoteId);
+      return { ...rest, ...(left.length ? { deletedQuotes: left } : {}) };
+    };
+
     return {
       ...s,
       projects,
@@ -436,15 +446,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       removeNote: (id, noteId) => mutProject(id, (p) => ({ ...p, notes: (p.notes ?? []).filter((n) => n.id !== noteId), deletedNotes: [...(p.deletedNotes ?? []), noteId] })),
       addPhotos: (id, photos) => {
-        const prev = find(id);
-        if (!prev || !photos.length) return null;
         mutProject(id, (p, at, who) => ({
           ...p,
-          photos: [...(p.photos ?? []), ...photos.map((x) => ({ ...x, at, ...(who ? { by: who } : {}) }))],
+          photos: [...(p.photos ?? []), ...photos.map((x) => ({ ...x, ...(who ? { by: who } : {}) }))],
           ...(photos.some((x) => x.kind === "준공") && !p.closeout?.["준공 사진"] ? { closeout: { ...(p.closeout ?? {}), "준공 사진": at } } : {}),
         }));
-        track("ax_photo_add", { id, count: photos.length, kind: photos[0].kind });
-        return prev;
       },
       updatePhoto: (id, photoId, patch) =>
         mutProject(id, (p, at) => {
@@ -455,7 +461,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       removePhotos: (id, photoIds) => {
         const prev = find(id);
         if (!prev?.photos?.some((x) => photoIds.includes(x.id))) return null;
-        // 파일은 바로 지우지 않는다 — 되돌리기와 사본이 쓸 수 있게. 하루 뒤 sweepPhotos가 치운다
+        // 파일은 바로 지우지 않는다 — 되돌리기와 사본이 쓸 수 있게. sweepPhotos가 하루를 두고 치운다
         mutProject(id, (p) => {
           const { photos = [], ...rest } = p;
           const left = photos.filter((x) => !photoIds.includes(x.id));
@@ -468,7 +474,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const cur = p.quotes?.find((x) => x.id === q.id);
           if (cur?.sent) return p;
           const next = { ...q, updatedAt: at };
-          return { ...p, quotes: cur ? p.quotes!.map((x) => (x.id === q.id ? next : x)) : [...(p.quotes ?? []), next] };
+          return { ...revive(p, q.id), quotes: cur ? p.quotes!.map((x) => (x.id === q.id ? next : x)) : [...(p.quotes ?? []), next] };
         });
         // 자동 저장이라 글자마다 불린다 — 처음 한 번만 센다
         if (!find(id)?.quotes?.some((x) => x.id === q.id)) track("ax_quote_create", { id, rev: q.rev });
@@ -495,7 +501,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const log = diffLog(p, { budget: supply }, at, who);
           const up = STAGES.indexOf(p.stage) < STAGES.indexOf("견적");
           return {
-            ...p,
+            ...revive(p, q.id),
             quotes: has ? p.quotes!.map((x) => (x.id === q.id ? done : x)) : [...(p.quotes ?? []), done],
             budget: supply,
             ...(log.length ? { changeLog: [...(p.changeLog ?? []), ...log] } : {}),

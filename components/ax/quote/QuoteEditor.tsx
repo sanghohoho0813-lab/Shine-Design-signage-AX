@@ -20,7 +20,7 @@ const won = (n: number) => n.toLocaleString("ko-KR");
 const DELIVERY = ["계약 후 14일 이내", "계약 후 30일 이내", "일정 협의"];
 const PAYMENT = ["검수 완료 후 일괄", "납품 후 30일 이내", "계약금 50% · 완료 후 50%"];
 
-export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Project; all: Project[]; quote: Quote; onEdit: (patch: Partial<Quote>) => void }) {
+export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Project; all: Project[]; quote: Quote; onEdit: (patch: Partial<Quote> | ((q: Quote) => Partial<Quote>)) => void }) {
   const book = useMemo(() => priceBook(all), [all]);
   const names = useMemo(() => Array.from(new Set([...[...book.values()].map((h) => h[0].name), ...LINE_NAMES])), [book]);
   const listId = useId();
@@ -34,19 +34,32 @@ export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Proje
   const focusNew = useRef(false);
   useEffect(() => { if (focusNew.current) { focusNew.current = false; lastRef.current?.querySelector<HTMLInputElement>("li:last-child input")?.focus(); } }, [q.lines.length]);
 
-  /** 빈 줄만 있으면 바꿔 넣고, 쓰던 줄이 있으면 뒤에 붙인다 */
-  const insert = (lines: QuoteLine[], extra: Partial<Quote> = {}) => {
-    const before = { lines: q.lines, discount: q.discount, vat: q.vat };
+  /* 되돌리기는 줄 단위 — 그 사이 다른 줄에 친 값은 건드리지 않는다 */
+  const take = (ids: string[]) => (x: Quote) => { const left = x.lines.filter((l) => !ids.includes(l.id)); return { lines: left.length ? left : [emptyLine()] }; };
+  /** 빈 줄만 있으면 바꿔 넣고, 쓰던 줄이 있으면 그 뒤에 붙인다. at이 있으면 그 자리에 */
+  const insert = (lines: QuoteLine[], vat: Quote["vat"] = q.vat, at?: number) => {
     const mine = filledLines(q);
-    onEdit({ ...(mine.length ? {} : extra), lines: [...mine, ...lines] });
+    const fresh = !mine.length;
+    // 부가세 기준이 다른 견적의 단가를 그대로 섞으면 금액이 10% 틀어진다. 첫 줄이면 기준을 따라가고, 아니면 단가를 바꾼다
+    const add = fresh || vat === q.vat ? lines : lines.map((l) => ({ ...l, price: priceAs({ price: l.price, vat }, q.vat) }));
+    const i = at === undefined ? mine.length : mine.filter((l) => q.lines.indexOf(l) < at).length;
+    onEdit({ ...(fresh ? { vat } : {}), lines: [...mine.slice(0, i), ...add, ...mine.slice(i)] });
     setSheet(null);
-    toastUndo(`품목 ${lines.length}줄을 넣었습니다`, () => onEdit(before));
+    const was = q.vat;
+    toastUndo(`품목 ${lines.length}줄을 넣었습니다${add !== lines ? " — 부가세 기준에 맞춰 단가를 바꿨습니다" : ""}`, () => onEdit((x) => { const r = take(add.map((l) => l.id))(x); return fresh && !filledLines(r).length ? { ...r, vat: was } : r; }));
   };
   const drop = (l: QuoteLine) => {
-    const before = q.lines;
-    const left = q.lines.filter((x) => x.id !== l.id);
-    onEdit({ lines: left.length ? left : [emptyLine()] });
-    if (l.name.trim() || l.price) toastUndo(`'${l.name || "품목"}' 줄을 지웠습니다`, () => onEdit({ lines: before }));
+    const i = q.lines.findIndex((x) => x.id === l.id);
+    onEdit(take([l.id]));
+    if (l.name.trim() || l.price) toastUndo(`'${l.name || "품목"}' 줄을 지웠습니다`, () => onEdit((x) => { if (x.lines.some((y) => y.id === l.id)) return {}; const xs = x.lines.filter((y) => y.name.trim() || y.spec.trim() || y.price); xs.splice(Math.min(i, xs.length), 0, l); return { lines: xs }; }));
+  };
+  /** 품목 칸에 엑셀 표를 바로 붙여넣었을 때 */
+  const pasteAt = (text: string, i: number) => {
+    const r = parseQuoteRows(text);
+    if (!r.lines.length) return false;
+    insert(r.lines, q.vat, i);
+    if (r.skipped.length) toast(`${r.skipped.length}줄은 건너뛰었습니다: ${r.skipped.map((s) => s.why).join(" / ").slice(0, 80)}`, "info");
+    return true;
   };
 
   return (
@@ -98,7 +111,7 @@ export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Proje
               onEdit={(patch) => setLine(l.id, patch)}
               onDrop={() => drop(l)}
               onUp={i ? () => { const x = [...q.lines]; [x[i - 1], x[i]] = [x[i], x[i - 1]]; onEdit({ lines: x }); } : undefined}
-              onPasteRows={(text) => { const r = parseQuoteRows(text); if (r.lines.length < 1) return false; const before = q.lines; const x = [...q.lines]; x.splice(i, l.name.trim() || l.price ? 0 : 1, ...r.lines); onEdit({ lines: x }); toastUndo(`붙여넣은 ${r.lines.length}줄을 넣었습니다`, () => onEdit({ lines: before })); return true; }}
+              onPasteRows={(text) => pasteAt(text, i)}
             />
           ))}
         </ul>
@@ -139,7 +152,7 @@ export function QuoteEditor({ project, all, quote: q, onEdit }: { project: Proje
         </div>
       </Card>
 
-      {sheet === "past" && <PastSheet all={all} current={q} onClose={() => setSheet(null)} onPick={(src) => insert(src.lines.map((l) => ({ ...l, id: emptyLine().id })), { vat: src.vat })} />}
+      {sheet === "past" && <PastSheet all={all} current={q} onClose={() => setSheet(null)} onPick={(src) => insert(src.lines.map((l) => ({ ...l, id: emptyLine().id })), src.vat)} />}
       {sheet === "paste" && <PasteSheet onClose={() => setSheet(null)} onPick={(lines) => insert(lines)} />}
     </div>
   );

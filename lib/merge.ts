@@ -16,7 +16,7 @@ import type { Project } from "./data";
 import type { PersistedState } from "./state";
 import { isReal } from "./state";
 import { mergePhotos } from "./photo";
-import { mergeQuotes } from "./quote";
+import { mergeQuotes, sameNo } from "./quote";
 
 type WithAt = { at: string };
 
@@ -97,6 +97,8 @@ export interface MergeSummary {
   inquiries: number;
   bids: number;
   orders: number;
+  /** 두 기기에서 같은 문서번호로 쓴 견적서 */
+  sameNo: { no: string; who: string[] }[];
   /** 위에 세지 않은 것 — 입찰 서류 체크 · 팀 목록 · Baseline 등이 달라진다 */
   other: boolean;
   /** 하나라도 바뀌는 게 있는지 */
@@ -111,7 +113,7 @@ const logCount = (p: Project) => (p.stageLog?.length ?? 0) + (p.deadlineLog?.len
 export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: { sameUser?: boolean } = {}): { state: PersistedState; summary: MergeSummary } {
   const deletedIds = Array.from(new Set([...mine.deletedIds, ...theirs.deletedIds]));
   const gone = new Set(deletedIds);
-  const summary: MergeSummary = { added: [], updated: [], twins: [], notes: 0, logs: 0, inquiries: 0, bids: 0, orders: 0, other: false, any: false };
+  const summary: MergeSummary = { added: [], updated: [], twins: [], notes: 0, logs: 0, inquiries: 0, bids: 0, orders: 0, sameNo: [], other: false, any: false };
 
   const byId = new Map(theirs.projects.map((p) => [p.id, p]));
   const names = new Map(mine.projects.filter((p) => isReal(p) && !p.archived).map((p) => [`${p.client}|${p.name}`, p.id]));
@@ -213,5 +215,6 @@ export function mergeStates(mine: PersistedState, theirs: PersistedState, opts: 
   const counted = !!(summary.added.length || summary.updated.length || summary.notes || summary.logs || summary.inquiries || summary.bids || summary.orders);
   summary.any = stable(state) !== stable(mine);
   summary.other = summary.any && !counted;
+  summary.sameNo = sameNo(state.projects.filter(isReal));
   return { summary, state };
 }

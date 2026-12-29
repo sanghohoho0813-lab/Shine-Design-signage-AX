@@ -40,6 +40,7 @@ function Board({ project: p }: { project: Project }) {
   // 준공 서류가 가장 흔한 쓰임 — 준공 사진이 있으면 그것부터
   const [kinds, setKinds] = useState<PhotoKind[]>(() => (has("준공") ? ["준공"] : PHOTO_KINDS.filter(has)));
   const [off, setOff] = useState<string[]>([]);
+  const [ready, setReady] = useState(true);
   const [per, setPer] = useState<(typeof LAYOUTS)[number]>(4);
   const picked = list.filter((x) => kinds.includes(x.kind) && !off.includes(x.id));
   const pages = chunk(picked, per);
@@ -47,8 +48,11 @@ function Board({ project: p }: { project: Project }) {
 
   const print = async () => {
     if (/KAKAOTALK/i.test(navigator.userAgent)) { toast("카카오톡 안에서는 인쇄가 열리지 않습니다 — 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요", "info"); return; }
-    // 큰 그림이 다 풀리기 전에 인쇄창이 뜨면 빈 칸으로 나온다
+    // 큰 그림을 아직 읽는 중이거나 다 풀리기 전에 인쇄창이 뜨면 빈 칸으로 나온다
+    setReady(false);
+    for (let i = 0; i < 200 && document.querySelector(".print-area [data-loading]"); i++) await new Promise((r) => setTimeout(r, 50));
     await Promise.all([...document.querySelectorAll<HTMLImageElement>(".print-area img")].map((i) => i.decode().catch(() => {})));
+    setReady(true);
     const old = document.title;
     document.title = `사진대지_${p.client}_${p.name}`.replace(/[\\/:*?"<>|]/g, " ").slice(0, 120);
     const back = () => { document.title = old; window.removeEventListener("afterprint", back); };
@@ -66,7 +70,7 @@ function Board({ project: p }: { project: Project }) {
             <h2 className="mt-1 break-words text-lg font-black text-ink">{p.client} <span className="font-semibold text-ink-2">사진대지</span></h2>
             <p className="mt-0.5 break-words text-xs text-muted">{p.name}</p>
           </div>
-          {list.length > 0 && <button type="button" onClick={print} disabled={!picked.length} className="tap btn btn-primary btn-sm disabled:opacity-40">🖨 인쇄 · PDF ({pages.length}장)</button>}
+          {list.length > 0 && <button type="button" onClick={print} disabled={!picked.length || !ready} className="tap btn btn-primary btn-sm disabled:opacity-40">{ready ? `🖨 인쇄 · PDF (${pages.length}장)` : "사진 준비 중…"}</button>}
         </div>
         {list.length === 0 ? (
           <EmptyState icon="📷" title="아직 올린 사진이 없습니다" desc="프로젝트를 열고 '사진 찍기 · 고르기'를 누르면 폰 카메라나 앨범에서 바로 올릴 수 있습니다." actions={[{ label: "프로젝트 열기", href: openProject(p.id), primary: true }]} />

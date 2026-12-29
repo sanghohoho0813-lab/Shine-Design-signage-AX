@@ -7,11 +7,12 @@
    · 사진은 이 기기에만 있다. 옮기려면 설정 > 데이터 > '사진까지 백업'
 --------------------------------------------------------------------------- */
 import { useEffect, useState } from "react";
-import { fitSize, orphans } from "./photo";
+import { fitSize, photoRefs, sweepPlan } from "./photo";
 import { readRecovery } from "./recovery";
 
 const DB = "shine-ax-photos", STORE = "photos";
-interface Row { id: string; at: number; full: Blob; thumb: Blob }
+/** gone: 어디서도 쓰지 않는 것으로 처음 보인 때 */
+interface Row { id: string; at: number; full: Blob; thumb: Blob; gone?: number }
 
 let dbp: Promise<IDBDatabase> | null = null;
 function open(): Promise<IDBDatabase> {
@@ -104,43 +105,52 @@ export async function photoUsage(): Promise<{ count: number; bytes: number }> {
   } catch { return { count: 0, bytes: 0 }; }
 }
 
-/** 앱을 열 때 한 번 — 지운 지 하루가 지난 사진 파일을 치운다 (lib/photo.ts orphans) */
+/** 앱을 열 때 한 번 — 안 쓰게 된 지 하루가 지난 사진 파일을 치운다 (lib/photo.ts sweepPlan). */
 export async function sweepPhotos(stateRaw: string | null): Promise<number> {
-  if (!stateRaw) return 0;
+  const refs = photoRefs(stateRaw, readRecovery().map((r) => r.raw));
+  if (!refs) return 0;
   try {
     const rows = await run<Row[]>("readonly", (s) => s.getAll());
-    const dead = orphans(rows, [stateRaw, ...readRecovery().map((r) => r.raw)], Date.now());
-    if (dead.length) await dropPhotos(dead);
-    return dead.length;
+    const now = Date.now(), plan = sweepPlan(rows, refs, now);
+    for (const id of [...plan.mark, ...plan.clear]) {
+      const { gone: _g, ...row } = rows.find((r) => r.id === id)!;
+      void _g;
+      await run("readwrite", (s) => s.put(plan.mark.includes(id) ? { ...row, gone: now } : row));
+    }
+    if (plan.drop.length) await dropPhotos(plan.drop);
+    return plan.drop.length;
   } catch { return 0; }
 }
 
 /* ------------------------------ 화면에 그리기 ------------------------------ */
-const urls = new Map<string, string>();
-const forget = (id: string) => { for (const k of [id + ":thumb", id + ":full"]) { const u = urls.get(k); if (u) { URL.revokeObjectURL(u); urls.delete(k); } } };
-const keep = (k: string, blob: Blob) => {
-  const u = URL.createObjectURL(blob);
-  urls.set(k, u);
-  // 큰 그림은 여러 장 쥐고 있지 않는다
-  const bigs = [...urls.keys()].filter((x) => x.endsWith(":full"));
-  if (bigs.length > 24) { const old = bigs[0]; URL.revokeObjectURL(urls.get(old)!); urls.delete(old); }
-  return u;
+/** 그림 주소 — 쓰는 화면이 몇 곳인지 센다. 아무도 안 쓰는 큰 그림만 24장까지 남기고 버린다.
+    사진대지처럼 40장을 한꺼번에 띄운 화면에서 쓰는 중인 주소를 버리면 빈 칸이 된다 */
+const urls = new Map<string, { url: string; n: number }>();
+const forget = (id: string) => { for (const k of [id + ":thumb", id + ":full"]) { const u = urls.get(k); if (u) { URL.revokeObjectURL(u.url); urls.delete(k); } } };
+const trim = () => {
+  const idle = [...urls].filter(([k, u]) => k.endsWith(":full") && u.n <= 0);
+  for (const [k, u] of idle.slice(0, Math.max(0, idle.length - 24))) { URL.revokeObjectURL(u.url); urls.delete(k); }
 };
 /** undefined: 읽는 중 / null: 이 기기에 없음 */
 export function usePhotoUrl(id: string, size: "thumb" | "full"): string | null | undefined {
   const k = `${id}:${size}`;
-  const [url, setUrl] = useState<string | null | undefined>(() => urls.get(k));
+  const [url, setUrl] = useState<string | null | undefined>(() => urls.get(k)?.url);
   useEffect(() => {
-    let on = true;
+    let on = true, held = false;
+    const hold = () => { const u = urls.get(k); if (!u) return false; if (!held) { held = true; u.n++; } setUrl(u.url); return true; };
     const load = () => {
-      const u = urls.get(k);
-      if (u) { setUrl(u); return; }
-      void getPhoto(id).then((r) => { if (on) setUrl(r ? urls.get(k) ?? keep(k, r[size]) : null); });
+      if (hold()) return;
+      void getPhoto(id).then((r) => {
+        if (!on) return;
+        if (!r) { setUrl(null); return; }
+        if (!urls.has(k)) urls.set(k, { url: URL.createObjectURL(r[size]), n: 0 });
+        hold();
+      });
     };
-    setUrl(urls.get(k));
+    setUrl(urls.get(k)?.url);
     load();
     window.addEventListener("shine-photos", load); // 백업에서 되살린 직후
-    return () => { on = false; window.removeEventListener("shine-photos", load); };
+    return () => { on = false; window.removeEventListener("shine-photos", load); const u = urls.get(k); if (held && u) { u.n--; trim(); } };
   }, [id, k, size]);
   return url;
 }
