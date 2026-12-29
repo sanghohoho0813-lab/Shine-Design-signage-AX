@@ -77,6 +77,6 @@ export function normalizeProof(raw: unknown): Proof | null {
     승인 기록이 조용히 사라지는 것보다 두 줄이 보이는 편이 낫다(twinRevs가 찾아 화면이 알린다).
     지운 줄은 '지운 사람이 본 모습'까지만 지운다 — 그 뒤에 다른 기기에서 받은 답은 살아남는다 */
 export const mergeProofs = (a: Proof[] | undefined, b: Proof[] | undefined, dead: string[]): Proof[] | undefined =>
-  mergeRows(a, b, dead, { same: (x, y) => (y.at > x.at ? y : x), marked: (x) => !!x.answer, group: (x) => String(x.rev) });
+  mergeRows(a, b, dead, { same: (x, y) => (y.at > x.at ? y : x), marked: (x) => !!x.answer, group: (x) => String(x.rev), set: (x) => x.id });
 /** 두 줄 이상인 차수들 */
 export const twinRevs = (p: Pick<Project, "proofs">): number[] => { const n = new Map<number, number>(); p.proofs?.forEach((x) => n.set(x.rev, (n.get(x.rev) ?? 0) + 1)); return [...n].filter(([, c]) => c > 1).map(([r]) => r); };

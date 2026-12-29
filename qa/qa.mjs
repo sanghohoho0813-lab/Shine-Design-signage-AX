@@ -2816,7 +2816,7 @@ if (want("v33-polish")) {
   const box = await check.boundingBox(); ok("to-do: the circle is big enough for a thumb", box.width >= 40 && box.height >= 40, `${Math.round(box.width)}×${Math.round(box.height)}`);
   await check.tap(); await p.waitForTimeout(80); let s = await getState(p);
   ok("to-do: one tap finishes it, and what was done is recorded", (await check.getAttribute("aria-checked")) === "true" && s.actionLog.length === 1 && s.actionLog[0].state === "done" && s.actionLog[0].by === "박실장");
-  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80); ok("to-do: undo puts it back", (await check.getAttribute("aria-checked")) === "false");
+  await p.locator('[data-testid="toast-undo"] button').tap(); await p.waitForTimeout(80); ok("to-do: undo puts it back and leaves no trace of the slip in the evidence", (await check.getAttribute("aria-checked")) === "false" && (await getState(p)).actionLog.length === 0 && Object.keys((await getState(p)).actionStates).length === 0);
   await row.locator('button[aria-label="보류 / 무시"]').tap(); ok("to-do: hold, skip and the steps between are still there", (await row.textContent()).includes("보류") && (await row.textContent()).includes("실행중")); await p.keyboard.press("Escape");
   await visit(p, "/ax/quotes"); ok("quotes: totals fit their tiles on a phone", await p.evaluate(() => [...document.querySelectorAll("main p.text-lg")].every((e) => e.getClientRects().length === 1 && e.scrollWidth <= e.clientWidth + 1 && e.offsetHeight < 45)));
   await p.setViewportSize({ width: 1440, height: 760 }); await visit(p, "/ax/settings"); await p.waitForTimeout(150);

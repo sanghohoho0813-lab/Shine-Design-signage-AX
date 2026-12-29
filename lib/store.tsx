@@ -109,6 +109,8 @@ interface AppState extends Omit<PersistedState, "projects" | "deletedIds"> {
   /** 완료 상태인 action id 목록 — 이전 API 호환 */
   doneActions: string[];
   setActionState: (id: string, state: ActionState, reason?: string, label?: string) => void;
+  /** 방금 누른 것을 없던 일로 — 기록 줄까지 걷는다. 실수로 누른 '완료'가 증빙에 남지 않게 (v33) */
+  undoAction: (id: string, prev: ActionRecord | undefined) => void;
   setAxOwner: (v: string) => void;
   setDeliveryStage: (s: DeliveryStage) => void;
   captureBaseline: (values: Record<string, string>, note?: string) => void;
@@ -684,6 +686,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         track("ax_action_state", { id, state });
       },
+
+      undoAction: (id, prev) =>
+        mut((x, at) => {
+          const i = x.actionLog.map((l) => l.id).lastIndexOf(id), { [id]: _cur, ...rest } = x.actionStates; void _cur;
+          const nid = id.startsWith("do-") ? id.slice(3) : null, done = prev?.state === "done" || prev?.state === "skip";
+          return {
+            actionLog: i < 0 ? x.actionLog : x.actionLog.filter((_, k) => k !== i),
+            actionStates: prev ? { ...rest, [id]: prev } : rest,
+            projects: nid ? x.projects.map((p) => (p.notes?.some((n) => n.id === nid && !!n.done !== done) ? { ...p, updatedAt: at, notes: p.notes.map((n) => { if (n.id !== nid) return n; const { done: _d, ...r } = n; void _d; return { ...r, dueAt: at, ...(done ? { done } : {}) }; }) } : p)) : x.projects,
+          };
+        }),
 
       setAxOwner: (v) => mut(() => ({ axOwner: v })),
       setDeliveryStage: (st) => mut(() => ({ deliveryStage: st })),

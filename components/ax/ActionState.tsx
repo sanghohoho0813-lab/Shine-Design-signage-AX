@@ -38,12 +38,12 @@ export function ActionStatePill({ state }: { state: ActionState }) {
 /** 할 일 앞의 동그라미 (v33) — 누르면 끝. '확인 → 실행중 → 완료'를 세 번 눌러야 끝나던 것을 한 번으로 줄인다.
     중간 상태와 보류·무시는 오른쪽 ⋯에 그대로 있고, 무엇으로 처리했는지가 남는 것도 같다 */
 export function TodoCheck({ id, label, log, tone }: { id: string; label: string; log?: string; tone: string }) {
-  const { actionStates, setActionState } = useApp();
+  const { actionStates, setActionState, undoAction } = useApp();
   const rec = actionStates[id], state = effectiveState(rec, localDate()).state, done = state === "done", skip = state === "skip";
   const flip = () => {
     if (done) { setActionState(id, "todo", undefined, log); return; }
     setActionState(id, "done", undefined, log);
-    toastUndo("완료로 표시했습니다", () => setActionState(id, state, state === "todo" ? undefined : rec?.reason, log));
+    toastUndo("완료로 표시했습니다", () => undoAction(id, rec));
   };
   return (
     <button type="button" role="checkbox" aria-checked={done} aria-label={`${label} 완료`} onClick={flip} className="tap group -my-1 -ml-2.5 -mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full">
